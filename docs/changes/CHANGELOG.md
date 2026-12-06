@@ -2,6 +2,10 @@
 
 Every change records: what changed, the decision (if any), the owning document, implementation status and verification. Database changes also update [`../database/EVOLUTION.md`](../database/EVOLUTION.md).
 
+## 2026-12-05 — hosted Staging database prepared
+
+GitHub branch `staging` was verified at `4cf748c`. Applied R1 and R2 to the isolated Neon database `shahm_staging`. Render deployment is pending access to the private repository. [2026-12-05-hosted-staging-progress.md](2026-12-05-hosted-staging-progress.md).
+
 ## 2026-12-05 — backend R2: Catalogue, Merchants, coverage/pricing, Captain administration
 
 Task record: **[`2026-12-05-backend-implementation-r2.md`](2026-12-05-backend-implementation-r2.md)**. Status **partial**: slices 1–2 done and verified locally; slices 3–6 not started (blocked items listed there). Not committed, not pushed, not deployed; no remote database touched.

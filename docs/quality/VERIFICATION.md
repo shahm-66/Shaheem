@@ -2,6 +2,10 @@
 
 Record actual runs only, with the date, the command and the result. Planned checks are labelled as planned.
 
+## 2026-12-05 — hosted Neon migration verification
+
+The live `shahm_staging` SQL query confirmed both migration IDs, PostGIS 3.6.4 and 23 application tables. Render runtime checks are pending. [Task record](../changes/2026-12-05-hosted-staging-progress.md).
+
 ## 2026-12-05 — backend R2: Catalogue, Merchants, pricing, Captain administration (task [`../changes/2026-12-05-backend-implementation-r2.md`](../changes/2026-12-05-backend-implementation-r2.md))
 
 Environment:
