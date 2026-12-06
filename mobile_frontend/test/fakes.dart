@@ -7,6 +7,9 @@ import 'dart:async';
 import 'package:mobile_frontend/helper/legal/legal_page_launcher.dart';
 import 'package:mobile_frontend/domain/entities/active_order.dart';
 import 'package:mobile_frontend/domain/entities/app_user.dart';
+import 'package:mobile_frontend/domain/entities/captain_registration.dart';
+import 'package:mobile_frontend/domain/errors/registration_exceptions.dart';
+import 'package:mobile_frontend/domain/repositories/captain_registration_repository.dart';
 import 'package:mobile_frontend/domain/repositories/active_order_repository.dart';
 import 'package:mobile_frontend/domain/repositories/auth_repository.dart';
 import 'package:mobile_frontend/domain/repositories/captain_location_repository.dart';
@@ -232,5 +235,76 @@ class FakeInAppWebPageLauncher implements InAppWebPageLauncher {
     if (error != null) throw error!;
     if (pending != null) return pending!.future;
     return opens;
+  }
+}
+
+/// Scriptable [CaptainRegistrationRepository] (D-A103). Each call pops the
+/// next scripted answer (a [CaptainRegistrationStatus] or an error to throw);
+/// with nothing scripted it answers [defaultStatus]. Records calls.
+class FakeCaptainRegistrationRepository
+    implements CaptainRegistrationRepository {
+  FakeCaptainRegistrationRepository({this.stored = false});
+
+  bool stored;
+  final List<Object> submitAnswers = [];
+  final List<Object> statusAnswers = [];
+  final List<CaptainRegistrationDetails> submitted = [];
+  int statusCalls = 0;
+  int clearCalls = 0;
+
+  /// When set, [checkStatus] waits on it (to test coalescing).
+  Completer<void>? statusGate;
+
+  static final CaptainRegistrationStatus defaultStatus =
+      CaptainRegistrationStatus(
+        requestId: 'req-1',
+        state: CaptainRegistrationState.pending,
+        submittedAt: DateTime.utc(2026, 12, 6, 9),
+      );
+
+  static CaptainRegistrationStatus statusOf(CaptainRegistrationState state) =>
+      CaptainRegistrationStatus(
+        requestId: 'req-1',
+        state: state,
+        submittedAt: DateTime.utc(2026, 12, 6, 9),
+        decidedAt: state == CaptainRegistrationState.pending
+            ? null
+            : DateTime.utc(2026, 12, 6, 10),
+      );
+
+  @override
+  Future<CaptainRegistrationStatus> submit(
+    CaptainRegistrationDetails details,
+  ) async {
+    submitted.add(details);
+    final answer = submitAnswers.isEmpty
+        ? defaultStatus
+        : submitAnswers.removeAt(0);
+    if (answer is CaptainRegistrationStatus) {
+      stored = true;
+      return answer;
+    }
+    throw answer;
+  }
+
+  @override
+  Future<bool> hasStoredRequest() async => stored;
+
+  @override
+  Future<CaptainRegistrationStatus> checkStatus() async {
+    statusCalls++;
+    if (statusGate != null) await statusGate!.future;
+    if (!stored) throw const RegistrationProofInvalidException();
+    final answer = statusAnswers.isEmpty
+        ? defaultStatus
+        : statusAnswers.removeAt(0);
+    if (answer is CaptainRegistrationStatus) return answer;
+    throw answer;
+  }
+
+  @override
+  Future<void> clearStoredRequest() async {
+    clearCalls++;
+    stored = false;
   }
 }

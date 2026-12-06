@@ -8,7 +8,8 @@ Last aligned: 2026-12-05 ([docs alignment](../changes/2026-12-05-backend-docs-al
 - **Implemented, uncommitted: R2** (2026-12-05): Catalogue (governorates, areas, area bundles, categories), Merchant provisioning and pickup points, per-Merchant coverage, prices and price copy, Captain administration and own profile, and migration `CatalogueMerchantsPricingR2` (PostGIS). Verified locally only.
 - **Prepared but uncommitted: shared Staging.** This is local work: the `staging` profile, the team access gate, the Dockerfile and the runtime grants. It was rehearsed locally and is **not deployed**.
 - **Not built:** orders, dispatch, finance, tracking, realtime and outbox. Their rules are approved product behaviour or R4.1 design, and they exist only in the web prototype or the Flutter client, if at all.
-- **No client calls the API yet.** Neither `web_frontend/` nor `mobile_frontend/` contains an `/api/v1` call.
+- **Implemented, uncommitted: R3** (2026-12-06, D-A103): Captain self-registration and Admin review, migration `CaptainRegistrationR3`. Not mapped under `staging`; hosted rollout is separate.
+- **Clients:** only the Captain registration flow calls the API — the Flutter registration/waiting screens and the React Admin «طلبات تسجيل الكباتن» screen, each when its base-URL setting is provided. Everything else is still client-side.
 
 Each document below marks every statement as **approved rule**, **proposed design**, **implemented source**, **local runtime evidence** or **hosted verification**. A decision row is not proof of code, and a design catalog entry is not an approved contract.
 

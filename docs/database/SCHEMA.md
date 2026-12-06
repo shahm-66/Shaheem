@@ -1,4 +1,4 @@
-# Schema overview (proposed; R1 and R2 subsets implemented)
+# Schema overview (proposed; R1, R2 and R3 subsets implemented)
 
 **32 storage tables + 6 read models** — the R2 starting point, unchanged in count by the 2026-12-02 alignment (three columns were added, no table). The editable ERD R3 in [`erd/`](erd/README.md) shows the same 32 + 6 and 63 FKs. The number is not a target: add a table only for a proven need.
 
@@ -31,6 +31,16 @@ The second migration, `20261205130632_CatalogueMerchantsPricingR2`, is additive:
 Still deferred: `accounts.captains.work_governorate_id` (guarded: no approved rule for who sets it or what it restricts), `system.idempotency_records.target_order_id` (needs `orders.orders`). No orders, dispatch, tracking-location, commission or ledger table exists yet.
 
 Details: [`DATA_DICTIONARY.md` → Implemented R2](DATA_DICTIONARY.md#implemented-r2-cataloguemerchantspricingr2--differences-from-the-design) and [`RELATIONSHIPS_AND_CONSTRAINTS.md` → Implemented R2](RELATIONSHIPS_AND_CONSTRAINTS.md#implemented-r2-cataloguemerchantspricingr2).
+
+## Implemented subset — migration `CaptainRegistrationR3` (2026-12-06, local/test)
+
+The third migration, `20261206092118_CaptainRegistrationR3`, is purely additive (R1, R2 and their reviewed SQL are unchanged). It adds **1 table** (24 in total, 153 columns, 37 FKs — all RESTRICT) for Captain self-registration and Admin review (D-A103). It has been applied only to disposable local databases (PostgreSQL + PostGIS in Docker); no hosted or production database has it. Editable diagram: [`erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-06_R3-captain-registration.drawio`](erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-06_R3-captain-registration.drawio). Reviewed SQL: `backend/shahm/Platform/Persistence/Migrations/sql/CaptainRegistrationR3.idempotent.sql` (apply after the R2 file).
+
+| Group | Table | Relation to the design |
+|---|---|---|
+| **New (D-A103)** | `accounts.captain_registration_requests` | Not in the R2/R3 design drawings (self-registration was out of scope then). One row per applicant: the review data (full name, phone), the status `pending` → `approved` \| `rejected` (terminal), the reviewer and decision time, and the submission's idempotency data (operation id, HMAC fingerprint, SHA-256 digest of the applicant's proof). The applicant's credentials live only in `auth.users` (Identity hash); a pending applicant is an inactive user with no role, no profile, no Captain row, wallet or availability |
+
+Approval writes, in one transaction, the existing designed rows: `auth.user_roles` (Captain), `accounts.user_profiles`, `accounts.captains`, `finance.wallets` (0 fils), `tracking.captain_availability` (unavailable), the user's activation and two `system.audit_events`. Details: [`DATA_DICTIONARY.md` → Implemented R3](DATA_DICTIONARY.md#implemented-r3-captainregistrationr3--new-table) and [`RELATIONSHIPS_AND_CONSTRAINTS.md` → Implemented R3](RELATIONSHIPS_AND_CONSTRAINTS.md#implemented-r3-captainregistrationr3).
 
 ## Storage tables (design)
 

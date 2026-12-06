@@ -51,6 +51,9 @@ public sealed class StagingProvisioningScopeTests : IAsyncLifetime
         var paths = JsonDocument.Parse(await openApi.Content.ReadAsStringAsync()).RootElement.GetProperty("paths");
         Assert.True(paths.GetProperty("/api/v1/admin/captains").TryGetProperty("post", out _));
         Assert.False(paths.GetProperty("/api/v1/admin/merchants").TryGetProperty("post", out _));
+        // Self-registration (D-A103) needs its own approved hosted rollout: never mapped under the staging profile.
+        Assert.False(paths.TryGetProperty("/api/v1/captain/registration-requests", out _));
+        Assert.False(paths.TryGetProperty("/api/v1/admin/captain-registration-requests", out _));
     }
 }
 
@@ -80,6 +83,7 @@ public sealed class StagingHostTests : IAsyncLifetime
         Assert.False(pathDoc.GetProperty("/api/v1/admin/captains").TryGetProperty("post", out _));
         Assert.False(pathDoc.GetProperty("/api/v1/admin/merchants").TryGetProperty("post", out _));
         Assert.Contains("/api/v1/auth/login", paths);
+        Assert.DoesNotContain("/api/v1/captain/registration-requests", paths);
 
         var admin = ApiClient.NewUsername("adm");
         await _factory.SeedAccountAsync(ShahmRoles.Admin, admin);

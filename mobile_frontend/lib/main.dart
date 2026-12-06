@@ -7,7 +7,11 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:responsive_framework/responsive_framework.dart';
 import 'package:mobile_frontend/data/repositories/active_order_repository_placeholder.dart';
+import 'package:mobile_frontend/data/api/api_config.dart';
 import 'package:mobile_frontend/data/repositories/auth_repository_placeholder.dart';
+import 'package:mobile_frontend/data/repositories/captain_registration_repository_api.dart';
+import 'package:mobile_frontend/data/repositories/captain_registration_repository_placeholder.dart';
+import 'package:mobile_frontend/data/storage/registration_credential_store.dart';
 import 'package:mobile_frontend/data/repositories/availability_permission_gateway_placeholder.dart';
 import 'package:mobile_frontend/data/repositories/captain_account_repository_placeholder.dart';
 import 'package:mobile_frontend/data/repositories/captain_availability_repository_placeholder.dart';
@@ -20,12 +24,14 @@ import 'package:mobile_frontend/domain/repositories/auth_repository.dart';
 import 'package:mobile_frontend/domain/repositories/availability_permission_gateway.dart';
 import 'package:mobile_frontend/domain/repositories/captain_account_repository.dart';
 import 'package:mobile_frontend/domain/repositories/captain_availability_repository.dart';
+import 'package:mobile_frontend/domain/repositories/captain_registration_repository.dart';
 import 'package:mobile_frontend/domain/repositories/captain_location_repository.dart';
 import 'package:mobile_frontend/domain/repositories/order_offer_repository.dart';
 import 'package:mobile_frontend/domain/repositories/order_history_repository.dart';
 import 'package:mobile_frontend/domain/repositories/wallet_repository.dart';
 import 'package:mobile_frontend/domain/use_cases/captain_account.dart';
 import 'package:mobile_frontend/domain/use_cases/captain_availability.dart';
+import 'package:mobile_frontend/domain/use_cases/captain_registration.dart';
 import 'package:mobile_frontend/domain/use_cases/check_auth_status.dart';
 import 'package:mobile_frontend/domain/use_cases/get_active_order.dart';
 import 'package:mobile_frontend/domain/use_cases/get_captain_location.dart';
@@ -54,6 +60,7 @@ import 'package:mobile_frontend/util/routes/stream_refresh_listenable.dart';
 import 'package:mobile_frontend/view/app_state/connectivity/app_connectivity_cubit.dart';
 import 'package:mobile_frontend/view/app_state/connectivity/global_connectivity_banner.dart';
 import 'package:mobile_frontend/view/app_state/locale/app_locale_cubit.dart';
+import 'package:mobile_frontend/view/app_state/registration/pending_registration_cubit.dart';
 import 'package:mobile_frontend/view/app_state/session/app_session_cubit.dart';
 import 'package:mobile_frontend/view/screens/current_order_screen/cubit/current_order_cubit.dart';
 import 'package:mobile_frontend/view/screens/current_order_screen/widget/pickup_map.dart';
@@ -86,7 +93,20 @@ void main() {
       // The Google map only when the native keys were provisioned
       // (`--dart-define=SHAHM_GOOGLE_MAPS=true`); otherwise "unavailable".
       pickupMapBuilder: configuredPickupMapBuilder,
+      captainRegistrationRepository: configuredCaptainRegistrationRepository(),
     ),
+  );
+}
+
+/// Captain self-registration (D-A103) talks to the backend named by
+/// `--dart-define=SHAHM_API_BASE_URL=…`; without it the placeholder reports
+/// "not configured" and nothing is sent or shown as received.
+CaptainRegistrationRepository configuredCaptainRegistrationRepository() {
+  final baseUri = ApiConfig.baseUri;
+  if (baseUri == null) return const CaptainRegistrationRepositoryPlaceholder();
+  return CaptainRegistrationRepositoryApi(
+    baseUri: baseUri,
+    store: SecureRegistrationCredentialStore(),
   );
 }
 
@@ -114,6 +134,8 @@ class MainApp extends StatefulWidget {
     this.captainAccountRepository = const CaptainAccountRepositoryPlaceholder(),
     this.orderWorkflowRepository = const OrderWorkflowRepositoryPlaceholder(),
     this.pickupRouteRepository = const PickupRouteRepositoryPlaceholder(),
+    this.captainRegistrationRepository =
+        const CaptainRegistrationRepositoryPlaceholder(),
     // SHAHM_DEMO_START main-params
     this.demoAppOverlay,
     this.demoShellBuilder,
@@ -174,6 +196,11 @@ class MainApp extends StatefulWidget {
   /// The captain → merchant driving route (Google Routes, D-A62). Defaults
   /// to the placeholder ("not configured": no route, no straight line).
   final PickupRouteRepository pickupRouteRepository;
+
+  /// Captain self-registration and its waiting-screen status (D-A103).
+  /// Defaults to the placeholder ("not configured"): no request is sent and
+  /// no outstanding request is resumed.
+  final CaptainRegistrationRepository captainRegistrationRepository;
   // SHAHM_DEMO_START main-fields
   /// Debug demo only (Task 37): wraps every screen (the demo strip).
   final TransitionBuilder? demoAppOverlay;
@@ -216,6 +243,10 @@ class _MainAppState extends State<MainApp> {
   late final CurrentOrderCubit _currentOrderCubit;
   late final StreamSubscription<AppSessionState> _sessionSubscription;
 
+  // Startup lookup of an outstanding registration (D-A103), read by the
+  // redirect when Splash resolves to "signed out".
+  late final PendingRegistrationCubit _pendingRegistrationCubit;
+
   late final StreamRefreshListenable _routerRefresh;
   late final GoRouter _router;
   late final AppLifecycleListener _lifecycleListener;
@@ -245,6 +276,9 @@ class _MainAppState extends State<MainApp> {
     // Startup / sign-in: resolve the active order before the post-sign-in
     // destination is chosen (the redirect waits for it). Sign-out: drop
     // the previous captain's order and any lookup still running.
+    _pendingRegistrationCubit = PendingRegistrationCubit(
+      HasStoredCaptainRegistration(widget.captainRegistrationRepository),
+    );
     _sessionSubscription = _sessionCubit.stream.listen(_onSessionChanged);
     _localeSubscription = _localeCubit.stream.listen((_) {
       if (mounted) setState(() {});
@@ -253,6 +287,7 @@ class _MainAppState extends State<MainApp> {
       _splashCubit.stream,
       _sessionCubit.stream,
       _currentOrderCubit.stream,
+      _pendingRegistrationCubit.stream,
     ]);
     _router = createAppRouter(
       splashCubit: _splashCubit,
@@ -279,6 +314,16 @@ class _MainAppState extends State<MainApp> {
       requestAccountDeletion: RequestAccountDeletion(
         widget.captainAccountRepository,
       ),
+      pendingRegistrationCubit: _pendingRegistrationCubit,
+      submitCaptainRegistration: SubmitCaptainRegistration(
+        widget.captainRegistrationRepository,
+      ),
+      checkCaptainRegistrationStatus: CheckCaptainRegistrationStatus(
+        widget.captainRegistrationRepository,
+      ),
+      clearCaptainRegistration: ClearCaptainRegistration(
+        widget.captainRegistrationRepository,
+      ),
       pickupMapBuilder: widget.pickupMapBuilder,
       // SHAHM_DEMO_START main-router
       demoShellBuilder: widget.demoShellBuilder,
@@ -302,6 +347,7 @@ class _MainAppState extends State<MainApp> {
     // launch. Splash's internet check joins the monitor's first check
     // instead of starting a second probe.
     _connectivityCubit.start();
+    unawaited(_pendingRegistrationCubit.start());
     _splashCubit.start();
   }
 
@@ -342,6 +388,8 @@ class _MainAppState extends State<MainApp> {
     if (location == RoutesString.currentOrder ||
         location == RoutesString.splash ||
         location == RoutesString.login ||
+        location == RoutesString.register ||
+        location == RoutesString.registrationStatus ||
         location == RoutesString.noInternet) {
       return;
     }
@@ -358,6 +406,7 @@ class _MainAppState extends State<MainApp> {
     _splashCubit.close();
     _currentOrderCubit.close();
     _sessionCubit.close();
+    _pendingRegistrationCubit.close();
     _connectivityCubit.close();
     _localeCubit.close();
     super.dispose();

@@ -1,16 +1,17 @@
-// Login screen: composition of logo, heading, form, the no-account action
-// and the Terms & Conditions action.
+// Login screen: composition of logo, heading, form, the «ليس لدي حساب»
+// registration entry and the Terms & Conditions action.
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:mobile_frontend/helper/legal/legal_page_launcher.dart';
 import 'package:mobile_frontend/helper/translation/l10n_extension.dart';
 import 'package:mobile_frontend/theme/app_color.dart';
 import 'package:mobile_frontend/util/images.dart';
 import 'package:mobile_frontend/util/responsive/app_breakpoints.dart';
+import 'package:mobile_frontend/util/routes/routes_string.dart';
 import 'package:mobile_frontend/view/screens/authentication/cubit/login_cubit.dart';
-import 'package:mobile_frontend/view/screens/authentication/widget/create_account_popup.dart';
 import 'package:mobile_frontend/view/screens/authentication/widget/debug_preview_button.dart';
 import 'package:mobile_frontend/view/screens/authentication/widget/login_failure_message.dart';
 import 'package:mobile_frontend/view/screens/authentication/widget/login_form.dart';
@@ -29,8 +30,9 @@ import 'package:mobile_frontend/view/widget/toast/app_toast.dart';
 /// toasts; field errors are shown inline by [LoginForm]. It never navigates:
 /// a successful sign-in authenticates the session and the router opens Home.
 ///
-/// Below the form, "no account?" opens an information popup (accounts are
-/// created by the administration; there is no registration). Under it,
+/// Below the form, «ليس لدي حساب» opens Captain self-registration
+/// (`/register`, D-A103; it replaced the former contact-administration
+/// popup). Under it,
 /// «الشروط والأحكام» opens the Terms page inside the app only, or a popup
 /// saying it is not available ([LoginTermsAction]); it is not a consent
 /// step.
@@ -127,21 +129,12 @@ class LoginScreen extends StatelessWidget {
                       const SizedBox(height: 32),
                       const LoginForm(),
                       const SizedBox(height: 16),
-                      // Wraps onto two lines on very narrow screens.
-                      Wrap(
-                        alignment: WrapAlignment.center,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Text(
-                            l10n.noAccountPrompt,
-                            style: Theme.of(context).textTheme.bodyMedium
-                                ?.copyWith(color: AppColor.textSecondary),
-                          ),
-                          AppTextButton(
-                            label: l10n.contactAdministration,
-                            onPressed: () => showCreateAccountPopup(context),
-                          ),
-                        ],
+                      // Pushed, so Back from the form returns to Login.
+                      Center(
+                        child: AppTextButton(
+                          label: l10n.noAccountAction,
+                          onPressed: () => context.push(RoutesString.register),
+                        ),
                       ),
                       Container(
                         height: 1,

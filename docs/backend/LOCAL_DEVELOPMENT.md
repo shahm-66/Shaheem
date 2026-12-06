@@ -101,6 +101,14 @@ The `http` profile listens on **`http://localhost:5147`** in Development. Health
 - **Requests:** browser requests use `credentials: 'include'`. Refresh and logout also send `X-Shahm-Csrf: 1`. Keep the access token in memory only.
 - **Unverified fallback:** if a browser refuses `Secure` cookies on `http://localhost`, use the `https` profile (after `dotnet dev-certs https --trust`) and add the page's HTTPS origin to `AllowedOrigins` in user secrets.
 
+### Captain self-registration locally (D-A103)
+
+In `local-test` the registration and review routes are always mapped ([contract](API_CONTRACTS.md#implemented--captain-self-registration-and-admin-review-r3-d-a103)). Apply migration `CaptainRegistrationR3` first (`local-postgres.sh migrate`, or `dotnet ef database update` against a PostGIS database — the R2 migration needs PostGIS, which the Homebrew cluster may lack; the Docker target below has it).
+
+- **Flutter app:** `flutter run --dart-define=SHAHM_API_BASE_URL=http://localhost:5147` (Android emulator: `http://10.0.2.2:5147`). Without the define, the form reports that the service is not configured. Login itself is still the client placeholder.
+- **React Admin:** put `VITE_SHAHM_API_BASE_URL=http://localhost:5147` in `web_frontend/.env.local` (see `.env.example`), run `npm run dev`, open `http://localhost:5173/admin/captain-registrations` and sign in there with the bootstrapped Admin. The access token stays in memory; the refresh cookie needs the same hostname (`localhost`) for page and API.
+- **Scripted check:** the dated acceptance run is recorded in [`../quality/VERIFICATION.md`](../quality/VERIFICATION.md) (submit, replay, proof status, pending sign-in refused, Admin queue, approve/replay/competing decision, reject, Captain sign-in, CORS preflight).
+
 ## Integration tests (safe target)
 
 ```bash

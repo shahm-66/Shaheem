@@ -145,3 +145,20 @@ Read from the migrated database's catalog on 2026-12-05. The migration adds **14
 | Lookups | `ix_areas_parent_area_id`, `ix_merchant_pickups_area_id`, `ix_merchant_area_prices_area_id`, `ix_merchant_area_coverage_area_id`, plus FK indexes |
 
 Concurrency guards that are application rules: every area write (single area or bundle) takes `pg_advisory_xact_lock` keyed on the governorate, then re-plans under the lock; merchant, pickup, price, coverage and copy commands lock the merchant row with `SELECT … FOR UPDATE` (copy locks source and target in id order). Races that still reach a constraint map to stable codes: `uq_areas_scoped_normalized_name` → `409 area_name_conflict`; `uq_merchants_user`, `uq_merchant_pickups_merchant`, `pk_merchant_area_prices`, `pk_merchant_area_coverage` and `ck_areas_single_level` → `409 concurrent_update`.
+
+## Implemented R3 (`CaptainRegistrationR3`)
+
+Read from the migrated database's catalog on 2026-12-06. The migration adds **2 FKs** (37 in total), both `ON DELETE RESTRICT` with explicit names; none cascades, and no API deletes a registration request.
+
+| Rule | Implemented constraint |
+|---|---|
+| One request per applicant identity | `uq_captain_registration_user`; `fk_captain_registration_user` → `auth.users` |
+| Reviewer is a user (Admin enforced by the endpoint's policy) | `fk_captain_registration_reviewer` → `auth.users`; `ix_captain_registration_requests_reviewed_by_user_id` |
+| Submission idempotency | `uq_captain_registration_operation` (`submission_operation_id`) |
+| Status set | `ck_captain_registration_status` (`pending`, `approved`, `rejected`) |
+| Pending ⇔ no decision; decided ⇔ reviewer + time, not before submission | `ck_captain_registration_decision` |
+| Phone and name | `ck_captain_registration_phone` (`^[0-9]{10}$`), `ck_captain_registration_full_name` (not blank) |
+| Stored digests only | `ck_captain_registration_digests` (both 64 lowercase hex) |
+| Pending queue | Partial index `ix_captain_registration_pending_queue` on (`submitted_at`, `id`) `WHERE status = 'pending'` — the Admin list order |
+
+Concurrency guards that are application rules: a submission takes `pg_advisory_xact_lock` on `captain-registration-operation:{id}` and then on `account-username:{normalized}` (always in that order), re-checks the operation and the reservation, and inserts user + reservation + request + audit in one transaction. A decision locks the request row (`SELECT … FOR UPDATE`) and then the user row (same order as sign-in/reset), so the first decision wins and a sign-in cannot race an activation. Races that still reach a constraint map to stable codes: `uq_captain_registration_operation` and `uq_captain_registration_user` → `409 concurrent_update`.

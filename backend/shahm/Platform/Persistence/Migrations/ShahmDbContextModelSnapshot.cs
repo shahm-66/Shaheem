@@ -211,6 +211,95 @@ namespace Shahm.Platform.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Shahm.Modules.Accounts.Domain.CaptainRegistrationRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("DecidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("decided_at");
+
+                    b.Property<string>("FullName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("full_name");
+
+                    b.Property<string>("PhoneNumber")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("phone_number");
+
+                    b.Property<string>("ProofDigest")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("proof_digest");
+
+                    b.Property<Guid?>("ReviewedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reviewed_by_user_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("SubmissionFingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("submission_fingerprint");
+
+                    b.Property<Guid>("SubmissionOperationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("submission_operation_id");
+
+                    b.Property<DateTimeOffset>("SubmittedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("submitted_at");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_captain_registration_requests");
+
+                    b.HasIndex("ReviewedByUserId")
+                        .HasDatabaseName("ix_captain_registration_requests_reviewed_by_user_id");
+
+                    b.HasIndex("SubmissionOperationId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_captain_registration_operation");
+
+                    b.HasIndex("UserId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_captain_registration_user");
+
+                    b.HasIndex("SubmittedAt", "Id")
+                        .HasDatabaseName("ix_captain_registration_pending_queue")
+                        .HasFilter("status = 'pending'");
+
+                    b.ToTable("captain_registration_requests", "accounts", t =>
+                        {
+                            t.HasCheckConstraint("ck_captain_registration_decision", "(status = 'pending' AND reviewed_by_user_id IS NULL AND decided_at IS NULL) OR (status <> 'pending' AND reviewed_by_user_id IS NOT NULL AND decided_at IS NOT NULL AND decided_at >= submitted_at)");
+
+                            t.HasCheckConstraint("ck_captain_registration_digests", "proof_digest ~ '^[0-9a-f]{64}$' AND submission_fingerprint ~ '^[0-9a-f]{64}$'");
+
+                            t.HasCheckConstraint("ck_captain_registration_full_name", "btrim(full_name) <> ''");
+
+                            t.HasCheckConstraint("ck_captain_registration_phone", "phone_number ~ '^[0-9]{10}$'");
+
+                            t.HasCheckConstraint("ck_captain_registration_status", "status IN ('pending', 'approved', 'rejected')");
+                        });
+                });
+
             modelBuilder.Entity("Shahm.Modules.Accounts.Domain.Merchant", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1136,6 +1225,22 @@ namespace Shahm.Platform.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_captains_profile");
+                });
+
+            modelBuilder.Entity("Shahm.Modules.Accounts.Domain.CaptainRegistrationRequest", b =>
+                {
+                    b.HasOne("Shahm.Modules.Identity.Domain.ShahmUser", null)
+                        .WithMany()
+                        .HasForeignKey("ReviewedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_captain_registration_reviewer");
+
+                    b.HasOne("Shahm.Modules.Identity.Domain.ShahmUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_captain_registration_user");
                 });
 
             modelBuilder.Entity("Shahm.Modules.Accounts.Domain.Merchant", b =>

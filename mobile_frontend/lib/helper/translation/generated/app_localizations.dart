@@ -1034,29 +1034,221 @@ abstract class AppLocalizations {
   /// **'أجرة التوصيل: {amount} {currency}'**
   String completedDeliveryFeeLine(String amount, String currency);
 
-  /// Static text below the Login form, before the contact-administration action.
+  /// Login action that opens the Captain registration screen (D-A103).
   ///
   /// In ar, this message translates to:
-  /// **'ليس لديك حساب؟'**
-  String get noAccountPrompt;
+  /// **'ليس لدي حساب'**
+  String get noAccountAction;
 
-  /// Login text action that opens the create-account information popup.
+  /// Registration screen heading.
   ///
   /// In ar, this message translates to:
-  /// **'تواصل مع الإدارة'**
-  String get contactAdministration;
+  /// **'إنشاء حساب كابتن'**
+  String get registrationTitle;
 
-  /// Title of the create-account information popup.
+  /// Registration screen intro: the request is reviewed before the account works.
   ///
   /// In ar, this message translates to:
-  /// **'إنشاء حساب'**
-  String get createAccountTitle;
+  /// **'أدخل بياناتك. يراجع فريق شهم طلبك، ولا يُفعَّل الحساب إلا بعد الموافقة.'**
+  String get registrationIntro;
 
-  /// Create-account popup body. There is no public registration.
+  /// Registration: full name field label.
   ///
   /// In ar, this message translates to:
-  /// **'لإنشاء حساب في شهم، يرجى التواصل مع الإدارة.'**
-  String get createAccountMessage;
+  /// **'الاسم الكامل'**
+  String get fullNameLabel;
+
+  /// Registration: phone field label.
+  ///
+  /// In ar, this message translates to:
+  /// **'رقم الهاتف'**
+  String get phoneLabel;
+
+  /// Registration: hint under the password field. The length rule is the server's (D-P53 open), so no number is shown.
+  ///
+  /// In ar, this message translates to:
+  /// **'اختر عبارة مرور طويلة يصعب تخمينها، ولا تتضمن اسم المستخدم.'**
+  String get registrationPasswordHint;
+
+  /// Registration submit button (owner wording, D-A103).
+  ///
+  /// In ar, this message translates to:
+  /// **'إنشاء حساب جديد'**
+  String get registrationSubmit;
+
+  /// Registration: text action back to the Login screen.
+  ///
+  /// In ar, this message translates to:
+  /// **'لدي حساب بالفعل'**
+  String get registrationHaveAccount;
+
+  /// Registration field error: full name over 100 characters.
+  ///
+  /// In ar, this message translates to:
+  /// **'الاسم طويل جداً (100 حرف كحد أقصى).'**
+  String get registrationFullNameTooLong;
+
+  /// Registration field error: the username is reserved (username_unavailable).
+  ///
+  /// In ar, this message translates to:
+  /// **'اسم المستخدم مستخدم مسبقاً. اختر اسم مستخدم آخر.'**
+  String get registrationUsernameTaken;
+
+  /// Registration field error: password_too_short (the minimum is the server's policy).
+  ///
+  /// In ar, this message translates to:
+  /// **'كلمة المرور أقصر من الحد المطلوب.'**
+  String get registrationPasswordTooShort;
+
+  /// Registration field error: password_too_long.
+  ///
+  /// In ar, this message translates to:
+  /// **'كلمة المرور أطول من المسموح.'**
+  String get registrationPasswordTooLong;
+
+  /// Registration field error: password_too_common.
+  ///
+  /// In ar, this message translates to:
+  /// **'كلمة المرور شائعة ويسهل تخمينها. اختر غيرها.'**
+  String get registrationPasswordTooCommon;
+
+  /// Registration field error: password_contains_username.
+  ///
+  /// In ar, this message translates to:
+  /// **'يجب ألا تحتوي كلمة المرور على اسم المستخدم.'**
+  String get registrationPasswordContainsUsername;
+
+  /// Registration field error for a server code this app version does not know.
+  ///
+  /// In ar, this message translates to:
+  /// **'القيمة غير مقبولة.'**
+  String get registrationFieldInvalid;
+
+  /// Registration/status failure: rate_limited.
+  ///
+  /// In ar, this message translates to:
+  /// **'محاولات كثيرة. حاول مرة أخرى بعد قليل.'**
+  String get registrationThrottled;
+
+  /// Registration/status failure: no connection.
+  ///
+  /// In ar, this message translates to:
+  /// **'تعذّر الاتصال. تحقق من الإنترنت ثم حاول مرة أخرى.'**
+  String get registrationConnectivity;
+
+  /// Registration/status failure: temporary server failure.
+  ///
+  /// In ar, this message translates to:
+  /// **'الخدمة غير متاحة حالياً. حاول مرة أخرى بعد قليل.'**
+  String get registrationServiceUnavailable;
+
+  /// Registration failure: idempotency_conflict.
+  ///
+  /// In ar, this message translates to:
+  /// **'تغيّرت بيانات الطلب أثناء الإرسال. أرسله مرة أخرى.'**
+  String get registrationConflict;
+
+  /// Registration/status failure: no backend address configured in this build.
+  ///
+  /// In ar, this message translates to:
+  /// **'التسجيل غير متاح في هذه النسخة من التطبيق.'**
+  String get registrationNotConfigured;
+
+  /// Registration/status failure: any other refused answer.
+  ///
+  /// In ar, this message translates to:
+  /// **'تعذّر إتمام العملية. حاول مرة أخرى.'**
+  String get registrationUnexpected;
+
+  /// Waiting screen heading.
+  ///
+  /// In ar, this message translates to:
+  /// **'حالة طلب التسجيل'**
+  String get registrationStatusTitle;
+
+  /// Waiting screen: pending.
+  ///
+  /// In ar, this message translates to:
+  /// **'طلبك قيد المراجعة'**
+  String get registrationPendingTitle;
+
+  /// Waiting screen: pending explanation.
+  ///
+  /// In ar, this message translates to:
+  /// **'استلمنا طلبك. يُفعَّل حسابك بعد موافقة فريق شهم، ويمكنك متابعة الحالة من هنا.'**
+  String get registrationPendingMessage;
+
+  /// Waiting screen: approved.
+  ///
+  /// In ar, this message translates to:
+  /// **'تمت الموافقة على طلبك'**
+  String get registrationApprovedTitle;
+
+  /// Waiting screen: approved explanation.
+  ///
+  /// In ar, this message translates to:
+  /// **'يمكنك الآن تسجيل الدخول باسم المستخدم وكلمة المرور اللذين اخترتهما.'**
+  String get registrationApprovedMessage;
+
+  /// Waiting screen: approved → normal Login screen.
+  ///
+  /// In ar, this message translates to:
+  /// **'تسجيل الدخول'**
+  String get registrationApprovedAction;
+
+  /// Waiting screen: rejected.
+  ///
+  /// In ar, this message translates to:
+  /// **'لم تتم الموافقة على طلبك'**
+  String get registrationRejectedTitle;
+
+  /// Waiting screen: rejected explanation. No support contact is invented.
+  ///
+  /// In ar, this message translates to:
+  /// **'لم يُقبل طلب التسجيل هذا، ولا يمكن تسجيل الدخول به.'**
+  String get registrationRejectedMessage;
+
+  /// Waiting screen: rejected/untracked → Login screen.
+  ///
+  /// In ar, this message translates to:
+  /// **'العودة لتسجيل الدخول'**
+  String get registrationBackToLogin;
+
+  /// Waiting screen: explicit status check.
+  ///
+  /// In ar, this message translates to:
+  /// **'تحديث الحالة'**
+  String get registrationRefresh;
+
+  /// Waiting screen: a refresh failed; the last confirmed status stays shown.
+  ///
+  /// In ar, this message translates to:
+  /// **'تعذّر تحديث الحالة. المعروض آخر حالة مؤكدة.'**
+  String get registrationRefreshFailed;
+
+  /// Waiting screen: submission time; {date} is formatted in Asia/Amman.
+  ///
+  /// In ar, this message translates to:
+  /// **'أُرسل الطلب: {date}'**
+  String registrationSubmittedAt(String date);
+
+  /// Waiting screen: no status could be read yet.
+  ///
+  /// In ar, this message translates to:
+  /// **'تعذّر التحقق من حالة الطلب'**
+  String get registrationStatusUnavailableTitle;
+
+  /// Waiting screen: proof missing or refused.
+  ///
+  /// In ar, this message translates to:
+  /// **'تعذّر متابعة الطلب من هذا الجهاز'**
+  String get registrationUntrackedTitle;
+
+  /// Waiting screen: proof missing/refused; the request itself is unaffected (documented recovery limitation).
+  ///
+  /// In ar, this message translates to:
+  /// **'لم تعد بيانات المتابعة متاحة على هذا الجهاز. إذا كان طلبك قيد المراجعة فهو باقٍ لدى فريق شهم، وبعد الموافقة يمكنك تسجيل الدخول مباشرة.'**
+  String get registrationUntrackedMessage;
 
   /// Login text action that opens the Terms & Conditions page in the app; also the title of its popup. Not a consent control.
   ///

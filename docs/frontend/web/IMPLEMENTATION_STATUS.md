@@ -1,6 +1,14 @@
-# Web implementation status (2026-12-02)
+# Web implementation status (2026-12-06)
 
 Branch `merge/yousef-omar` (fast-forwarded from `feat/area-bundles-2026-12-02`). Latest verification (2026-12-02): `npm run typecheck` passed; `npm test` → **672 passed**; `npm run build` passed; `npm run coverage` passed (95.86 / 93.31 / 96.16 / 97.71). Log: [`../../quality/VERIFICATION.md`](../../quality/VERIFICATION.md).
+
+## Changed on 2026-12-06 (D-A103)
+
+- New Admin route `/admin/captain-registrations` «طلبات تسجيل الكباتن» (sidebar entry after «الكباتن»; dashboard quick action) — the **first web screen backed by the real API**. Configuration: `VITE_SHAHM_API_BASE_URL` (see `web_frontend/.env.example`); unset → an explanation, never demo data. Smallest Admin session adapter: `infrastructure/shahmApi.ts` (sign-in as `admin_web`, in-memory access token, cookie refresh with `X-Shahm-Csrf`, one refresh + one retry on `401`), wired only in `app/backend.ts`.
+- Direct Captain creation removed from the UI: `CaptainsPage` «إضافة كابتن», `?new=1`, the dashboard «إضافة كابتن» link and `CaptainFormDialog`'s create mode. Edit, detail, status, password reset, rating and recharge are unchanged. The store's `createCaptain` remains as an internal demo/test operation with no UI.
+- **Consequence for the demo site:** the localStorage prototype starts empty, so new demo Captains can no longer be added from the UI (approved applicants live in the backend, not in the browser store). Whether to add a presenter-only demo tool is an open question for the owner.
+- Tests: `tests/unit/infrastructure/shahm-api.test.ts`, `tests/unit/application/captain-registrations.test.ts`, `tests/unit/features/captain-registrations.test.tsx`; create-mode tests rewritten for edit-only. `npm run build` passes; `npm test` 712/713 (the failing `login-dashboard-brand` brand-copy test fails identically at HEAD — pre-existing).
+- `vercel.json`: no change. When a hosted API origin is configured, add it to `connect-src` of the Report-Only CSP.
 
 ## Changed on 2026-12-02
 

@@ -24,6 +24,9 @@ public sealed class ShahmExceptionHandler(ILogger<ShahmExceptionHandler> logger)
         ["uq_merchant_pickups_merchant"] = ApiProblems.ConcurrentUpdate,
         ["pk_merchant_area_prices"] = ApiProblems.ConcurrentUpdate,
         ["pk_merchant_area_coverage"] = ApiProblems.ConcurrentUpdate,
+        // Submissions are serialized by advisory locks first; a race that still reaches these is a retry case.
+        ["uq_captain_registration_operation"] = ApiProblems.ConcurrentUpdate,
+        ["uq_captain_registration_user"] = ApiProblems.ConcurrentUpdate,
     };
 
     /// <summary>Named check violations that the application validates first; a race still maps to a stable code.</summary>

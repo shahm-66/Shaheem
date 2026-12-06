@@ -8,13 +8,14 @@ using Shahm.Platform.Persistence;
 namespace Shahm.IntegrationTests;
 
 /// <summary>
-/// Migration safety for R2: an upgrade from an R1 database with existing rows, the reviewed
-/// idempotent SQL files matching the migrations, and the R2 named constraints.
+/// Migration safety for R2 and R3: upgrades from R1 and from R2 databases with existing rows, the
+/// reviewed idempotent SQL files matching the migrations, and the named constraints.
 /// </summary>
 public sealed class MigrationTests : IAsyncLifetime
 {
     private const string R1 = "20261204204606_AuthIdentityR1";
     private const string R2 = "20261205130632_CatalogueMerchantsPricingR2";
+    private const string R3 = "20261206092118_CaptainRegistrationR3";
 
     // The database is created but not migrated by the factory: each test drives the migrator itself.
     private readonly ShahmApiFactory _factory = new();
@@ -53,7 +54,7 @@ public sealed class MigrationTests : IAsyncLifetime
             VALUES ({captain}, '0791234567', {now}, {now}, 4.25, {admin}, {now}, 'internal')
             """);
 
-        await migrator.MigrateAsync();
+        await migrator.MigrateAsync(R2);
         Assert.Equal([R1, R2], await db.Database.GetAppliedMigrationsAsync());
         Assert.Equal(4.25m, await db.Database.SqlQuery<decimal>($"SELECT admin_rating AS \"Value\" FROM accounts.captains WHERE user_id = {captain}").SingleAsync());
         Assert.Equal(1, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM auth.username_reservations WHERE user_id = {captain}").SingleAsync());
@@ -103,9 +104,84 @@ public sealed class MigrationTests : IAsyncLifetime
         var migrator = scope.ServiceProvider.GetRequiredService<ShahmDbContext>().GetService<IMigrator>();
         var r1 = migrator.GenerateScript(null, R1, MigrationsSqlGenerationOptions.Idempotent);
         var r2 = migrator.GenerateScript(R1, R2, MigrationsSqlGenerationOptions.Idempotent);
+        var r3 = migrator.GenerateScript(R2, R3, MigrationsSqlGenerationOptions.Idempotent);
+        Assert.Equal(Normalize(r3), Normalize(ReadSql("CaptainRegistrationR3.idempotent.sql")));
         // The committed R1 file carries one extra trailing newline from its original save; content is otherwise identical.
         Assert.Equal(Normalize(r1), Normalize(ReadSql("AuthIdentityR1.idempotent.sql")));
         Assert.Equal(Normalize(r2), Normalize(ReadSql("CatalogueMerchantsPricingR2.idempotent.sql")));
+    }
+
+    [Fact]
+    public async Task Upgrade_from_R2_keeps_existing_accounts_signing_in_and_adds_the_registration_table()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShahmDbContext>();
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync(R2);
+
+        // Representative R2 rows written with plain SQL: an active Captain (profile, rating, wallet with a
+        // balance, availability), an Admin and a Merchant, each with their single role.
+        var hasher = new Microsoft.AspNetCore.Identity.PasswordHasher<Shahm.Modules.Identity.Domain.ShahmUser>();
+        var hash = hasher.HashPassword(null!, ApiClient.StrongPassword);
+        var (captain, admin, merchant) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var now = DateTimeOffset.UtcNow;
+        foreach (var (id, name) in new[] { (captain, "r2_captain"), (admin, "r2_admin"), (merchant, "r2_merchant") })
+        {
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO auth.users (id, username, normalized_username, password_hash, security_stamp, lockout_enabled, access_failed_count, is_active, created_at, updated_at)
+                VALUES ({id}, {name}, {name}, {hash}, {Guid.NewGuid().ToString("N")}, true, 0, true, {now}, {now})
+                """);
+            await db.Database.ExecuteSqlAsync($"INSERT INTO auth.username_reservations VALUES ({name}, {id}, {now})");
+            await db.Database.ExecuteSqlAsync($"INSERT INTO accounts.user_profiles VALUES ({id}, {"Fixture " + name}, {now})");
+        }
+        foreach (var (id, role) in new[] { (captain, "Captain"), (admin, "Admin"), (merchant, "Merchant") })
+            await db.Database.ExecuteSqlAsync($"INSERT INTO auth.user_roles (user_id, role_id) SELECT {id}, id FROM auth.roles WHERE name = {role}");
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO accounts.captains (user_id, phone_number, created_at, updated_at, admin_rating, rated_by_user_id, rated_at, admin_notes)
+            VALUES ({captain}, '0791234567', {now}, {now}, 0, {admin}, {now}, NULL)
+            """);
+        await db.Database.ExecuteSqlAsync($"INSERT INTO finance.wallets (id, captain_user_id, balance_fils, created_at, updated_at) VALUES ({Guid.NewGuid()}, {captain}, 1500, {now}, {now})");
+        await db.Database.ExecuteSqlAsync($"INSERT INTO tracking.captain_availability (captain_user_id, is_available, changed_at, changed_by_user_id) VALUES ({captain}, false, {now}, {admin})");
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO accounts.merchants (id, user_id, store_name, category_code, store_phone_number, is_active, created_at, updated_at, created_by_user_id)
+            VALUES ({Guid.NewGuid()}, {merchant}, 'متجر تجريبي', 'restaurant', '0790000000', true, {now}, {now}, {admin})
+            """);
+
+        await migrator.MigrateAsync();
+        Assert.Equal([R1, R2, R3], await db.Database.GetAppliedMigrationsAsync());
+        Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM accounts.captain_registration_requests").SingleAsync());
+        Assert.Equal(1500L, await db.Database.SqlQuery<long>($"SELECT balance_fils AS \"Value\" FROM finance.wallets WHERE captain_user_id = {captain}").SingleAsync());
+
+        // Existing accounts keep the same sign-in predicate: the upgrade needs no backfill.
+        using var client = _factory.Client();
+        var signedCaptain = await client.LoginAsync("r2_captain", ApiClient.StrongPassword, Shahm.Modules.Identity.Domain.ClientTypes.CaptainMobile);
+        var profile = await _factory.CallAsync(HttpMethod.Get, "/api/v1/captain/profile", signedCaptain.AccessToken);
+        Assert.Equal(System.Net.HttpStatusCode.OK, profile.Status);
+        Assert.Equal(1500, profile.Body.GetProperty("walletBalanceFils").GetInt64());
+        Assert.Equal(0m, profile.Body.GetProperty("rating").GetDecimal());
+        var signedAdmin = await client.LoginAsync("r2_admin", ApiClient.StrongPassword, Shahm.Modules.Identity.Domain.ClientTypes.AdminWeb);
+        await client.LoginAsync("r2_merchant", ApiClient.StrongPassword, Shahm.Modules.Identity.Domain.ClientTypes.MerchantWeb);
+        var queue = await _factory.CallAsync(HttpMethod.Get, "/api/v1/admin/captain-registration-requests", signedAdmin.AccessToken);
+        Assert.Equal(0, queue.Body.GetArrayLength());
+        var captains = await _factory.CallAsync(HttpMethod.Get, "/api/v1/admin/captains", signedAdmin.AccessToken);
+        Assert.Contains(captains.Body.EnumerateArray(), c => c.GetProperty("userId").GetGuid() == captain);
+
+        var names = await db.Database.SqlQuery<string>($"""
+            SELECT conname AS "Value" FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace WHERE n.nspname = 'accounts'
+            UNION SELECT indexname FROM pg_indexes WHERE schemaname = 'accounts'
+            """).ToListAsync();
+        foreach (var name in new[] { "pk_captain_registration_requests", "ck_captain_registration_status", "ck_captain_registration_decision",
+                     "ck_captain_registration_phone", "ck_captain_registration_full_name", "ck_captain_registration_digests",
+                     "uq_captain_registration_user", "uq_captain_registration_operation", "ix_captain_registration_pending_queue",
+                     "fk_captain_registration_user", "fk_captain_registration_reviewer" })
+            Assert.Contains(name, names);
+        Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM information_schema.referential_constraints WHERE delete_rule = 'CASCADE'").SingleAsync());
+
+        // Down to R2 removes only the new table and keeps every R2 row.
+        await migrator.MigrateAsync(R2);
+        Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM pg_tables WHERE tablename = 'captain_registration_requests'").SingleAsync());
+        Assert.Equal(3, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM auth.users").SingleAsync());
+        await migrator.MigrateAsync();
     }
 
     private static string Normalize(string sql) => sql.TrimStart('﻿').Replace("\r\n", "\n").TrimEnd('\n');

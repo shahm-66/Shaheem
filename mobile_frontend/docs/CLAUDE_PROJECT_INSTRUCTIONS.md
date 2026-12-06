@@ -68,8 +68,9 @@ AUTH/API AND REALTIME
   normalized 10-digit phone. Trim username outer spaces only. Password 8–128
   characters, spaces allowed, never trimmed/logged. Known weak values are
   rejected only by the backend at Admin create/reset, never at sign-in.
-  Admin creates accounts and resets passwords; incomplete profiles cannot
-  receive offers. No public registration.
+  Admin resets passwords; incomplete profiles cannot receive offers.
+  Captains self-register from Login («ليس لدي حساب», four fields) and get no
+  access until an Admin approves (D-A103); Merchants are Admin-created.
 - Access token JWT 15 minutes in memory, rotating server-hashed refresh
   tokens in flutter_secure_storage, 90-day inactivity expiration. One device
   session per captain. Revocation/suspension immediately denies API/refresh

@@ -6,6 +6,13 @@ class RoutesString {
   static const String noInternet = '/no-internet';
   static const String login = '/login';
 
+  /// Captain self-registration form (D-A103), opened from Login.
+  static const String register = '/register';
+
+  /// Waiting screen of an outstanding registration (D-A103). Public: the
+  /// applicant has no session until an Admin approves and they sign in.
+  static const String registrationStatus = '/registration-status';
+
   // Main navigation shell (protected, D-A70). One path per branch, in bar
   // order: Home, My Orders, Wallet, My Account.
   static const String home = '/home';

@@ -120,6 +120,8 @@ public sealed class ContractTests(ShahmApiFactory factory) : IClassFixture<Shahm
         Assert.Equal(
             ["/api/v1/admin/accounts/{userId}/password-reset", "/api/v1/admin/accounts/{userId}/status",
              "/api/v1/admin/areas", "/api/v1/admin/areas/{areaId}", "/api/v1/admin/areas/bundles", "/api/v1/admin/areas/bundles/preview",
+             "/api/v1/admin/captain-registration-requests", "/api/v1/admin/captain-registration-requests/{requestId}/approve",
+             "/api/v1/admin/captain-registration-requests/{requestId}/reject",
              "/api/v1/admin/captains", "/api/v1/admin/captains/{captainId}", "/api/v1/admin/captains/{captainId}/rating",
              "/api/v1/admin/governorates", "/api/v1/admin/governorates/{governorateId}", "/api/v1/admin/merchant-categories",
              "/api/v1/admin/merchants", "/api/v1/admin/merchants/{merchantId}", "/api/v1/admin/merchants/{merchantId}/coverage",
@@ -127,7 +129,8 @@ public sealed class ContractTests(ShahmApiFactory factory) : IClassFixture<Shahm
              "/api/v1/admin/merchants/{merchantId}/pricing/{areaId}", "/api/v1/admin/merchants/{merchantId}/pricing/copy",
              "/api/v1/admin/merchants/{merchantId}/pricing/copy/preview",
              "/api/v1/auth/login", "/api/v1/auth/logout", "/api/v1/auth/me", "/api/v1/auth/refresh",
-             "/api/v1/captain/profile", "/api/v1/merchant/account", "/api/v1/merchant/destinations"],
+             "/api/v1/captain/profile", "/api/v1/captain/registration-requests", "/api/v1/captain/registration-requests/{requestId}/status",
+             "/api/v1/merchant/account", "/api/v1/merchant/destinations"],
             paths.Where(p => p.StartsWith("/api/", StringComparison.Ordinal)).ToList());
 
         // Every API operation publishes its own error mapping; logout includes the browser CSRF rejection.

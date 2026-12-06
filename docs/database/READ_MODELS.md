@@ -13,6 +13,8 @@ Read models are **queries**, not stored facts. Counts, eligibility and period st
 
 Also implemented in R2 (2026-12-05): the Merchant's orderable destinations, `GET /api/v1/merchant/destinations` = coverage ∧ active price ∧ active area chain, with blockers (`merchant_inactive`, `pickup_missing`, `pickup_inactive`, `no_orderable_destination`), and the Admin pricing counters (destinations, active, covered, priced, orderable), all computed when read. The Captain's own profile, `GET /api/v1/captain/profile`, returns the rating and `rated_at` without notes or the rating Admin's identity.
 
+Also implemented in R3 (2026-12-06, D-A103): the Admin review queue `GET /api/v1/admin/captain-registration-requests?status=pending` (default; `approved`/`rejected` allowed) — review fields only (request id, full name, phone, username, status, submitted/decided time), pending oldest first via `ix_captain_registration_pending_queue`, decided newest first, at most 200 rows, `Cache-Control: no-store`; and the applicant's own status `GET /api/v1/captain/registration-requests/{id}/status`, readable only with the proof whose digest is stored.
+
 ## Screen → source map (current web screens)
 
 | Screen | Data | Source (proposed) | Prototype source today |

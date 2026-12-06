@@ -9,6 +9,7 @@ import 'package:mobile_frontend/util/routes/routes_string.dart';
 import 'package:mobile_frontend/domain/entities/active_order.dart';
 import 'package:mobile_frontend/view/screens/current_order_screen/cubit/current_order_cubit.dart';
 import 'package:mobile_frontend/view/screens/splash_screen/cubit/splash_cubit.dart';
+import 'package:mobile_frontend/view/app_state/registration/pending_registration_cubit.dart';
 import 'package:mobile_frontend/view/app_state/session/app_session_cubit.dart';
 
 import 'fakes.dart';
@@ -183,6 +184,93 @@ void main() {
         ),
         RoutesString.login,
       );
+    });
+  });
+
+  // Captain self-registration (D-A103).
+  group('registration flow', () {
+    String? withPending(
+      String location,
+      AppSessionState session,
+      PendingRegistrationState pending,
+    ) => resolveRedirect(
+      location: location,
+      startup: const SplashResolved(),
+      session: session,
+      pendingRegistration: pending,
+    );
+
+    test('signed out may stay on the form and the waiting screen', () {
+      for (final location in registrationRoutes) {
+        expect(publicRoutes, contains(location));
+        expect(redirect(location, const SplashResolved(), signedOut), isNull);
+      }
+    });
+
+    test('startup with a stored request opens the waiting screen', () {
+      expect(
+        withPending(
+          RoutesString.splash,
+          signedOut,
+          const PendingRegistrationOutstanding(),
+        ),
+        RoutesString.registrationStatus,
+      );
+      // Still looking it up: stay on Splash, never flash Login first.
+      expect(
+        withPending(
+          RoutesString.splash,
+          signedOut,
+          const PendingRegistrationUnknown(),
+        ),
+        isNull,
+      );
+      expect(
+        withPending(
+          RoutesString.splash,
+          signedOut,
+          const PendingRegistrationNone(),
+        ),
+        RoutesString.login,
+      );
+    });
+
+    test('a stored request never traps the applicant away from Login', () {
+      expect(
+        withPending(
+          RoutesString.login,
+          signedOut,
+          const PendingRegistrationOutstanding(),
+        ),
+        isNull,
+      );
+    });
+
+    test('a pending applicant (no session) cannot open Home or any '
+        'protected route, deep link or not', () {
+      for (final location in [
+        ...mainShellRoutes,
+        ...shellOverlayRoutes,
+        RoutesString.completedOrderDetails('x'),
+      ]) {
+        expect(
+          withPending(
+            location,
+            signedOut,
+            const PendingRegistrationOutstanding(),
+          ),
+          RoutesString.login,
+        );
+      }
+    });
+
+    test('a signed-in captain is forwarded off the registration pages', () {
+      for (final location in registrationRoutes) {
+        expect(
+          redirect(location, const SplashResolved(), signedIn),
+          RoutesString.home,
+        );
+      }
     });
   });
 

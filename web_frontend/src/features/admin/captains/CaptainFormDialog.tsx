@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useAppStore, type CaptainInput } from '@/app/state';
+import { useAppStore, type CaptainProfileInput } from '@/app/state';
 import type { Captain } from '@/domain/types';
 import { PHONE_ERROR, isValidPhone } from '@/domain/phone';
 import { AccountCredentialsFields, credentialFieldErrors, credentialFieldOf } from '../AccountCredentialsFields';
@@ -7,17 +7,17 @@ import { CaptainPasswordReset } from './CaptainPasswordReset';
 import { Button, Dialog, Field, FormRow, FormSection, Input, PhoneField, PHONE_HINT } from '@/shared/components/ui';
 import { reportResult } from '@/shared/components/toast';
 
-const EMPTY: CaptainInput = { fullName: '', phone: '', username: '', password: '' };
+const EMPTY: CaptainProfileInput = { fullName: '', phone: '', username: '' };
 
 /**
- * Add / edit a Captain (no vehicle data). Create asks for username + password. Edit changes name,
- * phone and username only: the stored password is never loaded into form state, and resetting it is
- * the separate «إعادة تعيين كلمة المرور» action (owner request 2026-12-02).
+ * Edit an existing Captain (no vehicle data): name, phone and username only. The stored password
+ * is never loaded into form state, and resetting it is the separate «إعادة تعيين كلمة المرور»
+ * action (owner request 2026-12-02, D-A101). There is no create mode: new Captains register from
+ * the app and become Captains only through Admin approval in «طلبات تسجيل الكباتن» (D-A103).
  */
-export function CaptainFormDialog({ captain, onClose }: { captain: Captain | 'new' | null; onClose: () => void }) {
-  const createCaptain = useAppStore((s) => s.createCaptain);
+export function CaptainFormDialog({ captain, onClose }: { captain: Captain | null; onClose: () => void }) {
   const updateCaptain = useAppStore((s) => s.updateCaptain);
-  const [form, setForm] = useState<CaptainInput>(EMPTY);
+  const [form, setForm] = useState<CaptainProfileInput>(EMPTY);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [invalidAttempt, setInvalidAttempt] = useState(0);
   const formRef = useRef<HTMLDivElement>(null);
@@ -26,47 +26,46 @@ export function CaptainFormDialog({ captain, onClose }: { captain: Captain | 'ne
     if (invalidAttempt) formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [invalidAttempt]);
   const [submitting, setSubmitting] = useState(false);
-  const set = (k: keyof CaptainInput, v: string) => setForm((f) => ({ ...f, [k]: v }));
+  const set = (k: keyof CaptainProfileInput, v: string) => setForm((f) => ({ ...f, [k]: v }));
 
   useEffect(() => {
-    // Never copy captain.password into form state; edit mode keeps an empty, unused password.
-    setForm(captain === 'new' || !captain ? EMPTY : { fullName: captain.fullName, phone: captain.phone, username: captain.username, password: '' });
+    // Never copy captain.password into form state.
+    setForm(captain ? { fullName: captain.fullName, phone: captain.phone, username: captain.username } : EMPTY);
     setErrors({});
   }, [captain]);
 
   const submit = () => {
+    if (!captain) return;
     const e: Record<string, string> = {};
     if (!form.fullName.trim()) e.fullName = 'الاسم الكامل مطلوب';
     if (!form.phone.trim()) e.phone = 'رقم الهاتف مطلوب';
     else if (!isValidPhone(form.phone)) e.phone = PHONE_ERROR;
-    const isNew = captain === 'new';
-    const creds = credentialFieldErrors(isNew ? form : { ...form, password: 'unchanged' });
+    // The password is not edited here; a placeholder satisfies the shared credential check.
+    const creds = credentialFieldErrors({ username: form.username, password: 'unchanged' });
     if (creds.username) e.username = creds.username;
-    if (isNew && creds.password) e.password = creds.password;
     setErrors(e);
     if (Object.keys(e).length) return setInvalidAttempt((n) => n + 1);
     if (submitting) return;
     setSubmitting(true);
-    const result = isNew ? createCaptain(form) : updateCaptain((captain as Captain).id, { fullName: form.fullName, phone: form.phone, username: form.username });
+    const result = updateCaptain(captain.id, form);
     setSubmitting(false);
     const field = !result.ok ? credentialFieldOf(result.code) : null;
     if (!result.ok && field) {
       setErrors((er) => ({ ...er, [field]: result.error }));
       return setInvalidAttempt((n) => n + 1);
     }
-    if (reportResult(result, captain === 'new' ? 'تم إنشاء حساب الكابتن (تجريبي) — يبدأ بحالة غير متاح ورصيد صفر' : 'تم حفظ بيانات الكابتن')) onClose();
+    if (reportResult(result, 'تم حفظ بيانات الكابتن')) onClose();
   };
 
   return (
     <Dialog
       open={!!captain}
       onClose={onClose}
-      title={captain === 'new' ? 'إضافة كابتن' : 'تعديل بيانات الكابتن'}
-      description={captain === 'new' ? 'يبدأ الكابتن بحالة «غير متاح» ورصيد صفر.' : undefined}
+      title="تعديل بيانات الكابتن"
       footer={
         <>
           <Button variant="outline" className="flex-1 sm:flex-none" onClick={onClose}>إلغاء</Button>
-          <Button className="flex-1 sm:flex-none" onClick={submit} loading={submitting}>{captain === 'new' ? 'إنشاء الكابتن' : 'حفظ'}</Button>
+          <Button className="flex-1 sm:flex-none" onClick={submit} loading={submitting}>حفظ</Button>
         </>
       }
     >
@@ -83,13 +82,16 @@ export function CaptainFormDialog({ captain, onClose }: { captain: Captain | 'ne
         </FormSection>
         <AccountCredentialsFields
           idPrefix="captain"
-          withPassword={captain === 'new'}
+          withPassword={false}
           username={form.username}
-          password={form.password}
-          errors={{ username: errors.username, password: errors.password }}
-          onChange={(patch) => { setForm((f) => ({ ...f, ...patch })); setErrors((er) => ({ ...er, ...(patch.username !== undefined ? { username: '' } : { password: '' }) })); }}
+          password=""
+          errors={{ username: errors.username }}
+          onChange={(patch) => {
+            if (patch.username !== undefined) set('username', patch.username);
+            setErrors((er) => ({ ...er, username: '' }));
+          }}
         />
-        {captain && captain !== 'new' && <CaptainPasswordReset captain={captain} />}
+        {captain && <CaptainPasswordReset captain={captain} />}
       </div>
     </Dialog>
   );

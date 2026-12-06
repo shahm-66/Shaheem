@@ -99,6 +99,8 @@ public class ShahmApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
                 ["Auth:RateLimits:LoginPerIpPermits"] = "10000",
                 ["Auth:RateLimits:LoginPerUsernamePermits"] = "10000",
                 ["Auth:RateLimits:RefreshPerIpPermits"] = "10000",
+                ["Auth:RateLimits:RegistrationPerIpPermits"] = "10000",
+                ["Auth:RateLimits:RegistrationStatusPerIpPermits"] = "10000",
                 ["Auth:RateLimits:WindowSeconds"] = "60",
                 ["Auth:Browser:AllowedOrigins:0"] = AdminOrigin,
             };

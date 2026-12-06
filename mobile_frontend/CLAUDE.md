@@ -16,9 +16,12 @@ listed for your task before implementing anything.**
 - **Captains only (D-A42):** this Flutter app serves captains. Admin and
   Merchant use separate web portals; never add their routes, destinations or
   screens here.
-- **No backend yet:** the backend architecture is approved (D-A53–D-A56) but
-  not built, and concrete OpenAPI endpoints/DTOs are not written. Never
-  invent endpoints, payloads, tokens or rules.
+- **Backend partly built:** the ASP.NET Core backend exists for auth (R1),
+  catalogue/admin (R2) and Captain registration (R3); contracts are in
+  `../docs/backend/API_CONTRACTS.md`. The app calls only the Captain
+  registration routes (D-A103, `--dart-define=SHAHM_API_BASE_URL`); sign-in
+  and every other feature still use placeholders. Never invent endpoints,
+  payloads, tokens or rules beyond the written contracts.
 - **Authority:** the latest explicit owner approvals in
   `docs/decisions/ARCHITECTURAL_DECISIONS.md` (§1.1 and the resolution
   ledger) and `docs/project/PRODUCT_OVERVIEW.md` govern intended behavior.
@@ -81,6 +84,9 @@ listed for your task before implementing anything.**
 - **Declared packages:** approval is specific, not blanket. Google Maps
   Flutter/Routes, `location`, `permission_handler` and `url_launcher`
   (external navigation) are approved for their feature tasks (D-A57, D-A62).
+  `flutter_secure_storage` (^11.2.0) was added for the Captain registration
+  proof because the D-A103 task required platform secure storage; it is the
+  approved target for session tokens too (D-P03), not yet used for them.
   Remove a declared package only after auditing `lib/`, `test/`, the
   Android/iOS folders and transitive needs (D-A64, `docs/architecture/ARCHITECTURE.md` §6).
   Never change dependencies outside a task that asks for it.
@@ -114,7 +120,8 @@ Details: `docs/architecture/ARCHITECTURE.md`.
   workflows. Never use state management for static constants.
 - **App-level state** (one instance, created in `MainApp`, provided above the
   router): `AppConnectivityCubit`, `AppSessionCubit`, plus `SplashCubit` for
-  startup orchestration.
+  startup orchestration, and `PendingRegistrationCubit` (D-A103: whether a
+  registration is stored on the device; read once at startup).
 - **Authenticated scope:** `CurrentOrderCubit` (with active-order recovery)
   is shared by the shell, the standalone Current Order page and the offer
   flow; it survives tab changes and closes on sign-out (D-A73).
@@ -169,6 +176,12 @@ state vs lifecycle/presentation effects, with Home as the example).
   area and full fee (unknown = unavailable, never invented).
 - **No Notifications route or feed (D-A72).** Operational order push stays a
   hint to re-read offers/orders.
+- **Captain registration (D-A103):** public `/register` and
+  `/registration-status` only; `resolveRedirect` reads
+  `PendingRegistrationCubit` to resume the waiting screen from Splash. The
+  applicant never gets a session; Home stays closed. Four fields only; the
+  proof lives in `flutter_secure_storage`, the password nowhere. Details:
+  `docs/architecture/CAPTAIN_REGISTRATION_FLOW.md`.
 - **Debug preview (temporary, D-A40):** the only unauthenticated way into the
   shell, and only under `kDebugMode`. Never widen it; remove it when sign-in
   is real (`TODO(debug-preview)`).

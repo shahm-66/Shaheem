@@ -2,6 +2,30 @@
 
 Record actual runs only, with the date, the command and the result. Planned checks are labelled as planned.
 
+## 2026-12-06 — Captain self-registration and Admin review, D-A103 (task [`../changes/2026-12-06-captain-registration-review.md`](../changes/2026-12-06-captain-registration-review.md))
+
+**Environment:** macOS (Darwin 25.6, Apple Silicon) and .NET SDK 10.0.403. The PostGIS test target is the same container as R2: `shahm-pg-postgis-test` on `127.0.0.1:55433`, PostgreSQL 18.6, PostGIS 3.6.4. Docker Desktop was started for this task.
+
+**Nothing was committed, pushed or deployed; no hosted database was touched.**
+
+| Scope | Command / method | Result |
+|---|---|---|
+| Backend suite | From `backend/`: `SHAHM_TEST_POSTGRES="Host=127.0.0.1;Port=55433;Username=shahm_test;Database=postgres" dotnet test --project tests/Integration/Shahm.IntegrationTests.csproj` | **total 115, failed 0, succeeded 115, skipped 0** (12.5 s), after the last code change. New: `CaptainRegistrationTests`, plus migration, gate and Staging cases |
+| Clean migrate | From `backend/`: `dotnet tool restore && dotnet ef database update` on an empty scratch database | All three migrations recorded, through `20261206092118_CaptainRegistrationR3` |
+| ERD | `docs/database/erd/tools/generate_implemented_erd.py` against the R3 database | 24 tables, 153 columns, 37 FKs, all `RESTRICT`; XML well-formed. Not opened in draw.io |
+| Class diagram | XML parse of `SHAHM_BACKEND_CLASS_DIAGRAM_2026-12-05_R4_1_AUTH_R1.drawio` | Well-formed; 127 pages, new p127 "R3 · Captain registration" |
+| Live acceptance | Local API (`local-test`, `http://localhost:5147`) on scratch database `shahm_e2e_d103` with a bootstrapped Admin; `python3 -I e2e_d103.py` (session scratch script, not in the repo) | **23/23 passed.** Covered: submit, replay, `idempotency_conflict` with another proof, status with the proof, wrong proof → 401, pending applicant sign-in → 401, `username_unavailable`, queue without session → 401, Admin sign-in with the HttpOnly refresh cookie, queue order and fields, approve, approve replay (`Idempotent-Replayed: true`), competing same decision → `changed:false`, reject after approve → 409 `registration_already_decided` [approved], reject of a second request, queue empty, status approved/rejected, approved Captain sign-in → 200 Captain, rejected applicant sign-in → 401, CORS preflight allows `Authorization` and `Idempotency-Key` with credentials. Scratch database dropped afterwards |
+| Flutter analyze | From `mobile_frontend/`: `flutter analyze` | No issues found |
+| Flutter tests | From `mobile_frontend/`: `flutter test` | **1102 passed**, 0 failed |
+| Web tests | From `web_frontend/`: `npm test` | **712 passed, 1 failed.** The failure is `tests/unit/features/login-dashboard-brand.test.tsx` («شهم درايف» brand copy); it fails identically at HEAD (checked in a temporary worktree). It is pre-existing and was not changed here |
+| Web coverage | From `web_frontend/`: `npx vitest run --coverage --exclude <that brand test>` | Statements 95.93 %, branches 93.39 %, functions 95.73 %, lines 97.8 % |
+| Web build | From `web_frontend/`: `npm run build` | Succeeded |
+| Whitespace | `git diff --check` (repository) | Clean |
+
+**Not run:**
+- No iOS or Android simulator or device run. The fallback was widget tests through `MainApp` and the real router (`test/registration_flow_test.dart`, including 320 px at text scale 2), plus the scripted HTTP acceptance above.
+- No browser run of the web screen against the live API. It is covered by component tests with a fake port and by adapter tests with a fake `fetch`.
+
 ## 2026-12-05 — hosted Neon migration verification
 
 The live `shahm_staging` SQL query confirmed both migration IDs, PostGIS 3.6.4 and 23 application tables. Render runtime checks are pending. [Task record](../changes/2026-12-05-hosted-staging-progress.md).

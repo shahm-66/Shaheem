@@ -555,17 +555,130 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get noAccountPrompt => 'ليس لديك حساب؟';
+  String get noAccountAction => 'ليس لدي حساب';
 
   @override
-  String get contactAdministration => 'تواصل مع الإدارة';
+  String get registrationTitle => 'إنشاء حساب كابتن';
 
   @override
-  String get createAccountTitle => 'إنشاء حساب';
+  String get registrationIntro =>
+      'أدخل بياناتك. يراجع فريق شهم طلبك، ولا يُفعَّل الحساب إلا بعد الموافقة.';
 
   @override
-  String get createAccountMessage =>
-      'لإنشاء حساب في شهم، يرجى التواصل مع الإدارة.';
+  String get fullNameLabel => 'الاسم الكامل';
+
+  @override
+  String get phoneLabel => 'رقم الهاتف';
+
+  @override
+  String get registrationPasswordHint =>
+      'اختر عبارة مرور طويلة يصعب تخمينها، ولا تتضمن اسم المستخدم.';
+
+  @override
+  String get registrationSubmit => 'إنشاء حساب جديد';
+
+  @override
+  String get registrationHaveAccount => 'لدي حساب بالفعل';
+
+  @override
+  String get registrationFullNameTooLong =>
+      'الاسم طويل جداً (100 حرف كحد أقصى).';
+
+  @override
+  String get registrationUsernameTaken =>
+      'اسم المستخدم مستخدم مسبقاً. اختر اسم مستخدم آخر.';
+
+  @override
+  String get registrationPasswordTooShort =>
+      'كلمة المرور أقصر من الحد المطلوب.';
+
+  @override
+  String get registrationPasswordTooLong => 'كلمة المرور أطول من المسموح.';
+
+  @override
+  String get registrationPasswordTooCommon =>
+      'كلمة المرور شائعة ويسهل تخمينها. اختر غيرها.';
+
+  @override
+  String get registrationPasswordContainsUsername =>
+      'يجب ألا تحتوي كلمة المرور على اسم المستخدم.';
+
+  @override
+  String get registrationFieldInvalid => 'القيمة غير مقبولة.';
+
+  @override
+  String get registrationThrottled => 'محاولات كثيرة. حاول مرة أخرى بعد قليل.';
+
+  @override
+  String get registrationConnectivity =>
+      'تعذّر الاتصال. تحقق من الإنترنت ثم حاول مرة أخرى.';
+
+  @override
+  String get registrationServiceUnavailable =>
+      'الخدمة غير متاحة حالياً. حاول مرة أخرى بعد قليل.';
+
+  @override
+  String get registrationConflict =>
+      'تغيّرت بيانات الطلب أثناء الإرسال. أرسله مرة أخرى.';
+
+  @override
+  String get registrationNotConfigured =>
+      'التسجيل غير متاح في هذه النسخة من التطبيق.';
+
+  @override
+  String get registrationUnexpected => 'تعذّر إتمام العملية. حاول مرة أخرى.';
+
+  @override
+  String get registrationStatusTitle => 'حالة طلب التسجيل';
+
+  @override
+  String get registrationPendingTitle => 'طلبك قيد المراجعة';
+
+  @override
+  String get registrationPendingMessage =>
+      'استلمنا طلبك. يُفعَّل حسابك بعد موافقة فريق شهم، ويمكنك متابعة الحالة من هنا.';
+
+  @override
+  String get registrationApprovedTitle => 'تمت الموافقة على طلبك';
+
+  @override
+  String get registrationApprovedMessage =>
+      'يمكنك الآن تسجيل الدخول باسم المستخدم وكلمة المرور اللذين اخترتهما.';
+
+  @override
+  String get registrationApprovedAction => 'تسجيل الدخول';
+
+  @override
+  String get registrationRejectedTitle => 'لم تتم الموافقة على طلبك';
+
+  @override
+  String get registrationRejectedMessage =>
+      'لم يُقبل طلب التسجيل هذا، ولا يمكن تسجيل الدخول به.';
+
+  @override
+  String get registrationBackToLogin => 'العودة لتسجيل الدخول';
+
+  @override
+  String get registrationRefresh => 'تحديث الحالة';
+
+  @override
+  String get registrationRefreshFailed =>
+      'تعذّر تحديث الحالة. المعروض آخر حالة مؤكدة.';
+
+  @override
+  String registrationSubmittedAt(String date) {
+    return 'أُرسل الطلب: $date';
+  }
+
+  @override
+  String get registrationStatusUnavailableTitle => 'تعذّر التحقق من حالة الطلب';
+
+  @override
+  String get registrationUntrackedTitle => 'تعذّر متابعة الطلب من هذا الجهاز';
+
+  @override
+  String get registrationUntrackedMessage =>
+      'لم تعد بيانات المتابعة متاحة على هذا الجهاز. إذا كان طلبك قيد المراجعة فهو باقٍ لدى فريق شهم، وبعد الموافقة يمكنك تسجيل الدخول مباشرة.';
 
   @override
   String get termsAndConditions => 'الشروط والأحكام';

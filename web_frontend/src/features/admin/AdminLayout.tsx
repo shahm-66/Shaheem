@@ -12,6 +12,7 @@ import {
   Shapes,
   Store,
   Tags,
+  UserCheck,
   Users,
   Wallet,
 } from 'lucide-react';
@@ -32,6 +33,7 @@ const NAV: Array<Extract<ShellNavItem, { to: string }>> = [
   { to: '/admin/orders', label: 'الطلبات', icon: ReceiptText },
   { to: '/admin/merchants', label: 'التجار', icon: Store },
   { to: '/admin/captains', label: 'الكباتن', icon: Users },
+  { to: '/admin/captain-registrations', label: 'طلبات تسجيل الكباتن', icon: UserCheck },
   { to: '/admin/areas', label: 'مناطق التوصيل', icon: Shapes },
   { to: '/admin/pricing', label: 'أسعار التجار', icon: Tags },
   { to: '/admin/wallets', label: 'محافظ الكباتن', icon: Wallet },

@@ -46,6 +46,12 @@ public static class AuditTypes
     public const string CoverageChanged = "pricing.coverage_changed";
     /// <summary>An Admin copied prices from one Merchant to another.</summary>
     public const string PricesCopied = "pricing.prices_copied";
+    /// <summary>An applicant submitted a Captain registration (pending identity created, D-A103).</summary>
+    public const string CaptainRegistrationSubmitted = "captain_registration.submitted";
+    /// <summary>An Admin approved a registration; the Captain account was provisioned in the same transaction.</summary>
+    public const string CaptainRegistrationApproved = "captain_registration.approved";
+    /// <summary>An Admin rejected a registration; the identity stays inactive and reserved.</summary>
+    public const string CaptainRegistrationRejected = "captain_registration.rejected";
 
     public const string Success = "success";
     public const string Denied = "denied";

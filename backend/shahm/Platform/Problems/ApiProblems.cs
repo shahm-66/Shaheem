@@ -23,6 +23,11 @@ public static class ApiProblems
     public static readonly ProblemKind AuthenticationRequired = new("authentication_required", 401, "Authentication is required.");
     public static readonly ProblemKind InvalidSession = new("invalid_session", 401, "The session is no longer valid.");
     public static readonly ProblemKind InvalidRefreshToken = new("invalid_refresh_token", 401, "The refresh credential is not valid.");
+    /// <summary>
+    /// The registration proof is missing, malformed or does not match the request (D-A103). An unknown
+    /// request id answers the same, so a guessed reference reveals nothing.
+    /// </summary>
+    public static readonly ProblemKind InvalidRegistrationProof = new("invalid_registration_proof", 401, "The registration proof is not valid.");
     public static readonly ProblemKind Forbidden = new("forbidden", 403, "You do not have permission for this action.");
     public static readonly ProblemKind CsrfFailed = new("csrf_failed", 403, "The request origin could not be verified.");
     public static readonly ProblemKind TeamAccessDenied = new("team_access_denied", 403, "Team access is required for this environment.");
@@ -36,6 +41,8 @@ public static class ApiProblems
     public static readonly ProblemKind AreaNameConflict = new("area_name_conflict", 409, "The area name or alias is already used by a sibling area.");
     /// <summary>A confirmed preview (area bundle, price copy) no longer matches the current data; preview again.</summary>
     public static readonly ProblemKind PreviewOutdated = new("preview_outdated", 409, "The data changed since the preview. Preview again before confirming.");
+    /// <summary>The registration request already carries the opposite terminal decision (first decision wins).</summary>
+    public static readonly ProblemKind RegistrationAlreadyDecided = new("registration_already_decided", 409, "The registration request was already decided.");
     public static readonly ProblemKind ConcurrentUpdate = new("concurrent_update", 409, "The resource was changed concurrently. Retry the request.");
     public static readonly ProblemKind PayloadTooLarge = new("payload_too_large", 413, "The request body is too large.");
     public static readonly ProblemKind UnsupportedMediaType = new("unsupported_media_type", 415, "The request media type is not supported.");
@@ -48,8 +55,8 @@ public static class ApiProblems
     public static readonly IReadOnlyList<ProblemKind> All =
     [
         InvalidRequest, ValidationFailed, InvalidIdempotencyKey, InvalidCredentials, AuthenticationRequired,
-        InvalidSession, InvalidRefreshToken, Forbidden, CsrfFailed, TeamAccessDenied, AccountNotFound, NotFound, MethodNotAllowed,
-        UsernameUnavailable, IdempotencyConflict, AccountHasActiveDelivery, AreaNameConflict, PreviewOutdated, ConcurrentUpdate, PayloadTooLarge,
+        InvalidSession, InvalidRefreshToken, InvalidRegistrationProof, Forbidden, CsrfFailed, TeamAccessDenied, AccountNotFound, NotFound, MethodNotAllowed,
+        UsernameUnavailable, IdempotencyConflict, AccountHasActiveDelivery, AreaNameConflict, PreviewOutdated, RegistrationAlreadyDecided, ConcurrentUpdate, PayloadTooLarge,
         UnsupportedMediaType, PasswordPolicyViolation, RateLimited, InternalError,
         ServiceUnavailable,
     ];

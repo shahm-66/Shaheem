@@ -21,6 +21,9 @@ dependencies:
   # `flutter_localization` package was removed in R09 (never imported).
   flutter_localizations:
     sdk: flutter
+  # Keychain/Keystore storage of the Captain registration reference and its
+  # registration-scoped proof (D-A103, waiting screen after restart).
+  flutter_secure_storage: ^11.2.0
 #G
   google_api_headers: ^5.3.5
   google_maps_flutter: ^2.18.1

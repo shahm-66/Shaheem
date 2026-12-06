@@ -71,6 +71,22 @@ Task record: [`../../../docs/changes/2026-12-02-areas-and-captains.md`](../../..
 
 **Verification (2026-12-02, this task):** no Flutter code changed; `flutter analyze` → No issues found; `flutter test` → **1,069 passed**. Runtime: the demo build launches on the iOS Simulator (`docs/quality/evidence/2026-12-02/flutter/01-launch.png`); interactive device checks were not possible from the session.
 
+### 0.6 Captain self-registration and waiting screen (2026-12-06, D-A103) — current
+
+Task record: [`../../../docs/changes/2026-12-06-captain-registration-review.md`](../../../docs/changes/2026-12-06-captain-registration-review.md). Register §1.8. Flow doc: [`../architecture/CAPTAIN_REGISTRATION_FLOW.md`](../architecture/CAPTAIN_REGISTRATION_FLOW.md).
+
+| Area | Flutter | Backend / web / database |
+|---|---|---|
+| Login «ليس لدي حساب» | Opens `/register` (four fields, «إنشاء حساب جديد»); the old create-account popup, its four ARB keys and its test were removed | — |
+| Waiting screen | `/registration-status`: pending / approved / rejected / untracked / retry; refresh on open, on foreground return and on demand; restart resumes it from Splash | Status read with the proof (`GET …/{id}/status`) |
+| API | `CaptainRegistrationRepositoryApi` over `http`, enabled by `--dart-define=SHAHM_API_BASE_URL`; placeholder otherwise | R3 routes + migration `CaptainRegistrationR3`; React Admin «طلبات تسجيل الكباتن» |
+| Storage | `flutter_secure_storage` ^11.2.0 **added** (task required secure storage); stores `{requestId, proof}` only | Server keeps only the proof digest |
+| Access | No session for an applicant; `/home` and every protected route redirect to Login | Inactive identity, no role until approval |
+
+**Not changed:** sign-in still uses the "backend not configured" placeholder, so an approved Captain cannot sign in **from the app** yet (the backend sign-in works, verified by the scripted acceptance). Known limitation: an app kill between sending and receiving the receipt leaves no stored proof (see the flow doc §6).
+
+**Verification (2026-12-06):** `flutter analyze` → No issues found; `flutter test` → **1,102 passed, 0 failed**. No simulator or device run in this task: the end-to-end path was verified by widget tests through `MainApp` with a scripted repository and by a scripted HTTP client against the real local API (23/23).
+
 ### 0.1 Audit remediation (2026-11-22, D-A80) — current
 
 Uncommitted working tree on `cefad0a`. Tracker:
@@ -327,6 +343,9 @@ All commands run in `mobile_frontend/`.
 
 | Date | Command | Result |
 |---|---|---|
+| 2026-12-06 (D-A103) | `flutter_secure_storage: ^11.2.0` added to `pubspec.yaml`, `flutter pub get`; `flutter gen-l10n`; `dart format` on changed Dart files | OK |
+| 2026-12-06 | `flutter analyze` | **No issues found** |
+| 2026-12-06 | `flutter test` | **1,102 passed, 0 failed** (new: `captain_registration_repository_test`, `registration_cubits_test`, `registration_flow_test`, route-guard group; popup test replaced) |
 | 2026-11-22 (audit remediation) | `flutter gen-l10n`; `dart format --set-exit-if-changed` on changed/new Dart files | OK; 0 files changed |
 | 2026-11-22 | `flutter analyze` | **No issues** (baseline info from the dead `SplashBloc` gone) |
 | 2026-11-22 | `flutter test` | **1,034 passed, 0 failed** |
