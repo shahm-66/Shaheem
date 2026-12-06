@@ -2,13 +2,10 @@
 
 Every change records: what changed, the decision (if any), the owning document, implementation status and verification. Database changes also update [`../database/EVOLUTION.md`](../database/EVOLUTION.md).
 
-<<<<<<< HEAD
-<<<<<<< HEAD
 ## 2026-12-02 — local web startup restored
 
 Resolved committed merge conflicts that prevented Vite from loading the web app. Confirmed the Admin areas page in Chrome at `http://localhost:5173/`. [Task record](2026-12-02-local-web-startup.md) · [Web status](../frontend/web/IMPLEMENTATION_STATUS.md).
-=======
-=======
+
 ## 2026-12-05 — backend R2: Catalogue, Merchants, coverage/pricing, Captain administration
 
 Task record: **[`2026-12-05-backend-implementation-r2.md`](2026-12-05-backend-implementation-r2.md)**. Status **partial**: slices 1–2 done and verified locally; slices 3–6 not started (blocked items listed there). Not committed, not pushed, not deployed; no remote database touched.
@@ -56,7 +53,6 @@ Task record: **[`2026-12-05-render-staging.md`](2026-12-05-render-staging.md)**.
 - **Decisions:** none recorded or changed.
 - **Verification:** 78/78 tests. Mutation check: 6 gate tests fail without the middleware. Local container rehearsal in Staging with a restricted runtime login and two team tokens — [`../quality/VERIFICATION.md`](../quality/VERIFICATION.md).
 
->>>>>>> origin/merge/yousef-omar
 ## 2026-12-04 — authentication and Admin account lifecycle (R1)
 
 Task record: **[`2026-12-04-auth-identity.md`](2026-12-04-auth-identity.md)**. Branch `merge/yousef-omar` (`e417ea9`); local changes only, not committed, not deployed.
@@ -85,7 +81,6 @@ Task record: **[`2026-12-04-backend-folder-structure.md`](2026-12-04-backend-fol
 - **Docs:** [`../backend/ARCHITECTURE.md`](../backend/ARCHITECTURE.md) and [`../backend/IMPLEMENTATION_STATUS.md`](../backend/IMPLEMENTATION_STATUS.md); stale "backend is empty" statements corrected in the current indexes.
 - **Decisions:** none added or changed.
 - **Verification:** scaffold build passed; ignore rules and placeholders checked — [`../quality/VERIFICATION.md`](../quality/VERIFICATION.md).
->>>>>>> origin/merge/yousef-omar
 
 ## 2026-12-02 — area bundles and Captain admin actions (D-A100–D-A102)
 
