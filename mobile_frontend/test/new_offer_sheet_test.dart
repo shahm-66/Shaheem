@@ -41,7 +41,7 @@ import 'package:mobile_frontend/view/navigation/new_order_offer_sheet.dart';
 import 'package:mobile_frontend/view/screens/current_order_screen/cubit/current_order_cubit.dart';
 import 'package:mobile_frontend/view/screens/current_order_screen/view/current_order_screen.dart';
 import 'package:mobile_frontend/view/screens/home_screen/cubit/pending_offers_cubit.dart';
-import 'package:mobile_frontend/view/screens/authentication/view/login_screen.dart';
+import 'package:mobile_frontend/view/screens/authentication/sign_in/view/login_screen.dart';
 import 'package:mobile_frontend/view/screens/order_history_screen/cubit/declined_offers_cubit.dart';
 import 'package:mobile_frontend/view/screens/order_history_screen/widget/declined_offer_tile.dart';
 import 'package:mobile_frontend/view/screens/wallet_screen/view/wallet_screen.dart';

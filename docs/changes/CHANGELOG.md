@@ -2,9 +2,55 @@
 
 Every change records: what changed, the decision (if any), the owning document, implementation status and verification. Database changes also update [`../database/EVOLUTION.md`](../database/EVOLUTION.md).
 
+<<<<<<< HEAD
 ## 2026-12-02 — local web startup restored
 
 Resolved committed merge conflicts that prevented Vite from loading the web app. Confirmed the Admin areas page in Chrome at `http://localhost:5173/`. [Task record](2026-12-02-local-web-startup.md) · [Web status](../frontend/web/IMPLEMENTATION_STATUS.md).
+=======
+## 2026-12-06 — frontend API integration and Swagger UI
+
+Task record: **[`2026-12-06-frontend-api-integration-and-swagger.md`](2026-12-06-frontend-api-integration-and-swagger.md)**. No decision changed. Not committed, not pushed and not deployed; no Render service exists.
+
+- **Backend:** the OpenAPI document now states the `bearer` scheme and the `Idempotency-Key`, `X-Shahm-Registration-Proof` and `X-Shahm-Csrf` headers, derived from route metadata. Swagger UI is at `/swagger` in Development and Testing only (`Swashbuckle.AspNetCore.SwaggerUI` 11.0.1); it is not mapped in Staging. `http://localhost:5147` was added to the Development allowed origins.
+- **Flutter:** shared API layer `lib/data/api/` (origin-only config, typed failures, one transport, a secure-storage session with coalesced refresh). Sign-in, restore, refresh, sign-out, registration and the profile rating run on the real API when `SHAHM_API_BASE_URL` is set.
+- **Web:** `infrastructure/shahmApi.ts` was replaced by `infrastructure/data/api/` and `data/repositories/`. A refresh outage now keeps the session. New session bar with «الخروج من الخادم».
+- **Verification:**
+  - backend 117/117
+  - Flutter analyze clean and 1,141 tests passed
+  - web 745 passed, 1 pre-existing failure, typecheck and build pass
+  - live client tests against a local API: 2/2 for each frontend
+  - Swagger UI rendered in headless Chrome
+
+  Details are in [`../quality/VERIFICATION.md`](../quality/VERIFICATION.md).
+
+## 2026-12-06 — authentication feature organization reviewed
+
+Task record: **[`2026-12-06-auth-feature-organization.md`](2026-12-06-auth-feature-organization.md)**. This finishes the owner's Flutter move to `view/screens/authentication/{sign_in,sign_up}/`. It is a move only: import paths changed, and behaviour, routes and contracts did not. Live mobile docs were corrected. The React review feature and `BackendAdminSignIn` were audited and stay where they are (reasons in the record). No decision changed.
+
+- **Verification:**
+  - `flutter analyze` clean and 1,102 Flutter tests passed
+  - web typecheck clean, 712/713 tests (the same pre-existing brand-copy failure) and build passes
+  - `git diff --check` clean
+
+## 2026-12-06 — Captain self-registration and Admin review (D-A103)
+
+Task record: **[`2026-12-06-captain-registration-review.md`](2026-12-06-captain-registration-review.md)**. Owner decision D-A103 supersedes the popup in D-A39 and Admin-only Captain creation in D-A53, D-A65 and D-A97. D-P53 and D-P45 stay open. Not committed, not pushed and not deployed; registration is never mapped in Staging.
+
+- **Backend:** migration `CaptainRegistrationR3` (+1 table) and anonymous submit and proof-checked status endpoints. Admin can list, approve and reject, with idempotency and a race-safe final decision. `POST /admin/captains` is now behind `DirectCaptainProvisioningEnabled`. See the [contract](../backend/API_CONTRACTS.md#implemented--captain-self-registration-and-admin-review-r3-d-a103) and the [R3 ERD](../database/erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-06_R3-captain-registration.drawio).
+- **Flutter:** «ليس لدي حساب» opens the four-field form; a waiting screen follows. The request proof is kept in secure storage (`flutter_secure_storage`). The old popup was removed.
+- **Web:** «طلبات تسجيل الكباتن», the first screen on the real API. The «إضافة كابتن» UI was removed.
+- **Verification:**
+  - backend 115/115
+  - Flutter analyze clean, 1102 tests
+  - web 712/713 (one pre-existing failure) and build passes
+  - live HTTP acceptance 23/23
+
+  Details are in [`../quality/VERIFICATION.md`](../quality/VERIFICATION.md).
+
+## 2026-12-05 — hosted Staging database prepared
+
+GitHub branch `staging` was verified at `4cf748c`. Applied R1 and R2 to the isolated Neon database `shahm_staging`. Render deployment is pending access to the private repository. [2026-12-05-hosted-staging-progress.md](2026-12-05-hosted-staging-progress.md).
+>>>>>>> origin/merge/yousef-omar
 
 ## 2026-12-05 — backend R2: Catalogue, Merchants, coverage/pricing, Captain administration
 

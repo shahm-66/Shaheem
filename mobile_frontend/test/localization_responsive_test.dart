@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_frontend/helper/translation/generated/app_localizations.dart';
 import 'package:mobile_frontend/main.dart';
 import 'package:mobile_frontend/util/responsive/app_breakpoints.dart';
-import 'package:mobile_frontend/view/screens/authentication/view/login_screen.dart';
+import 'package:mobile_frontend/view/screens/authentication/sign_in/view/login_screen.dart';
 import 'package:responsive_framework/responsive_framework.dart';
 
 import 'fakes.dart';

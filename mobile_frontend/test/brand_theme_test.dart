@@ -12,7 +12,7 @@ import 'package:mobile_frontend/main.dart';
 import 'package:mobile_frontend/theme/app_color.dart';
 import 'package:mobile_frontend/theme/app_theme.dart';
 import 'package:mobile_frontend/util/fonts.dart';
-import 'package:mobile_frontend/view/screens/authentication/view/login_screen.dart';
+import 'package:mobile_frontend/view/screens/authentication/sign_in/view/login_screen.dart';
 import 'package:mobile_frontend/view/widget/text/headline4.dart';
 import 'package:mobile_frontend/view/widget/text_field/app_text_form_field.dart';
 

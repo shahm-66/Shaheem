@@ -21,10 +21,11 @@ import 'package:mobile_frontend/util/routes/debug_shell_preview.dart';
 import 'package:mobile_frontend/util/routes/route_guard.dart';
 import 'package:mobile_frontend/view/app_state/session/app_session_cubit.dart';
 import 'package:mobile_frontend/view/navigation/app_nav_bar.dart';
-import 'package:mobile_frontend/view/screens/authentication/cubit/login_cubit.dart';
-import 'package:mobile_frontend/view/screens/authentication/widget/login_failure_message.dart';
-import 'package:mobile_frontend/view/screens/authentication/view/login_screen.dart';
+import 'package:mobile_frontend/view/screens/authentication/sign_in/cubit/login_cubit.dart';
+import 'package:mobile_frontend/view/screens/authentication/sign_in/widget/login_failure_message.dart';
+import 'package:mobile_frontend/view/screens/authentication/sign_in/view/login_screen.dart';
 import 'package:mobile_frontend/view/screens/home_screen/view/home_screen.dart';
+import 'package:mobile_frontend/view/screens/authentication/sign_up/registration_screen/view/registration_screen.dart';
 import 'package:mobile_frontend/view/widget/navigation/main_navigation_bar.dart';
 import 'package:mobile_frontend/view/widget/buttons/app_text_button.dart';
 import 'package:mobile_frontend/view/widget/pop_up_screen/app_popup.dart';
@@ -267,33 +268,33 @@ void main() {
     expect(forgot.right, moreOrLessEquals(password.right, epsilon: 1));
   });
 
-  testWidgets('no-account action is below the form and opens its popup', (
+  testWidgets('«ليس لدي حساب» is below the form and opens registration', (
     tester,
   ) async {
     await launch(tester);
     final button = tester.getRect(
       find.widgetWithText(FilledButton, l10n.loginButton),
     );
-    expect(
-      tester.getRect(find.text(l10n.noAccountPrompt)).top,
-      greaterThanOrEqualTo(button.bottom),
-    );
+    final action = find.widgetWithText(TextButton, l10n.noAccountAction);
+    expect(action, findsOneWidget);
+    expect(l10n.noAccountAction, 'ليس لدي حساب');
+    expect(tester.getRect(action).top, greaterThanOrEqualTo(button.bottom));
     // A text action, not an input: still exactly two fields.
     expect(find.byType(TextFormField), findsNWidgets(2));
-    final action = find.widgetWithText(TextButton, l10n.contactAdministration);
-    expect(action, findsOneWidget);
+    // The retired contact-administration popup is gone (D-A103).
+    expect(find.byType(AppPopup), findsNothing);
 
     await tester.ensureVisible(action);
     await tester.tap(action);
     await tester.pumpAndSettle();
-    expect(find.byType(AppPopup), findsOneWidget);
-    expect(find.text(l10n.createAccountTitle), findsOneWidget);
-    expect(find.text(l10n.createAccountMessage), findsOneWidget);
-
-    await tester.tap(find.text(l10n.close));
-    await tester.pumpAndSettle();
+    expect(find.byType(RegistrationScreen), findsOneWidget);
     expect(find.byType(AppPopup), findsNothing);
+
+    // Pushed above Login: Back returns there.
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
     expect(find.byType(LoginScreen), findsOneWidget);
+    expect(find.byType(RegistrationScreen), findsNothing);
   });
 
   group('debug preview (temporary)', () {
@@ -545,7 +546,6 @@ void main() {
     for (final scale in [2.0, 3.0]) {
       for (final entry in {
         'forgot password': () => l10n.forgotPassword,
-        'create account': () => l10n.contactAdministration,
       }.entries) {
         testWidgets('${entry.key}, 320 px, scale $scale: fits and closes', (
           tester,
@@ -630,7 +630,7 @@ void main() {
       tester,
     ) async {
       await launch(tester);
-      final contact = tester.getRect(find.text(l10n.contactAdministration));
+      final contact = tester.getRect(find.text(l10n.noAccountAction));
       final legal = tester.getRect(terms());
       final preview = tester.getRect(find.text(l10n.debugPreviewButton));
       expect(legal.top, greaterThanOrEqualTo(contact.bottom));
@@ -819,7 +819,7 @@ void main() {
         // Mobile uses the width; tablet/desktop are capped (480 / 520).
         expect(formWidth, lessThanOrEqualTo(width <= 450 ? width : 520));
         // The added actions fit too.
-        expect(find.text(l10n.contactAdministration), findsOneWidget);
+        expect(find.text(l10n.noAccountAction), findsOneWidget);
         expect(find.text(l10n.debugPreviewButton), findsOneWidget);
       });
     }

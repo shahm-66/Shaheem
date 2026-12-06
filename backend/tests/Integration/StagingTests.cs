@@ -51,6 +51,9 @@ public sealed class StagingProvisioningScopeTests : IAsyncLifetime
         var paths = JsonDocument.Parse(await openApi.Content.ReadAsStringAsync()).RootElement.GetProperty("paths");
         Assert.True(paths.GetProperty("/api/v1/admin/captains").TryGetProperty("post", out _));
         Assert.False(paths.GetProperty("/api/v1/admin/merchants").TryGetProperty("post", out _));
+        // Self-registration (D-A103) needs its own approved hosted rollout: never mapped under the staging profile.
+        Assert.False(paths.TryGetProperty("/api/v1/captain/registration-requests", out _));
+        Assert.False(paths.TryGetProperty("/api/v1/admin/captain-registration-requests", out _));
     }
 }
 
@@ -69,6 +72,14 @@ public sealed class StagingHostTests : IAsyncLifetime
         using var client = _factory.Client();
         using (var live = await client.GetAsync("/health/ready")) Assert.Equal(HttpStatusCode.OK, live.StatusCode);
         using (var doc = await client.GetAsync("/openapi/v1.json")) await doc.AssertProblemAsync(HttpStatusCode.Forbidden, "team_access_denied");
+        // Swagger UI is local only: gated like everything else, and not served even with a team token.
+        using (var ui = await client.GetAsync("/swagger/index.html")) await ui.AssertProblemAsync(HttpStatusCode.Forbidden, "team_access_denied");
+        using (var uiWithTeam = new HttpRequestMessage(HttpMethod.Get, "/swagger/index.html"))
+        {
+            uiWithTeam.Headers.Add(ApiClient.TeamAccessHeader, Team.Token);
+            using var ui = await client.SendAsync(uiWithTeam);
+            Assert.Equal(HttpStatusCode.NotFound, ui.StatusCode);
+        }
 
         using var docWithTeam = new HttpRequestMessage(HttpMethod.Get, "/openapi/v1.json");
         docWithTeam.Headers.Add(ApiClient.TeamAccessHeader, Team.Token);
@@ -80,6 +91,7 @@ public sealed class StagingHostTests : IAsyncLifetime
         Assert.False(pathDoc.GetProperty("/api/v1/admin/captains").TryGetProperty("post", out _));
         Assert.False(pathDoc.GetProperty("/api/v1/admin/merchants").TryGetProperty("post", out _));
         Assert.Contains("/api/v1/auth/login", paths);
+        Assert.DoesNotContain("/api/v1/captain/registration-requests", paths);
 
         var admin = ApiClient.NewUsername("adm");
         await _factory.SeedAccountAsync(ShahmRoles.Admin, admin);

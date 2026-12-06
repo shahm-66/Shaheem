@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { Eye, MapPin, Pencil, Plus, Power, RotateCcw, Star, Users, Wallet } from 'lucide-react';
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Eye, MapPin, Pencil, Power, RotateCcw, Star, UserCheck, Users, Wallet } from 'lucide-react';
 import { useAppStore } from '@/app/state';
 import { useCaptainViews, useNow, type CaptainView } from '@/shared/hooks/application';
 import type { Captain } from '@/domain/types';
@@ -38,22 +38,14 @@ export function CaptainsPage() {
   const now = useNow(5000);
   const views = useCaptainViews(now);
   const orders = useAppStore((s) => s.orders);
-  const [params, setParams] = useSearchParams();
   const [q, setQ] = useState('');
   const [account, setAccount] = useState<AccountFilter>('');
   const [availability, setAvailability] = useState<AvailabilityFilter>('');
-  const [editing, setEditing] = useState<Captain | 'new' | null>(null);
+  const [editing, setEditing] = useState<Captain | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [recharging, setRecharging] = useState<CaptainView | null>(null);
   const [rating, setRating] = useState<Captain | null>(null);
   const [toggling, setToggling] = useState<Captain | null>(null);
-
-  useEffect(() => {
-    if (params.get('new')) {
-      setEditing('new');
-      setParams({}, { replace: true });
-    }
-  }, [params, setParams]);
 
   const needle = q.trim();
   const filtered = views.filter(
@@ -73,8 +65,13 @@ export function CaptainsPage() {
     <>
       <PageHeader
         title="الكباتن"
-        description="تسجيل الكباتن ومتابعة التوفر والأهلية والموقع والمحفظة."
-        actions={<Button icon={<Plus className="h-4 w-4" />} onClick={() => setEditing('new')}>إضافة كابتن</Button>}
+        description="متابعة الكباتن المعتمدين: التوفر والأهلية والموقع والمحفظة. الكباتن الجدد يسجّلون من التطبيق ويُعتمدون من «طلبات تسجيل الكباتن»."
+        actions={
+          // D-A103: no direct Captain creation here; new Captains come from approved registrations.
+          <Link to="/admin/captain-registrations" className="inline-flex h-10 items-center gap-2 rounded-xl border border-cream-deep bg-white px-4 text-sm font-bold text-ink hover:bg-cream focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary-300">
+            <UserCheck className="h-4 w-4" aria-hidden /> طلبات تسجيل الكباتن
+          </Link>
+        }
       />
       <DuplicateUsernamesNotice />
       <Card className="mb-4 flex flex-wrap items-end gap-3 p-4">

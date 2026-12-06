@@ -304,9 +304,15 @@ Admin can explicitly close a WhatsApp request.
   Treat unknown connection errors as transient, not as logout.
 - Phone numbers normalized to 10 local digits (Arabic-Indic digits to Latin,
   leading zero preserved) as required by the existing product rule.
-- Login wrong credentials use a generic message. Forgot password and no-
-  account actions direct the user to contact Admin; no public registration
-  or automatic reset in MVP.
+- Login wrong credentials use a generic message. Forgot password directs
+  the user to contact Admin; no automatic reset in MVP.
+- **Captain self-registration (D-A103, 2026-12-06):** «ليس لدي حساب» on
+  Login opens a form with exactly full name, phone, username and password
+  («إنشاء حساب جديد»). After the backend confirms, a waiting screen shows
+  pending / approved / rejected and survives a restart. The applicant has no
+  Captain access until an Admin approves in the web portal; approval creates
+  the Captain (unavailable, zero balance), rejection is final and keeps the
+  username reserved. No documents, vehicle, ID number, email or OTP.
 
 ### 3.8 Captain app navigation (D-A70–D-A73, 2026-11-20)
 

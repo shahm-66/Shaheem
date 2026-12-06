@@ -14,7 +14,7 @@ import 'package:mobile_frontend/util/routes/route_guard.dart';
 import 'package:mobile_frontend/util/routes/routes_string.dart';
 import 'package:mobile_frontend/view/app_state/session/app_session_cubit.dart';
 import 'package:mobile_frontend/view/navigation/app_nav_bar.dart';
-import 'package:mobile_frontend/view/screens/authentication/view/login_screen.dart';
+import 'package:mobile_frontend/view/screens/authentication/sign_in/view/login_screen.dart';
 import 'package:mobile_frontend/view/screens/home_screen/view/home_screen.dart';
 import 'package:mobile_frontend/view/screens/no_internet_screen/view/no_internet_screen.dart';
 import 'package:mobile_frontend/view/screens/order_history_screen/view/order_history_screen.dart';

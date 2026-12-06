@@ -37,7 +37,7 @@ Decisions referenced: D-A02, D-A09, D-A17, D-A27, D-A28 (see
 
 | Folder | Holds | Must not hold | Current contents |
 |---|---|---|---|
-| `data/` | API models/DTOs, data sources, repository implementations, DTO → entity mapping | Business rules; widgets | `models/app_user_model.dart`, `repositories/`: five **temporary placeholders** (`auth_repository_placeholder.dart`, `active_order_repository_placeholder.dart`, `captain_location_repository_placeholder.dart`, and since Task 24 `captain_availability_repository_placeholder.dart` (backend not configured) and `availability_permission_gateway_placeholder.dart` (permissions not configured, no prompts); since Task 26 `order_offer_repository_placeholder.dart` (offers backend not configured)) |
+| `data/` | API models/DTOs, data sources, repository implementations, DTO → entity mapping | Business rules; widgets | **Real API (2026-12-06, [task](../../../docs/changes/2026-12-06-frontend-api-integration-and-swagger.md)):** `api/` holds the shared layer: `api_config.dart` (origin from `SHAHM_API_BASE_URL`, `/api/v1` added once), `api_failure.dart` (sealed `ApiFailure`; Problem Details → `ApiProblem`), `api_transport.dart` (`ShahmApiTransport`, one per app) and `captain_api_session.dart` (secure refresh token, coalesced refresh, one refresh + one retry). `api/modules/<feature>/` holds the calls and DTOs: `auth`, `captain_registration`, `captain_profile`. The adapters are `repositories/auth_repository_api.dart`, `captain_registration_repository_api.dart` and `captain_account_repository_api.dart`, with `storage/session_credential_store.dart` and `registration_credential_store.dart`. Without the define, the placeholders below stay in use. `models/app_user_model.dart`, `repositories/`: five **temporary placeholders** (`auth_repository_placeholder.dart`, `active_order_repository_placeholder.dart`, `captain_location_repository_placeholder.dart`, and since Task 24 `captain_availability_repository_placeholder.dart` (backend not configured) and `availability_permission_gateway_placeholder.dart` (permissions not configured, no prompts); since Task 26 `order_offer_repository_placeholder.dart` (offers backend not configured)) |
 | `domain/` | Entities, repository contracts, use cases, typed domain errors | Flutter imports, DTOs, widgets, Cubits | `entities/`, `errors/`, `repositories/`, `use_cases/`. Task 24: `CaptainAvailability` / `AvailabilityRequirement` / `RequirementStatus` / `AvailabilityPrerequisites`, `CaptainAvailabilityRepository` (API contract TO SPECIFY), `AvailabilityPermissionGateway` (platform permission port), `GetCaptainAvailability` / `ChangeCaptainAvailability`. Task 26: `CaptainOrderOffer`, `OrderOfferRepository` (API contract TO SPECIFY), `GetEligibleOffers` / `AcceptOrderOffer` / `DeclineOrderOffer` |
 | `helper/` | App-level service integrations and localization resources, each with a clear single responsibility | A miscellaneous dumping ground | `network/internet_connection_service.dart`, `translation/` (ARB + generated `AppLocalizations` + `l10n_extension.dart`) |
 | `theme/` | Colors, typography, `ThemeData` | Feature logic | `app_color.dart`, `app_theme.dart`, `text_themes.dart` |
@@ -56,6 +56,10 @@ view/
 │   ├── view/             the screen file (composition only)
 │   ├── cubit/ or bloc/   feature state
 │   └── widget/           feature-specific widgets
+├── screens/authentication/   one area, grouped by user task:
+│   ├── sign_in/          /login (view/, cubit/, widget/)
+│   └── sign_up/          registration_screen/ and registration_status_screen/,
+│                         each with its own view/, cubit/ (and widget/ when used)
 └── widget/<category>/    cross-feature shared widgets: text/,
                           text_field/, buttons/, pop_up_screen/, toast/,
                           navigation/ (MainNavigationBar), placeholder/,
@@ -63,7 +67,7 @@ view/
 ```
 
 **Screens** (each in `screens/<name>/view/`): `splash_screen`,
-`no_internet_screen`, `authentication` (Login), `home_screen`, and the four
+`no_internet_screen`, `authentication` (`sign_in/` Login; `sign_up/` registration form and waiting screen, D-A103), `home_screen`, and the four
 screens added with the main navigation (D-A36): `notifications_screen`,
 `order_history_screen` and `profile_screen` (placeholders), and
 `current_order_screen` (`view/`, `cubit/`, `widget/`; D-A41).

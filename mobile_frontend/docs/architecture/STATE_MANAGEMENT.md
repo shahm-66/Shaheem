@@ -137,7 +137,7 @@ Widget ──onChanged/onSubmit──► FeatureCubit ──calls──► Valid
 
 ### 3.1 `LoginCubit` (D-A65 validation implemented 2026-11-14, Task 03)
 
-Files: `lib/view/screens/authentication/cubit/login_cubit.dart` and
+Files: `lib/view/screens/authentication/sign_in/cubit/login_cubit.dart` and
 `login_state.dart`.
 
 | Member | Behavior |

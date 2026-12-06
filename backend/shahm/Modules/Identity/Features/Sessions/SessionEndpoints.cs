@@ -21,22 +21,29 @@ public static class SessionEndpoints
         auth.MapPost("/login", (LoginRequest? body, HttpContext http, LoginHandler handler) => handler.HandleAsync(body, http))
             .AllowAnonymous().RequireRateLimiting(LoginRateLimit).WithBodyLimit()
             .WithName("Login").Produces<TokenResponse>()
+            .WithSummary("Sign in")
+            .WithDescription("Body `{username, password, clientType}`. `clientType` is `admin_web`, `merchant_web` or `captain_mobile` and must match the account's role (otherwise `invalid_credentials`). Browser clients must send an allow-listed `Origin` and receive the refresh credential only as the HttpOnly `__Host-shahm_refresh` cookie. The native Captain client must not send `Origin` and receives `refreshToken` in the body, to keep in platform secure storage.")
             .WithProblems(
                 ApiProblems.InvalidRequest, ApiProblems.ValidationFailed, ApiProblems.InvalidCredentials, ApiProblems.CsrfFailed, ApiProblems.PayloadTooLarge, ApiProblems.UnsupportedMediaType, ApiProblems.RateLimited, ApiProblems.ServiceUnavailable);
 
         auth.MapPost("/refresh", (HttpContext http, RefreshHandler handler) => handler.HandleAsync(http))
             .AllowAnonymous().RequireRateLimiting(RefreshRateLimit).WithBodyLimit()
-            .WithName("Refresh").Accepts<RefreshRequest>("application/json").Produces<TokenResponse>()
+            .WithName("Refresh").Accepts<RefreshRequest>("application/json").Produces<TokenResponse>().WithBrowserCsrf()
+            .WithSummary("Rotate the refresh credential")
+            .WithDescription("Browser clients send no body: the refresh cookie, the allow-listed `Origin` and `X-Shahm-Csrf: 1`. The native Captain client sends `{refreshToken}` and no `Origin`. Each refresh credential is single-use; presenting a used one revokes the session (`invalid_refresh_token`). The session lifetime is fixed and never extended.")
             .WithProblems(
                 ApiProblems.InvalidRequest, ApiProblems.InvalidRefreshToken, ApiProblems.CsrfFailed, ApiProblems.PayloadTooLarge, ApiProblems.UnsupportedMediaType, ApiProblems.RateLimited, ApiProblems.ServiceUnavailable);
 
         auth.MapPost("/logout", LogoutAsync)
-            .RequireAuthorization().WithName("Logout").Produces<ChangeReceipt>()
+            .RequireAuthorization().WithName("Logout").Produces<ChangeReceipt>().WithBrowserCsrf()
+            .WithSummary("Sign out and revoke the current session")
+            .WithDescription("Bearer token. Browser sessions also need the allow-listed `Origin` and `X-Shahm-Csrf: 1` (the cookie is cleared); native sessions must not send `Origin`. Clients clear local credentials even when this fails. Never touches orders.")
             .WithProblems(
                 ApiProblems.InvalidRequest, ApiProblems.AuthenticationRequired, ApiProblems.InvalidSession, ApiProblems.CsrfFailed, ApiProblems.ServiceUnavailable);
 
         auth.MapGet("/me", MeAsync)
             .RequireAuthorization().WithName("GetMe").Produces<MeDto>()
+            .WithSummary("The signed-in account")
             .WithProblems(
                 ApiProblems.AuthenticationRequired, ApiProblems.InvalidSession, ApiProblems.ServiceUnavailable);
     }

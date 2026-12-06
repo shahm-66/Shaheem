@@ -247,6 +247,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'No internet connection. Check your connection and try again.';
 
   @override
+  String get loginRateLimited =>
+      'Too many sign-in attempts. Wait a moment, then try again.';
+
+  @override
   String get loginBackendNotConfigured =>
       'The sign-in service isn\'t available yet. Please try again later.';
 
@@ -563,17 +567,133 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get noAccountPrompt => 'Don\'t have an account?';
+  String get noAccountAction => 'I don\'t have an account';
 
   @override
-  String get contactAdministration => 'Contact administration';
+  String get registrationTitle => 'Create a captain account';
 
   @override
-  String get createAccountTitle => 'Create an account';
+  String get registrationIntro =>
+      'Enter your details. The SHAHM team reviews your request; the account works only after approval.';
 
   @override
-  String get createAccountMessage =>
-      'To create a SHAHM account, please contact administration.';
+  String get fullNameLabel => 'Full name';
+
+  @override
+  String get phoneLabel => 'Phone number';
+
+  @override
+  String get registrationPasswordHint =>
+      'Choose a long passphrase that is hard to guess and does not contain your username.';
+
+  @override
+  String get registrationSubmit => 'Create new account';
+
+  @override
+  String get registrationHaveAccount => 'I already have an account';
+
+  @override
+  String get registrationFullNameTooLong =>
+      'The name is too long (100 characters at most).';
+
+  @override
+  String get registrationUsernameTaken =>
+      'This username is already taken. Choose another one.';
+
+  @override
+  String get registrationPasswordTooShort =>
+      'The password is shorter than required.';
+
+  @override
+  String get registrationPasswordTooLong =>
+      'The password is longer than allowed.';
+
+  @override
+  String get registrationPasswordTooCommon =>
+      'This password is too common. Choose another one.';
+
+  @override
+  String get registrationPasswordContainsUsername =>
+      'The password must not contain the username.';
+
+  @override
+  String get registrationFieldInvalid => 'This value is not accepted.';
+
+  @override
+  String get registrationThrottled => 'Too many attempts. Try again shortly.';
+
+  @override
+  String get registrationConnectivity =>
+      'Couldn\'t connect. Check your internet and try again.';
+
+  @override
+  String get registrationServiceUnavailable =>
+      'The service is unavailable right now. Try again shortly.';
+
+  @override
+  String get registrationConflict =>
+      'The request changed while sending. Send it again.';
+
+  @override
+  String get registrationNotConfigured =>
+      'Registration isn\'t available in this version of the app.';
+
+  @override
+  String get registrationUnexpected => 'Something went wrong. Try again.';
+
+  @override
+  String get registrationStatusTitle => 'Registration status';
+
+  @override
+  String get registrationPendingTitle => 'Your request is under review';
+
+  @override
+  String get registrationPendingMessage =>
+      'We received your request. Your account is activated after the SHAHM team approves it; you can follow the status here.';
+
+  @override
+  String get registrationApprovedTitle => 'Your request was approved';
+
+  @override
+  String get registrationApprovedMessage =>
+      'You can now sign in with the username and password you chose.';
+
+  @override
+  String get registrationApprovedAction => 'Sign in';
+
+  @override
+  String get registrationRejectedTitle => 'Your request was not approved';
+
+  @override
+  String get registrationRejectedMessage =>
+      'This registration request was not accepted and cannot be used to sign in.';
+
+  @override
+  String get registrationBackToLogin => 'Back to sign in';
+
+  @override
+  String get registrationRefresh => 'Check status';
+
+  @override
+  String get registrationRefreshFailed =>
+      'Couldn\'t update the status. Showing the last confirmed status.';
+
+  @override
+  String registrationSubmittedAt(String date) {
+    return 'Submitted: $date';
+  }
+
+  @override
+  String get registrationStatusUnavailableTitle =>
+      'Couldn\'t check the request status';
+
+  @override
+  String get registrationUntrackedTitle =>
+      'This device can\'t follow the request';
+
+  @override
+  String get registrationUntrackedMessage =>
+      'The tracking data is no longer on this device. If your request is under review it stays with the SHAHM team; once approved you can sign in directly.';
 
   @override
   String get termsAndConditions => 'Terms and Conditions';

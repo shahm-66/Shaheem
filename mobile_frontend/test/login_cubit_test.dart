@@ -13,7 +13,7 @@ import 'package:mobile_frontend/domain/use_cases/sign_in.dart';
 import 'package:mobile_frontend/domain/use_cases/sign_out.dart';
 import 'package:mobile_frontend/util/validators/validation_error.dart';
 import 'package:mobile_frontend/view/app_state/session/app_session_cubit.dart';
-import 'package:mobile_frontend/view/screens/authentication/cubit/login_cubit.dart';
+import 'package:mobile_frontend/view/screens/authentication/sign_in/cubit/login_cubit.dart';
 
 import 'fakes.dart';
 
@@ -228,6 +228,7 @@ void main() {
   final failures = <Object, LoginFailure>{
     const InvalidCredentialsException(): LoginFailure.invalidCredentials,
     const AccountBlockedException(): LoginFailure.accountBlocked,
+    const AuthRateLimitedException(): LoginFailure.rateLimited,
     const NetworkUnavailableException(): LoginFailure.noInternet,
     const ServiceUnavailableException(): LoginFailure.serviceUnavailable,
     const BackendNotConfiguredException(): LoginFailure.backendNotConfigured,

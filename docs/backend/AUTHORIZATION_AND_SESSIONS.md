@@ -7,7 +7,9 @@
 
 | Action | Admin | Merchant (branch owner) | Captain (assignment/record owner) | Enforced today (R1 + R2) |
 |---|---|---|---|---|
-| Create/suspend/reset Merchant and Captain accounts | ✔ | — | — | **Yes:** create Captain and Merchant (each behind its provisioning gate), reset and suspend/reactivate (Merchant/Captain targets) |
+| Create/suspend/reset Merchant and Captain accounts | ✔ (Captains: by approving a registration, D-A103) | — | — | **Yes:** Merchant creation behind its gate; Captain accounts from approved registrations (R3), direct creation only as the gated operator/test path; reset and suspend/reactivate (Merchant/Captain targets) |
+| Submit a Captain registration; read its status with the proof (D-A103) | — | — | anonymous applicant (no session) | **Yes (R3):** `POST /captain/registration-requests`, `GET …/{id}/status`; no role or session until approval |
+| Review Captain registrations: list, approve, reject (D-A103) | ✔ | — | — | **Yes (R3):** `/admin/captain-registration-requests` |
 | Edit Captain profile: name, phone, username, never password (D-A101) | ✔ | — | — | **Yes (R2):** `PATCH /admin/captains/{captainId}` |
 | Manage governorates, areas, coverage, prices, copy pricing, area bundles | ✔ | read own coverage/prices | — | **Yes (R2):** Admin routes; Merchant reads its own orderable destinations (`GET /merchant/destinations`) |
 | Create order | — | ✔ own branch | — | No |
@@ -22,7 +24,7 @@
 | Change commission %, broadcast switch | ✔ | — | — | No |
 
 **What the code enforces (R1 + R2):**
-- An authenticated session on every `/api/v1` route except login and refresh.
+- An authenticated session on every `/api/v1` route except login, refresh and the two anonymous Captain registration routes (R3; the status read needs the applicant's proof).
 - The Admin role on `/api/v1/admin/*`.
 - At login, `clientType` must match the account's single role: Admin → `admin_web`, Merchant → `merchant_web`, Captain → `captain_mobile`.
 - Account commands accept only Merchant or Captain targets.
@@ -33,9 +35,9 @@ Order ownership (live assignment, record owner) will be resolved the same way wh
 
 ## 2. Identity (approved; R1 status per line)
 
-- **One shared identity store** for all roles (`auth.users` + `auth.user_roles`). No Admin table, no per-role user database, no public registration (D-A97). **R1:** implemented. Exactly one role per user (`uq_user_roles_single_role`). Public Identity routes (`MapIdentityApi`, registration, confirmation, external logins) are not mapped; `POST /api/v1/auth/register` returns 404.
+- **One shared identity store** for all roles (`auth.users` + `auth.user_roles`). No Admin table, no per-role user database. Public registration: none (D-A97) **except the Captain self-registration of D-A103 (R3)**, which creates an inactive identity with no role and grants nothing until an Admin approves. **R1:** implemented. Exactly one role per user (`uq_user_roles_single_role`). Public Identity routes (`MapIdentityApi`, registration, confirmation, external logins) are not mapped; `POST /api/v1/auth/register` returns 404.
 - **Account creation:**
-  - Admin provisions Merchant and Captain accounts and resets their credentials.
+  - Admin provisions Merchant accounts and resets Merchant and Captain credentials. Captain accounts come from self-registration + Admin approval (D-A103, 2026-12-06); direct Admin creation remains only as the gated operator/test path (`local-test`; Staging with its provisioning authorization).
   - The first Admin is created only by the offline operator command `bootstrap-admin`. It is never an HTTP route and never runs at startup. It creates only the first Admin, and repeating it changes nothing.
   - No endpoint creates an Admin. Admin-to-Admin management stays open (D-P51).
   - **R1:** Captain creation, reset and bootstrap are implemented. **R2:** Merchant creation is implemented (login + merchant + pickup point in one transaction). It is registered in `local-test` and under the D-P45 decision reference, never under the `staging` profile.
@@ -65,9 +67,9 @@ Length unit: R1 counts Unicode code points, as Flutter does. The open "password 
 | Profile | Allowed environment | Needs | Captain creation | Status |
 |---|---|---|---|---|
 | *(empty)* | — | — | — | `appsettings.json` default: startup refused |
-| `local-test` | Development or Testing only | Nothing more. Values are technical proposals for D-P44/D-P45/D-P53 | Always enabled | Implemented; `appsettings.Development.json` |
-| `staging` | `Staging` only | `Auth:Approvals:StagingScopeAuthorization`: a reference to the owner's authorization of the Staging values, **for Staging only** | Only with a separate `Auth:Approvals:StagingProvisioningAuthorization` | Implemented, uncommitted, not deployed ([`STAGING_RENDER.md`](STAGING_RENDER.md)). Neither reference counts as D-P44, D-P45 or D-P53 |
-| any other name | any environment (including Production) | `Auth:Approvals:SessionPolicyDecision` **and** `PasswordPolicyDecision`, which are owner decisions for D-P44/D-P53 | Only with `UsernameReservationDecision` (D-P45) | Code path exists. **No such configuration exists**, because those decisions are open. Production is a pending choice |
+| `local-test` | Development or Testing only | Nothing more. Values are technical proposals for D-P44/D-P45/D-P53 | Direct creation and registration (R3) always enabled | Implemented; `appsettings.Development.json` |
+| `staging` | `Staging` only | `Auth:Approvals:StagingScopeAuthorization`: a reference to the owner's authorization of the Staging values, **for Staging only** | Direct creation only with a separate `Auth:Approvals:StagingProvisioningAuthorization`; registration (R3) **never mapped** | Implemented, uncommitted, not deployed ([`STAGING_RENDER.md`](STAGING_RENDER.md)). Neither reference counts as D-P44, D-P45 or D-P53 |
+| any other name | any environment (including Production) | `Auth:Approvals:SessionPolicyDecision` **and** `PasswordPolicyDecision`, which are owner decisions for D-P44/D-P53 | Registration (R3) only with `UsernameReservationDecision` (D-P45); direct creation never | Code path exists. **No such configuration exists**, because those decisions are open. Production is a pending choice |
 
 In every profile:
 - Session mode must be `fixed` (sliding is not implemented).
@@ -82,7 +84,7 @@ In every profile:
 | Session | "One month" approved; fixed vs sliding **open (D-P44)** | fixed 30 days | fixed 30 days |
 | Password create/reset | Open (D-P53) | 15–128 + blocklist | 15–128 + blocklist |
 | Lockout | Implementation choice | 10 failures / 15 min (tests use 5) | 10 / 15 min |
-| Rate limits (per 60 s) | Implementation choice | login 30/IP, 10/username; refresh 60/IP | same |
+| Rate limits (per 60 s) | Implementation choice | login 30/IP, 10/username; refresh 60/IP; registration submit 10/IP, status 60/IP, 4 concurrent password hashes (R3) | login/refresh same; registration not mapped |
 | Username reservations | Rule approved; mechanism open (D-P45) | on | written by the offline Admin bootstrap and by every Captain rename (always on, as everywhere); HTTP Captain creation only with the provisioning authorization; Merchant creation never mapped in Staging |
 
 The Staging values are proposals that await the owner's Staging-scoped authorization. Rehearsal references used locally were test placeholders, not authorizations ([evidence](../quality/VERIFICATION.md)).

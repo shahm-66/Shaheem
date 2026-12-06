@@ -19,7 +19,7 @@ Checked 2026-12-05 against branch `merge/yousef-omar`, `HEAD` `488c579`, plus th
 **Auth R1 (implemented source + local runtime evidence):**
 - **Routes:**
   - `POST /api/v1/auth/login`, `/refresh`, `/logout` and `GET /api/v1/auth/me`.
-  - `POST /api/v1/admin/captains` (registered only when provisioning is enabled).
+  - `POST /api/v1/admin/captains` (since D-A103 registered only as the operator/test path: `local-test`, or Staging with its provisioning authorization).
   - `POST /api/v1/admin/accounts/{userId}/password-reset` and `/status`.
   - [Contract](API_CONTRACTS.md#implemented--authentication-and-admin-accounts-r1).
 - **Support writes and ports:** creating a Captain also writes `accounts.user_profiles`, `accounts.captains`, `auth.username_reservations`, `finance.wallets` (0 fils), `tracking.captain_availability` (unavailable), `system.audit_events` and `system.idempotency_records`. The ports are listed in [`ARCHITECTURE.md`](ARCHITECTURE.md#module-ownership-and-current-state).
@@ -35,15 +35,20 @@ Checked 2026-12-05 against branch `merge/yousef-omar`, `HEAD` `488c579`, plus th
 - **Database:** migration `20261205130632_CatalogueMerchantsPricingR2`: +7 tables (23 application tables), PostGIS, area-name normalization function, single-level trigger, seeded categories. [Schema](../database/SCHEMA.md#implemented-subset--migration-cataloguemerchantspricingr2-2026-12-05-localtest). Applied only to disposable local databases (PostgreSQL 18.6 + PostGIS 3.6.4 in Docker).
 - Merchant sign-in is now testable locally: a Merchant account can be created in `local-test`.
 
+**R3 (implemented source + local tests + live local acceptance, 2026-12-06, D-A103):**
+- **Routes:** `POST /api/v1/captain/registration-requests`, `GET …/{requestId}/status` (anonymous; proof), `GET /api/v1/admin/captain-registration-requests`, `POST …/{requestId}/approve` and `/reject`. [Contract](API_CONTRACTS.md#implemented--captain-self-registration-and-admin-review-r3-d-a103). Mapped in `local-test` (and outside Staging with the D-P45 reference); not under `staging`.
+- **Database:** migration `20261206092118_CaptainRegistrationR3`: +1 table (24 application tables). [Schema](../database/SCHEMA.md#implemented-subset--migration-captainregistrationr3-2026-12-06-localtest).
+- **Clients:** the Flutter app (registration form, secure-stored proof, waiting screen) and the React Admin review screen call these routes when configured (`SHAHM_API_BASE_URL` / `VITE_SHAHM_API_BASE_URL`). [Task record](../changes/2026-12-06-captain-registration-review.md).
+
 **Not built:** orders, scheduled commitments, tracking and dispatch, finance and completion, realtime/outbox/background jobs, generated clients (R2 task record slices 3–6, with their blocking decisions). `accounts.captains.work_governorate_id` is guarded (no approved rule).
 
 **Staging:**
 - Prepared and **rehearsed locally** on 2026-12-05: container in `Staging`, local PostgreSQL, restricted runtime role, two team tokens.
 - **Not committed, not pushed, not deployed.** Hosted verification on Render/Neon is pending the owner's authorizations and accounts ([`STAGING_RENDER.md`](STAGING_RENDER.md)).
 
-**Frontend integration: none.**
-- No `/api/v1` call exists in `web_frontend/` or `mobile_frontend/`.
-- The Flutter auth repository is a "backend not configured" placeholder. The web portals use a browser-store prototype.
+**Frontend integration: Captain registration only (D-A103, 2026-12-06).**
+- Flutter calls the two registration routes (`CaptainRegistrationRepositoryApi`) when built with `--dart-define=SHAHM_API_BASE_URL=…`; otherwise a "not configured" placeholder answers. Sign-in itself is still the "backend not configured" placeholder.
+- The React Admin «طلبات تسجيل الكباتن» screen signs in to the API as `admin_web` (in-memory access token, HttpOnly refresh cookie) and calls the review routes when `VITE_SHAHM_API_BASE_URL` is set. Every other web screen is the browser-store prototype.
 - Wiring notes: [R1 frontend impact](../changes/2026-12-04-auth-identity.md#frontend-impact-frontend-folders-were-not-changed).
 
 ## Dated test evidence
@@ -54,28 +59,31 @@ Checked 2026-12-05 against branch `merge/yousef-omar`, `HEAD` `488c579`, plus th
 | 2026-12-05 | Pre-commit review (forwarded headers, logout CSRF, OpenAPI codes) | 62 passed | same |
 | 2026-12-05 | Staging preparation (team access, Staging host/profile, validator) | **78 passed, 0 failed, 0 skipped** on fresh disposable PostgreSQL; plus the local container rehearsal | same |
 | 2026-12-05 | R2 backend slice (Catalogue, Merchants, pricing, Captain administration, migrations) | **102 passed, 0 failed, 0 skipped** on PostgreSQL 18.6 + PostGIS 3.6.4 | same |
+| 2026-12-06 | R3 Captain self-registration and review (D-A103), migration R2 → R3 | **115 passed, 0 failed, 0 skipped** on PostgreSQL + PostGIS (Docker); live local acceptance 23/23 | same |
+| 2026-12-06 | OpenAPI security and contract headers, local Swagger UI, frontend API integration ([task](../changes/2026-12-06-frontend-api-integration-and-swagger.md)) | **117 passed, 0 failed, 0 skipped**; Flutter and React live client tests against a local API 2/2 each | same |
 
 ## Capabilities
 
 | Capability | Decision | Implemented |
 |---|---|---|
-| Shared ASP.NET Identity; no public registration | D-A53, D-A97 | **Yes (R1)**: schema `auth`, one role per user, no Identity UI or API routes |
+| Shared ASP.NET Identity; no public registration except Captain self-registration | D-A53, D-A97, D-A103 | **Yes (R1)**: schema `auth`, one role per user, no Identity UI or API routes. **R3:** the Captain registration routes (inactive identity, no role until approval) |
+| Captain self-registration + Admin review | D-A103 | **Yes (R3)**: proof + idempotent submission, proof-guarded status, Admin queue, exactly-once approve/reject; not mapped under `staging` |
 | JWT 15 min + server-side session check + refresh rotation and reuse detection | D-A53, D-A97 | **Yes (R1)** |
 | Session length | D-P44 open | **Configured per profile**, always fixed: 30 days in `local-test` and prepared `staging`. Other profiles need the D-P44 decision reference |
 | Admin create/reset password policy | D-P53 open | **Configured per profile**: 15–128 code points + local blocklist in `local-test` and prepared `staging` |
 | Never reuse usernames | Rule approved (D-A97); mechanism D-P45 open | `auth.username_reservations` is written by every provisioning path, in every profile: the offline `bootstrap-admin` command (one reservation for the first Admin), HTTP Captain and Merchant creation, and Captain renames (old name kept, new name reserved). What is gated is HTTP account creation: `local-test`; in `staging` Captain creation only with the provisioning authorization and Merchant creation never; elsewhere only with the D-P45 decision reference |
 | One device session per Captain | D-A97 | **Yes (R1)**: partial unique index |
-| Admin create Captain / reset password / suspend-reactivate | D-A53, D-A101 | **Yes (R1)**; suspension refusal with an active delivery (D-P54) |
+| Admin create Captain / reset password / suspend-reactivate | D-A53, D-A101, D-A103 | **Yes (R1)**; suspension refusal with an active delivery (D-P54). Direct creation is the operator/test path only since D-A103 |
 | Captain profile edit, rating and notes | D-A86, D-A101 | **Yes (R2)** |
 | Admin create Merchant | D-A53, D-A94 | **Yes (R2)**, behind its provisioning gate (never under the `staging` profile) |
 | Catalogue: governorates, areas, subdivisions, area bundles | D-A94, D-A100 | **Yes (R2)** |
 | Per-Merchant coverage, prices, price copy; Merchant orderable destinations | D-A95 | **Yes (R2)** |
-| REST `/api/v1`, OpenAPI | D-A54 | **Partial**: auth/account routes (R1) and the R2 routes. OpenAPI in Development, Testing and Staging, with per-operation error codes |
+| REST `/api/v1`, OpenAPI | D-A54 | **Partial**: auth/account routes (R1), the R2 and R3 routes. OpenAPI in Development, Testing and Staging, with per-operation error codes, the bearer scheme and contract headers. Swagger UI at `/swagger` in Development and Testing only |
 | Generated typed Dart/TS clients | D-A54 | No |
 | RFC 9457 Problem Details with stable codes | D-A54 | **Yes (R1)** ([matrix](API_CONTRACTS.md#error-code-matrix)) |
 | Idempotent commands | D-A56 | **Yes** for Admin account commands (R1) and every R2 command |
 | Audit | Approved | **Yes** for sign-in, refresh reuse, logout, Admin account actions, and R2 catalogue, Merchant, pricing and Captain writes (notes text never stored) |
-| PostgreSQL + EF Core Npgsql, migrations | D-A53 | **Yes (R1 + R2)**: 23 tables. PostGIS used for the pickup point (R2) |
+| PostgreSQL + EF Core Npgsql, migrations | D-A53 | **Yes (R1 + R2 + R3)**: 24 tables. PostGIS used for the pickup point (R2) |
 | Transactional outbox, SignalR, push | D-A55, D-A72 | No |
 | Orders, dispatch, finance ledger, tracking | Approved rules | No (web prototype and Flutter client behaviour only; see [`../decisions/IMPLEMENTATION_ALIGNMENT.md`](../decisions/IMPLEMENTATION_ALIGNMENT.md)) |
 | Architecture tests | Proposed | No |

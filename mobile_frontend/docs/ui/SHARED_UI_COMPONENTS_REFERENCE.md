@@ -564,7 +564,7 @@ const AppTextButton({
 #### 3.9.1 Login Terms & Conditions action (Task 13, feature widget)
 
 `LoginTermsAction({required LegalPageLauncher legalPageLauncher})` in
-`lib/view/screens/authentication/widget/login_terms_action.dart`: an
+`lib/view/screens/authentication/sign_in/widget/login_terms_action.dart`: an
 `AppTextButton` labelled `l10n.termsAndConditions` («الشروط والأحكام»),
 centered under the no-account action and above the debug preview. Always
 enabled. A tap hides the keyboard, ignores repeated taps while opening, and

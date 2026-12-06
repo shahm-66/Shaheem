@@ -10,6 +10,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile_frontend/domain/repositories/availability_permission_gateway.dart';
 import 'package:mobile_frontend/domain/use_cases/captain_account.dart';
+import 'package:mobile_frontend/domain/use_cases/captain_registration.dart';
 import 'package:mobile_frontend/domain/use_cases/captain_availability.dart';
 import 'package:mobile_frontend/domain/use_cases/order_offers.dart';
 import 'package:mobile_frontend/domain/use_cases/get_completed_deliveries.dart';
@@ -21,8 +22,8 @@ import 'package:mobile_frontend/util/routes/route_guard.dart';
 import 'package:mobile_frontend/util/routes/routes_string.dart';
 import 'package:mobile_frontend/view/navigation/app_nav_bar.dart';
 import 'package:mobile_frontend/view/navigation/new_offer_sheet_host.dart';
-import 'package:mobile_frontend/view/screens/authentication/cubit/login_cubit.dart';
-import 'package:mobile_frontend/view/screens/authentication/view/login_screen.dart';
+import 'package:mobile_frontend/view/screens/authentication/sign_in/cubit/login_cubit.dart';
+import 'package:mobile_frontend/view/screens/authentication/sign_in/view/login_screen.dart';
 import 'package:mobile_frontend/view/screens/home_screen/cubit/home_availability_cubit.dart';
 import 'package:mobile_frontend/view/screens/home_screen/cubit/pending_offers_cubit.dart';
 import 'package:mobile_frontend/view/screens/home_screen/view/home_screen.dart';
@@ -34,6 +35,10 @@ import 'package:mobile_frontend/view/screens/order_history_screen/view/order_his
 import 'package:mobile_frontend/view/screens/about_screen/view/about_screen.dart';
 import 'package:mobile_frontend/view/screens/profile_screen/cubit/profile_rating_cubit.dart';
 import 'package:mobile_frontend/view/screens/profile_screen/view/profile_screen.dart';
+import 'package:mobile_frontend/view/screens/authentication/sign_up/registration_screen/cubit/registration_cubit.dart';
+import 'package:mobile_frontend/view/screens/authentication/sign_up/registration_screen/view/registration_screen.dart';
+import 'package:mobile_frontend/view/screens/authentication/sign_up/registration_status_screen/cubit/registration_status_cubit.dart';
+import 'package:mobile_frontend/view/screens/authentication/sign_up/registration_status_screen/view/registration_status_screen.dart';
 import 'package:mobile_frontend/view/screens/route_error_screen/view/route_error_screen.dart';
 import 'package:mobile_frontend/view/screens/settings_screen/cubit/account_deletion_cubit.dart';
 import 'package:mobile_frontend/view/screens/settings_screen/view/settings_screen.dart';
@@ -44,6 +49,7 @@ import 'package:mobile_frontend/view/screens/splash_screen/cubit/splash_cubit.da
 import 'package:mobile_frontend/view/screens/splash_screen/view/splash_screen.dart';
 import 'package:mobile_frontend/view/screens/wallet_screen/cubit/wallet_cubit.dart';
 import 'package:mobile_frontend/view/screens/wallet_screen/view/wallet_screen.dart';
+import 'package:mobile_frontend/view/app_state/registration/pending_registration_cubit.dart';
 import 'package:mobile_frontend/view/app_state/session/app_session_cubit.dart';
 
 /// Builds the app's router.
@@ -79,6 +85,12 @@ import 'package:mobile_frontend/view/app_state/session/app_session_cubit.dart';
 /// whose confirmed completion (and "sign in again") end the session
 /// through [sessionCubit] (D-A77, D-A78).
 ///
+/// [pendingRegistrationCubit] tells the startup redirect whether a stored
+/// registration should reopen the waiting screen; [refreshListenable] must
+/// fire on its change too. [submitCaptainRegistration],
+/// [checkCaptainRegistrationStatus] and [clearCaptainRegistration] build
+/// the feature-scoped registration and waiting-screen Cubits (D-A103).
+///
 /// [debugShellPreview] is the TEMPORARY debug-only preview switch; tests
 /// pass their own to simulate a non-debug build. It is inert outside debug
 /// builds (see [DebugShellPreview]).
@@ -99,6 +111,10 @@ GoRouter createAppRouter({
   required GetCompletedDeliveries getCompletedDeliveries,
   required GetCaptainRating getCaptainRating,
   required RequestAccountDeletion requestAccountDeletion,
+  required PendingRegistrationCubit pendingRegistrationCubit,
+  required SubmitCaptainRegistration submitCaptainRegistration,
+  required CheckCaptainRegistrationStatus checkCaptainRegistrationStatus,
+  required ClearCaptainRegistration clearCaptainRegistration,
   PickupMapBuilder? pickupMapBuilder,
   DebugShellPreview? debugShellPreview,
   // SHAHM_DEMO_START router-param
@@ -117,6 +133,7 @@ GoRouter createAppRouter({
       startup: splashCubit.state,
       session: sessionCubit.state,
       activeOrder: currentOrderCubit.state,
+      pendingRegistration: pendingRegistrationCubit.state,
       debugPreviewActive: preview.isActive,
     ),
     // Unknown or failed locations (R01): a localized surface instead of
@@ -149,6 +166,25 @@ GoRouter createAppRouter({
                   }
                 : null,
           ),
+        ),
+      ),
+      // Captain self-registration (D-A103): public, unauthenticated pages.
+      // Each Cubit is feature-scoped and closes with its route.
+      GoRoute(
+        path: RoutesString.register,
+        builder: (context, state) => BlocProvider(
+          create: (_) => RegistrationCubit(submitCaptainRegistration),
+          child: const RegistrationScreen(),
+        ),
+      ),
+      GoRoute(
+        path: RoutesString.registrationStatus,
+        builder: (context, state) => BlocProvider(
+          create: (_) => RegistrationStatusCubit(
+            checkCaptainRegistrationStatus,
+            clearCaptainRegistration,
+          ),
+          child: const RegistrationStatusScreen(),
         ),
       ),
       // Current Order (D-A73): a protected page above the shell, not a tab.

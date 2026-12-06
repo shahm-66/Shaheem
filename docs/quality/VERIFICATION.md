@@ -2,6 +2,87 @@
 
 Record actual runs only, with the date, the command and the result. Planned checks are labelled as planned.
 
+## 2026-12-06 — frontend API integration and Swagger UI (task [`../changes/2026-12-06-frontend-api-integration-and-swagger.md`](../changes/2026-12-06-frontend-api-integration-and-swagger.md))
+
+**Environment:** macOS (Darwin 25.6), .NET SDK 10.0.403, PostGIS test container `shahm-pg-postgis-test` on `127.0.0.1:55433`. The local API ran in Development on `http://localhost:5147` against the scratch database `shahm_api_slice` (migrated with `dotnet ef database update --connection "Host=127.0.0.1;Port=55433;Username=shahm_test;Database=shahm_api_slice"`), with a synthetic Admin bootstrapped through `--password-stdin`. Passwords were read from files and never echoed or logged.
+
+**Nothing was committed, pushed or deployed. No Render service exists; no hosted check was possible.**
+
+| Scope | Command / method | Result |
+|---|---|---|
+| Backend suite | From `backend/`: `SHAHM_TEST_POSTGRES="Host=127.0.0.1;Port=55433;Username=shahm_test;Database=postgres" dotnet test --project tests/Integration/Shahm.IntegrationTests.csproj` | **117 passed, 0 failed, 0 skipped**; build with 0 warnings. New: the OpenAPI security and headers test, the local Swagger UI test, and the Staging `/swagger` gate |
+| Local API | From `backend/`: `ConnectionStrings__Shahm=… ASPNETCORE_ENVIRONMENT=Development dotnet run --project shahm/shahm.csproj --no-launch-profile --urls http://localhost:5147` | Started; used for every live row below |
+| OpenAPI comparison | `curl http://localhost:5147/openapi/v1.json`, compared by script with the document saved before the change | 40 operations before and after, identical set; all have operation ids and tags; `bearer` scheme; 36 secured, 4 anonymous; headers `Idempotency-Key` ×19, `X-Shahm-Registration-Proof` ×2, `X-Shahm-Csrf` ×2; `X-Shahm-Team-Access` absent |
+| Swagger UI by HTTP | `curl` on `/swagger`, `/swagger/index.html` and `/swagger/index.js` | 301 → 200, 200; the config points at `/openapi/v1.json` with `persistAuthorization: false` |
+| Swagger UI rendered | Google Chrome headless (throwaway profile): `--headless=new --virtual-time-budget=8000 --dump-dom http://localhost:5147/swagger/index.html` | 40 operation blocks, 10 tags, Authorize button, operation ids shown (`Login`, `Refresh`, `Logout`, `GetMe`, …), no "Failed to load API definition" |
+| Anonymous route | `POST /api/v1/auth/login` with a wrong password, `Origin: http://localhost:5147`, `admin_web` | `401`, `application/problem+json`, `code: invalid_credentials`, with `traceId` |
+| Authorized route | Login as the synthetic Admin (`admin_web`), then `GET /api/v1/auth/me` with the bearer token | `200`, role `Admin`, `clientType: admin_web` |
+| Documented errors | `GET /api/v1/auth/me` without a token; `POST …/captain-registration-requests/{id}/approve` without `Idempotency-Key` | `401`; `400 invalid_idempotency_key` |
+| API log | `grep -ciE "password\|refreshToken\|accessToken\|proof"` on the API log after all live runs | 0 matches |
+| Flutter analyze / format | From `mobile_frontend/`: `flutter analyze`; `dart format --output=none --set-exit-if-changed lib test` | No issues found; 257 files, 0 changed |
+| Flutter tests | From `mobile_frontend/`: `flutter test` | **1,141 passed**, 2 skipped (the opt-in live file), 0 failed |
+| Flutter live | From `mobile_frontend/`: `SHAHM_LIVE_API=http://localhost:5147 SHAHM_LIVE_ADMIN_USER=<admin> SHAHM_LIVE_ADMIN_PASSWORD_FILE=<file> flutter test test/live/api_live_test.dart` | **2/2 passed** (run twice). Approve flow: register, validation and duplicate refused, pending applicant cannot sign in, approve and replay (`Idempotent-Replayed`), status approved, Captain sign-in, restore from secure storage, `me`, rating "not rated", logout, old refresh token refused. Reject flow: reject, a second decision → 409, no sign-in, wrong proof → 401 |
+| Web typecheck | From `web_frontend/`: `npm run typecheck` | Clean |
+| Web tests | From `web_frontend/`: `npm test` | **745 passed, 1 failed, 2 skipped.** The failure is the pre-existing `login-dashboard-brand` «شهم درايف» test (unchanged; fails at HEAD). The skipped tests are the opt-in live file |
+| Web live | From `web_frontend/`: `SHAHM_LIVE_API=http://localhost:5147 SHAHM_LIVE_ADMIN_USER=<admin> SHAHM_LIVE_ADMIN_PASSWORD_FILE=<file> npx vitest run tests/live` | **2/2 passed.** Invalid credentials; sign-in sets the HttpOnly refresh cookie; reload restores from the cookie; the queue lists new requests; approve, then the same key replays; reject; a second decision → `already_decided` [rejected]; sign-out, after which restore is refused; a forged refresh cookie gives no session |
+| Web coverage | From `web_frontend/`: `npx vitest run --coverage --exclude tests/unit/features/login-dashboard-brand.test.tsx` | 95.95 % statements, 93.5 % branches, 95.9 % functions, 97.9 % lines (thresholds met) |
+| Web build | From `web_frontend/`: `npm run build` | Succeeded (existing chunk-size warning); the bundle contains no team header |
+| Web lint | `npm run lint` | Not available: no `lint` script |
+
+**Not run:** no simulator or device run; no interactive browser session (the Chrome extension was not connected; headless Chrome was used for the Swagger render); no hosted run.
+
+Afterwards the local API was stopped, the scratch database `shahm_api_slice` was dropped, and the scratch password files were deleted.
+
+## 2026-12-06 — authentication feature organization (task [`../changes/2026-12-06-auth-feature-organization.md`](../changes/2026-12-06-auth-feature-organization.md))
+
+No code behaviour changed. Only documentation was edited in this task; the Dart moves are the owner's.
+
+| Scope | Command / method | Result |
+|---|---|---|
+| Move completeness | `git show HEAD:<old path> \| diff - <new path>` for the 15 deleted files | Each file has a destination; only `package:` import lines differ |
+| Stale paths | `grep -rnE "screens/(registration_screen\|registration_status_screen\|authentication/(view\|cubit\|widget))/" lib test integration_test` | No matches |
+| Import resolution | Script resolving every `import`/`export`/`part` under `lib/`, `test/` and `integration_test/` | 1,678 directives, 0 broken |
+| Analyzer | From `mobile_frontend/`: `flutter analyze` | No issues found |
+| Targeted tests | From `mobile_frontend/`: `flutter test test/login_screen_test.dart test/login_cubit_test.dart test/registration_flow_test.dart test/registration_cubits_test.dart test/route_guard_test.dart test/startup_flow_test.dart` | 147 passed |
+| Full tests | From `mobile_frontend/`: `flutter test` | **1,102 passed**, 0 failed |
+| Format | From `mobile_frontend/`: `dart format --output=none --set-exit-if-changed` on `lib/view/screens/authentication`, `go_router.dart` and the 13 modified tests | 29 files, 0 changed |
+| Web typecheck | From `web_frontend/`: `npm run typecheck` | Clean |
+| Web targeted tests | From `web_frontend/`: `npx vitest run` on the captain-registrations feature, application and adapter tests, `shells-settings`, `login-dashboard-brand` and `owner-ui-2026-11-25` | 72 passed, 1 failed (the pre-existing «شهم درايف» brand-copy test) |
+| Web full tests | From `web_frontend/`: `npm test` | 712 passed, 1 failed (the same test; same as the D-A103 baseline and `HEAD`) |
+| Web build | From `web_frontend/`: `npm run build` | Succeeded (existing chunk-size warning) |
+| Web lint | `npm run lint` | Not available: no `lint` script in `package.json` |
+| Whitespace | `git diff --check` | Clean |
+
+Not run: no simulator, device or browser run. The routes and screens did not change.
+
+## 2026-12-06 — Captain self-registration and Admin review, D-A103 (task [`../changes/2026-12-06-captain-registration-review.md`](../changes/2026-12-06-captain-registration-review.md))
+
+**Environment:** macOS (Darwin 25.6, Apple Silicon) and .NET SDK 10.0.403. The PostGIS test target is the same container as R2: `shahm-pg-postgis-test` on `127.0.0.1:55433`, PostgreSQL 18.6, PostGIS 3.6.4. Docker Desktop was started for this task.
+
+**Nothing was committed, pushed or deployed; no hosted database was touched.**
+
+| Scope | Command / method | Result |
+|---|---|---|
+| Backend suite | From `backend/`: `SHAHM_TEST_POSTGRES="Host=127.0.0.1;Port=55433;Username=shahm_test;Database=postgres" dotnet test --project tests/Integration/Shahm.IntegrationTests.csproj` | **total 115, failed 0, succeeded 115, skipped 0** (12.5 s), after the last code change. New: `CaptainRegistrationTests`, plus migration, gate and Staging cases |
+| Clean migrate | From `backend/`: `dotnet tool restore && dotnet ef database update` on an empty scratch database | All three migrations recorded, through `20261206092118_CaptainRegistrationR3` |
+| ERD | `docs/database/erd/tools/generate_implemented_erd.py` against the R3 database | 24 tables, 153 columns, 37 FKs, all `RESTRICT`; XML well-formed. Not opened in draw.io |
+| Class diagram | XML parse of `SHAHM_BACKEND_CLASS_DIAGRAM_2026-12-05_R4_1_AUTH_R1.drawio` | Well-formed; 127 pages, new p127 "R3 · Captain registration" |
+| Live acceptance | Local API (`local-test`, `http://localhost:5147`) on scratch database `shahm_e2e_d103` with a bootstrapped Admin; `python3 -I e2e_d103.py` (session scratch script, not in the repo) | **23/23 passed.** Covered: submit, replay, `idempotency_conflict` with another proof, status with the proof, wrong proof → 401, pending applicant sign-in → 401, `username_unavailable`, queue without session → 401, Admin sign-in with the HttpOnly refresh cookie, queue order and fields, approve, approve replay (`Idempotent-Replayed: true`), competing same decision → `changed:false`, reject after approve → 409 `registration_already_decided` [approved], reject of a second request, queue empty, status approved/rejected, approved Captain sign-in → 200 Captain, rejected applicant sign-in → 401, CORS preflight allows `Authorization` and `Idempotency-Key` with credentials. Scratch database dropped afterwards |
+| Flutter analyze | From `mobile_frontend/`: `flutter analyze` | No issues found |
+| Flutter tests | From `mobile_frontend/`: `flutter test` | **1102 passed**, 0 failed |
+| Web tests | From `web_frontend/`: `npm test` | **712 passed, 1 failed.** The failure is `tests/unit/features/login-dashboard-brand.test.tsx` («شهم درايف» brand copy); it fails identically at HEAD (checked in a temporary worktree). It is pre-existing and was not changed here |
+| Web coverage | From `web_frontend/`: `npx vitest run --coverage --exclude <that brand test>` | Statements 95.93 %, branches 93.39 %, functions 95.73 %, lines 97.8 % |
+| Web build | From `web_frontend/`: `npm run build` | Succeeded |
+| Whitespace | `git diff --check` (repository) | Clean |
+
+**Not run:**
+- No iOS or Android simulator or device run. The fallback was widget tests through `MainApp` and the real router (`test/registration_flow_test.dart`, including 320 px at text scale 2), plus the scripted HTTP acceptance above.
+- No browser run of the web screen against the live API. It is covered by component tests with a fake port and by adapter tests with a fake `fetch`.
+
+## 2026-12-05 — hosted Neon migration verification
+
+The live `shahm_staging` SQL query confirmed both migration IDs, PostGIS 3.6.4 and 23 application tables. Render runtime checks are pending. [Task record](../changes/2026-12-05-hosted-staging-progress.md).
+
 ## 2026-12-05 — backend R2: Catalogue, Merchants, pricing, Captain administration (task [`../changes/2026-12-05-backend-implementation-r2.md`](../changes/2026-12-05-backend-implementation-r2.md))
 
 Environment:

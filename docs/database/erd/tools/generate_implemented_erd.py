@@ -8,6 +8,7 @@ serves R1 and later migrations; add new tables to `grid` when a migration adds t
 
 2026-12-05: types now read from format_type (fixes numeric shown without precision/scale); schemas
 reference and pricing added for migration CatalogueMerchantsPricingR2.
+2026-12-06: accounts.captain_registration_requests added for migration CaptainRegistrationR3 (D-A103).
 """
 import subprocess, sys, html
 
@@ -42,7 +43,8 @@ grid = [["auth.users", "auth.user_sessions", "auth.refresh_tokens", "system.audi
         ["accounts.user_profiles", "accounts.captains", "finance.wallets", "tracking.captain_availability"],
         ["auth.user_claims", "auth.user_logins", "auth.user_tokens", "auth.role_claims"],
         ["reference.governorates", "reference.areas", "reference.merchant_categories"],
-        ["accounts.merchants", "accounts.merchant_pickup_locations", "pricing.merchant_area_prices", "pricing.merchant_area_coverage"]]
+        ["accounts.merchants", "accounts.merchant_pickup_locations", "pricing.merchant_area_prices", "pricing.merchant_area_coverage"],
+        ["accounts.captain_registration_requests"]]
 laid_out = [t for row in grid for t in row]
 missing = set(tables) - set(laid_out)
 assert not missing, f"add to grid: {missing}"
@@ -52,7 +54,8 @@ draw_order = ["auth.users", "auth.roles", "auth.user_roles", "auth.username_rese
               "accounts.user_profiles", "accounts.captains", "finance.wallets", "tracking.captain_availability",
               "system.idempotency_records", "system.audit_events",
               "reference.governorates", "reference.areas", "reference.merchant_categories",
-              "accounts.merchants", "accounts.merchant_pickup_locations", "pricing.merchant_area_prices", "pricing.merchant_area_coverage"]
+              "accounts.merchants", "accounts.merchant_pickup_locations", "pricing.merchant_area_prices", "pricing.merchant_area_coverage",
+              "accounts.captain_registration_requests"]
 assert set(draw_order) == set(laid_out)
 order = [t for t in draw_order if t in tables]
 

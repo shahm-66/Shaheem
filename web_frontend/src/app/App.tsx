@@ -14,6 +14,7 @@ import { LiveMapPage } from '@/features/admin/live-map/LiveMapPage';
 import { OrdersPage } from '@/features/admin/OrdersPage';
 import { MerchantsPage } from '@/features/admin/MerchantsPage';
 import { CaptainsPage } from '@/features/admin/captains/CaptainsPage';
+import { CaptainRegistrationsPage } from '@/features/admin/captain-registrations/CaptainRegistrationsPage';
 import { ServiceAreasPage } from '@/features/admin/service-areas/ServiceAreasPage';
 import { MerchantPricingPage } from '@/features/admin/merchant-pricing/MerchantPricingPage';
 import { MerchantPricingDetails } from '@/features/admin/merchant-pricing/MerchantPricingDetails';
@@ -52,6 +53,7 @@ export function App() {
           <Route path="merchants" element={<MerchantsPage />} />
           <Route path="merchants/:merchantId/zones" element={<MerchantPricingDetails backTo={{ path: '/admin/merchants', label: 'التجار' }} />} />
           <Route path="captains" element={<CaptainsPage />} />
+          <Route path="captain-registrations" element={<CaptainRegistrationsPage />} />
           <Route path="areas" element={<ServiceAreasPage />} />
           <Route path="pricing" element={<MerchantPricingPage />} />
           <Route path="pricing/:merchantId" element={<MerchantPricingDetails backTo={{ path: '/admin/pricing', label: 'أسعار التجار' }} />} />

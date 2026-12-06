@@ -25,6 +25,16 @@ Every command below is one PostgreSQL transaction, authorized from the session (
 
 Implemented in the backend with real PostgreSQL integration tests; each runs in one transaction through `IdempotentCommandRunner` (same key + same payload → stored result; different payload → `409 idempotency_conflict`): **SetCaptainRating**, **UpdateCaptainProfile** (rename keeps the old username reservation and reserves the new one atomically), **CreateAreaBundle** (preview + commit), single area/governorate create and edit, Merchant provisioning (User + role + merchant + pickup point in one transaction, only when the provisioning flag is on), merchant and pickup edits, **SetPrice**, **SetCoverage / SelectAll**, **CopyMerchantPricing** (preview + commit). **ResetAccountPassword** was implemented in R1. Order, dispatch, wallet and completion commands are not implemented. Task record: [`../changes/2026-12-05-backend-implementation-r2.md`](../changes/2026-12-05-backend-implementation-r2.md).
 
+## Implemented commands (R3, 2026-12-06 — D-A103)
+
+| Command | Locks | Checks | Writes (one transaction) |
+|---|---|---|---|
+| **SubmitCaptainRegistration** (anonymous, rate-limited, hash-concurrency-limited) | Advisory: operation id, then normalized username | Body has exactly the four fields; name ≤ 100 non-blank; 10-digit phone; username syntax; backend password policy; operation id unused (a replay must carry the same proof digest **and** fingerprint, else `409 idempotency_conflict`); username not reserved (`409 username_unavailable`) | Inactive `auth.users` row (Identity hash), `auth.username_reservations`, `accounts.captain_registration_requests` (pending), audit `captain_registration.submitted`. No role, profile, Captain, wallet, availability or session |
+| **ApproveCaptainRegistration** (Admin, `Idempotency-Key`) | Request row `FOR UPDATE`, then user row | Request exists; still pending (same decision again → `200 changed:false`; opposite → `409 registration_already_decided` with the standing status); identity still pending | Request → approved (reviewer, time); user active + security stamp; Captain role; `accounts.user_profiles`; `accounts.captains`; `finance.wallets` (0 fils); `tracking.captain_availability` (unavailable); audits `account.created` (reason `captain_registration`) and `captain_registration.approved`. Any failure rolls everything back and leaves the request consistently pending |
+| **RejectCaptainRegistration** (Admin, `Idempotency-Key`) | Request row `FOR UPDATE`, then user row | As above | Request → rejected (reviewer, time); audit `captain_registration.rejected`. The identity stays inactive; the username stays reserved |
+
+Proven by integration tests on PostgreSQL + PostGIS: exactly-once approval under racing reviewers, rollback after a mid-approval failure followed by a clean retry, replay/conflict of submissions, concurrent duplicate submissions and contested usernames. Task record: [`../changes/2026-12-06-captain-registration-review.md`](../changes/2026-12-06-captain-registration-review.md).
+
 ## Race outcomes that must hold
 
 - Arrival vs Merchant cancel: both lock the same order row; whichever commits first decides the other (cancel first → arrival refused; arrival first → Merchant cancel refused). A repeated arrival never changes the time.

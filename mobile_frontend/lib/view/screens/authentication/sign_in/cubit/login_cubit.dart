@@ -83,6 +83,8 @@ class LoginCubit extends Cubit<LoginState> {
         _fail(LoginFailure.invalidCredentials);
       case SignInAccountBlocked():
         _fail(LoginFailure.accountBlocked);
+      case SignInRateLimited():
+        _fail(LoginFailure.rateLimited);
       case SignInNoInternet():
         _fail(LoginFailure.noInternet);
       case SignInServiceUnavailable():

@@ -79,10 +79,24 @@ The ERD generator now reads types with `format_type`, so `numeric(3,2)`, `varcha
 
 Clean migrate to R2, upgrade R1 → R2 with R1 fixture rows (preserved), down to R1 and up again, and the reviewed SQL applied twice (idempotent) all ran on PostgreSQL 18.6 + PostGIS 3.6.4 (`postgis/postgis:18-3.6`, linux/amd64, disposable Docker container on 127.0.0.1:55433). The SQL-upgraded and EF-migrated schemas match in `pg_dump --schema-only` (apart from whitespace inside the two function bodies and the random `\restrict` tokens pg_dump writes). `dotnet ef migrations has-pending-model-changes` reports no drift. See [`../quality/VERIFICATION.md`](../quality/VERIFICATION.md).
 
+## 2026-12-06 — third migration `CaptainRegistrationR3` (Captain self-registration, D-A103)
+
+Task record: [`../changes/2026-12-06-captain-registration-review.md`](../changes/2026-12-06-captain-registration-review.md). Migration `20261206092118_CaptainRegistrationR3`, purely additive on R2 (R1, R2 and their reviewed SQL unchanged). Reviewed idempotent SQL: `backend/shahm/Platform/Persistence/Migrations/sql/CaptainRegistrationR3.idempotent.sql`, generated with `dotnet ef migrations script 20261205130632_CatalogueMerchantsPricingR2 CaptainRegistrationR3 --idempotent`. Editable diagram: [`erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-06_R3-captain-registration.drawio`](erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-06_R3-captain-registration.drawio) (generator updated to lay out the new table).
+
+| Change | Reason |
+|---|---|
+| **New table** `accounts.captain_registration_requests` (11 columns, 2 FKs RESTRICT, 5 checks, 2 uniques, partial pending-queue index) | Owner decision D-A103 (2026-12-06): Captains register from the app and get no access until an Admin approves |
+| No column changed in any existing table | A pending applicant is an inactive `auth.users` row with no role/profile; approval writes the existing designed rows (role, profile, captain, wallet, availability) |
+| No cascade, no hard delete | Requests are history; rejection is terminal and keeps the username reserved (D-P45 mechanism) |
+
+### Verification
+
+Clean migrate to R3 (EF), upgrade R2 → R3 with R2 fixture rows (Captain with a 1,500-fils wallet and rating 0, Admin, Merchant — all sign in after the upgrade), down to R2 keeping rows, constraint names and RESTRICT rules read from the catalog, and the reviewed SQL compared with the EF script — all in `MigrationTests` on PostgreSQL + PostGIS (Docker, 127.0.0.1:55433). A throwaway database migrated from empty to R3 gave 24 tables, 153 columns, 37 FKs, 0 non-RESTRICT FKs. See [`../quality/VERIFICATION.md`](../quality/VERIFICATION.md).
+
 ## Implementation status
 
 | Item | Status |
 |---|---|
-| PostgreSQL schema / migrations | **R1 + R2**: `AuthIdentityR1` (16 tables) and `CatalogueMerchantsPricingR2` (+7 tables, PostGIS), applied to disposable local/test databases only. No hosted or production migration |
+| PostgreSQL schema / migrations | **R1 + R2 + R3**: `AuthIdentityR1` (16 tables), `CatalogueMerchantsPricingR2` (+7 tables, PostGIS) and `CaptainRegistrationR3` (+1 table), applied to disposable local/test databases only. No hosted or production migration (the R3 hosted rollout is a separate task) |
 | Seed/reference data | Roles (R1) and Merchant categories (R2, 4 selectable + 6 legacy). Governorates and areas: none; the owner enters them manually (no official list invented) |
 | Legacy data migration (web prototype localStorage → DB) | Not applicable yet; the prototype's saved data is browser-only demo data |

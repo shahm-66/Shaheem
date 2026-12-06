@@ -1095,3 +1095,27 @@ Source of the four selectable codes: owner, 2026-11-27, as recorded in `web_fron
 | `accounts.merchants.store_phone_number` | `varchar(10)`, CHECK `^[0-9]{10}$` |
 | `accounts.merchant_pickup_locations.pickup_point` | `geography(Point,4326)` (PostGIS 3.6). X = longitude, Y = latitude. CHECK range and not (0,0). Read back by projecting the point (PostGIS has no `ST_X` for geography) |
 | `pricing.merchant_area_prices.delivery_fee_fils` | `bigint`, CHECK `> 0` and multiple of 500; no upper cap |
+
+## Implemented R3 (`CaptainRegistrationR3`) — new table
+
+Generated from the migrated database's catalog on 2026-12-06 (migration `20261206092118_CaptainRegistrationR3`, D-A103). The table is new: it is not part of the R2 baseline or the R3 design drawing.
+
+### `accounts.captain_registration_requests`
+
+**طلب تسجيل كابتن** · implemented (local/test) · one row per applicant
+
+| Column | Type | Null | Keys / constraints | Meaning |
+|---|---|---|---|---|
+| `id` | `uuid` | لا | PK `pk_captain_registration_requests` | Request id returned to the applicant and shown to Admin |
+| `user_id` | `uuid` | لا | FK `fk_captain_registration_user` → `auth.users.id` (RESTRICT); UNIQUE `uq_captain_registration_user` | The applicant's identity, created inactive with no role or profile. One request per identity |
+| `full_name` | `varchar(100)` | لا | `ck_captain_registration_full_name` (not blank) | Full name as submitted (trimmed); copied to `accounts.user_profiles` on approval |
+| `phone_number` | `varchar(10)` | لا | `ck_captain_registration_phone` (`^[0-9]{10}$`) | Normalized 10-digit phone; copied to `accounts.captains` on approval |
+| `status` | `varchar(16)` | لا | `ck_captain_registration_status` ∈ `pending`, `approved`, `rejected` | `pending` until one Admin decision; both decisions are terminal |
+| `submitted_at` | `timestamptz` | لا | server time | Submission time; queue order |
+| `reviewed_by_user_id` | `uuid` | نعم | FK `fk_captain_registration_reviewer` → `auth.users.id` (RESTRICT); indexed | The Admin whose decision stands. NULL while pending |
+| `decided_at` | `timestamptz` | نعم | `ck_captain_registration_decision` | Decision time. NULL ⇔ pending; set ⇔ reviewer set and `decided_at ≥ submitted_at` |
+| `submission_operation_id` | `uuid` | لا | UNIQUE `uq_captain_registration_operation` | The client's `Idempotency-Key` for the submission; a retry with the same id and proof replays the receipt |
+| `submission_fingerprint` | `varchar(64)` | لا | `ck_captain_registration_digests` (64 lowercase hex) | HMAC-SHA-256 of the canonical submission (password included only inside the HMAC input). Detects a different body under the same operation id. Never returned |
+| `proof_digest` | `varchar(64)` | لا | `ck_captain_registration_digests` (64 lowercase hex) | SHA-256 of the applicant's random proof (header `X-Shahm-Registration-Proof`). The proof itself is never stored or logged; status reads compare digests in constant time. Never returned |
+
+Not stored here, by design: the password or its hash (Identity keeps the hash in `auth.users`), documents, vehicle data, ID number, email, OTP — none is collected (D-A103). The username lives in `auth.users` and `auth.username_reservations` (reserved at submission, kept after rejection).

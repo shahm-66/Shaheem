@@ -10,7 +10,7 @@ Repository-level documentation (English; UI strings stay Arabic). Start here.
 | [`backend/`](backend/README.md) | Entry point for the backend: what exists (R1 authentication and Admin account endpoints; Staging prepared, not deployed), architecture, implemented and proposed API contracts, authorization/sessions, realtime, local and Staging runbooks |
 | [`frontend/`](frontend/README.md) | [Web portals](frontend/web/README.md) and the [Captain app index](frontend/mobile/README.md) |
 | [`quality/`](quality/VERIFICATION.md) | Verification log (commands and results) |
-| [`changes/`](changes/CHANGELOG.md) | Changelog and one dated task record per task (latest: [backend R2 implementation](changes/2026-12-05-backend-implementation-r2.md)) |
+| [`changes/`](changes/CHANGELOG.md) | Changelog and one dated task record per task (latest: [frontend API integration and Swagger UI](changes/2026-12-06-frontend-api-integration-and-swagger.md)) |
 
 ## Single-reference policy (D-A99)
 

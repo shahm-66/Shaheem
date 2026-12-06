@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
+using Shahm.Modules.Accounts.Features.CaptainRegistration;
 using Shahm.Modules.Accounts.Features.Captains;
 using Shahm.Modules.Accounts.Features.CreateCaptain;
 using Shahm.Modules.Accounts.Features.Merchants;
@@ -108,6 +109,7 @@ public static class ShahmApplication
         services.AddScoped<IdempotentCommandRunner>();
         services.AddScoped<LoginHandler>();
         services.AddScoped<RefreshHandler>();
+        services.AddSingleton<RegistrationHashGate>();
 
         services.AddProblemDetails();
         services.AddExceptionHandler<ShahmExceptionHandler>();
@@ -132,6 +134,9 @@ public static class ShahmApplication
             var limits = auth.RateLimits;
             o.AddPolicy(SessionEndpoints.LoginRateLimit, http => PerAddress(http, limits.LoginPerIpPermits, limits.WindowSeconds));
             o.AddPolicy(SessionEndpoints.RefreshRateLimit, http => PerAddress(http, limits.RefreshPerIpPermits, limits.WindowSeconds));
+            // Registration limits are separate from sign-in, so neither flow can exhaust the other's budget.
+            o.AddPolicy(CaptainRegistrationEndpoints.SubmitRateLimit, http => PerAddress(http, limits.RegistrationPerIpPermits, limits.WindowSeconds));
+            o.AddPolicy(CaptainRegistrationEndpoints.StatusRateLimit, http => PerAddress(http, limits.RegistrationStatusPerIpPermits, limits.WindowSeconds));
             o.OnRejected = async (ctx, _) =>
             {
                 if (ctx.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retry))
@@ -146,7 +151,11 @@ public static class ShahmApplication
         services.Configure<ForwardedHeadersOptions>(o => TrustedProxies.Configure(o, trustedProxies));
 
         services.AddHealthChecks().AddCheck<PostgresHealthCheck>("postgresql", HealthStatus.Unhealthy, ["ready"]);
-        services.AddOpenApi(o => o.AddDocumentTransformer<OpenApiErrorMatrix>().AddOperationTransformer<OpenApiOperationErrorCodes>());
+        services.AddOpenApi(o => o
+            .AddDocumentTransformer<OpenApiErrorMatrix>()
+            .AddDocumentTransformer<OpenApiSecurityScheme>()
+            .AddOperationTransformer<OpenApiOperationErrorCodes>()
+            .AddOperationTransformer<OpenApiOperationSecurityAndHeaders>());
         return builder;
     }
 
@@ -174,6 +183,10 @@ public static class ShahmApplication
         // OpenAPI: Development/Testing, and Staging where the team access gate protects it.
         if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing") || app.Environment.IsEnvironment(AuthOptions.StagingEnvironment))
             app.MapOpenApi("/openapi/{documentName}.json").AllowAnonymous();
+        // Swagger UI (static page over that document): local Development and Testing only. Staging stays
+        // Postman-only; hosted browser access needs its own approval.
+        if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing"))
+            app.UseLocalSwaggerUi();
 
         // Deny by default: every API route needs an authenticated session unless it opts out
         // (login and refresh). Unknown routes still answer 404.
@@ -182,11 +195,19 @@ public static class ShahmApplication
 
         var admin = api.MapGroup("/admin").RequireAuthorization(ShahmRoles.Admin);
         AdminAccountEndpoints.Map(admin);
-        // Account creation is gated: Captain creation by the provisioning switch; Merchant creation by
-        // the same switch except in Staging, whose provisioning authorization is scoped to Captains.
+        // Account creation is gated. Captains normally start with self-registration and an Admin
+        // decision (D-A103), mapped where username reservations are authorized outside Staging. Direct
+        // Admin creation of an active Captain remains only as the confined operator/test path
+        // (local-test, and Staging with its separate provisioning authorization). Merchant creation
+        // keeps the provisioning switch, except in Staging, whose authorization is scoped to Captains.
         var authOptions = app.Services.GetRequiredService<IOptions<AuthOptions>>().Value;
-        if (authOptions.AccountProvisioningEnabled)
+        if (authOptions.DirectCaptainProvisioningEnabled)
             CreateCaptainEndpoint.Map(admin);
+        if (authOptions.CaptainRegistrationEnabled)
+        {
+            CaptainRegistrationEndpoints.Map(api);
+            AdminCaptainRegistrationEndpoints.Map(admin);
+        }
         AdminCaptainEndpoints.Map(admin);
         CatalogueEndpoints.Map(admin);
         AreaBundleEndpoints.Map(admin);

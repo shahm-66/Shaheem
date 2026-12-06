@@ -31,6 +31,8 @@ server-validated session and loaded eligible profile. The approved
 | `/` | Splash | Public startup |
 | `/no-internet` | No Internet | Public startup |
 | `/login` | Login | Public |
+| `/register` | Captain registration form (D-A103) | Public |
+| `/registration-status` | Registration waiting screen (D-A103) | Public |
 | `/home` | Home | Protected, tab 0 «الرئيسية» |
 | `/order-history` | My Orders (existing Order History feature) | Protected, tab 1 «طلباتي» |
 | `/wallet` | Wallet | Protected, tab 2 «المحفظة» |
@@ -50,21 +52,21 @@ duplicate page). `StatefulShellRoute.indexedStack` remains the shell;
 
 Keep one redirect policy in `route_guard.dart`. The actual router must
 consume the validated server session, current user and profile-completion
-rules; there is no self-registration or Admin/Merchant Flutter route.
+rules; there is no Admin/Merchant Flutter route. Captain self-registration (D-A103) adds only the two public routes above; the applicant never gets a session from them ([`CAPTAIN_REGISTRATION_FLOW.md`](CAPTAIN_REGISTRATION_FLOW.md)).
 
 Do not use `context.go` in feature Cubits. Features emit typed states;
 GoRouter/route-level UI performs navigation.
 
 ## 2. Redirect policy (the only one)
 
-`resolveRedirect({location, startup, session, debugPreviewActive})` in
+`resolveRedirect({location, startup, session, activeOrder, pendingRegistration, debugPreviewActive})` in
 `lib/util/routes/route_guard.dart`. It re-runs whenever `SplashCubit` or
 `AppSessionCubit` emits, via `StreamRefreshListenable`.
 
 | `AppSessionState` | Rule |
 |---|---|
 | `SessionAuthenticated` | Validated captain session **and loaded profile** only. Public login/splash routes redirect to `/home`; protected pages remain accessible according to role/profile. Incomplete profile remains Admin-managed and is ineligible for offers |
-| `SessionUnauthenticated` | Everything except `/login` redirects to `/login`. A server-suspended/revoked account is treated as invalid, with credentials cleared. Debug builds only: see §8 |
+| `SessionUnauthenticated` | `/login`, `/register` and `/registration-status` stay open; Splash goes to `/registration-status` when a registration is stored on the device (waits while that lookup is unknown), otherwise to `/login`; everything else redirects to `/login` (D-A103). A server-suspended/revoked account is treated as invalid, with credentials cleared. Debug builds only: see §8 |
 | `SessionUnknown` | Protected routes are closed. `SplashOffline` goes to `/no-internet`. `SplashInitial` and every recoverable startup error go to `/`. While `SplashChecking` or `SplashResolved`, the user stays on the current public route |
 
 - **No loops:** no rule redirects to the current location.
@@ -160,8 +162,12 @@ GetCurrentUser
 
 ## 5. Backend-free behavior (D-A16)
 
-`AuthRepositoryPlaceholder.hasStoredSession()` always returns false, so a
-real run always ends at `/login`. Authenticated paths are exercised only in
+Without `SHAHM_API_BASE_URL`, `AuthRepositoryPlaceholder.hasStoredSession()`
+always returns false, so a real run always ends at `/login`. With the
+define (2026-12-06), a stored refresh token in secure storage is validated
+by one refresh at startup. Success opens `/home`; a refused token clears
+it and opens `/login`; an outage shows the Splash error with Retry and
+keeps the token. Authenticated paths are exercised only in
 tests (`test/startup_flow_test.dart`, `test/splash_cubit_test.dart`).
 
 ## 6. Login and logout
@@ -191,15 +197,23 @@ LoginForm ──submit──► LoginCubit ──► Validators (D-A65: normaliz
 - **No navigation from the Cubit.** Home opens only because the session
   became authenticated with a validated user.
 - **Stale responses:** a response after a sign-out is ignored (token check).
-- **Today's behavior:** the placeholder repository reports "backend not
-  configured", so a real run shows that toast and stays on Login (D-A35).
+- **Today's behavior:** without `SHAHM_API_BASE_URL` the placeholder
+  repository reports "backend not configured", so a real run shows that
+  toast and stays on Login (D-A35). With the define (2026-12-06), sign-in
+  calls `POST /api/v1/auth/login` as `captain_mobile`, then `GET /auth/me`.
+  An approved Captain reaches Home. Wrong credentials, a pending applicant
+  and a rejected applicant all get the generic invalid-credentials toast. A
+  `429` gets `loginRateLimited`. Logout clears the stored token first, then
+  revokes on the server (best effort).
 - **Forgot password:** a popup on the same route (`showForgotPasswordPopup`),
   not a separate page.
 - **Forgot password** is part of `LoginForm`, directly under the password
   field (D-A39).
-- **No account:** «ليس لديك حساب؟ تواصل مع الإدارة» below the form opens
-  `showCreateAccountPopup` (the shared `AppPopup`), also on the same route.
-  There is no registration route, form or API (D-A39).
+- **No account (D-A103, superseding the D-A39 popup):** «ليس لدي حساب»
+  below the form pushes `/register` (the four-field Captain registration).
+  A backend receipt replaces it with `/registration-status`. The popup
+  `showCreateAccountPopup` and its strings were removed. Details:
+  [`CAPTAIN_REGISTRATION_FLOW.md`](CAPTAIN_REGISTRATION_FLOW.md).
 - **Terms & Conditions (Task 13, 2026-11-15):** «الشروط والأحكام» under the
   no-account action (`LoginTermsAction`). **No route was added:** the page
   opens only in an in-app view through `LegalPageLauncher`, or the shared
@@ -391,7 +405,7 @@ resolveRedirect(session: SessionUnauthenticated, debugPreviewActive: true)
 
 **Removing it:** search for `TODO(debug-preview)` and delete
 `lib/util/routes/debug_shell_preview.dart`,
-`lib/view/screens/authentication/widget/debug_preview_button.dart`, the
+`lib/view/screens/authentication/sign_in/widget/debug_preview_button.dart`, the
 `debugPreviewActive` parameter and rule in `route_guard.dart`, the
 `debugShellPreview` wiring in `go_router.dart` and `main.dart`,
 `LoginScreen.onDebugPreview`, the two `debugPreview*` ARB keys, and the

@@ -56,6 +56,24 @@ public sealed class AuthOptions
     /// Merchant creation. Widening it to Merchants needs its own owner authorization (not configured).
     /// </summary>
     public bool MerchantProvisioningEnabled => AccountProvisioningEnabled && !IsStagingProfile;
+
+    /// <summary>
+    /// Captain self-registration and its Admin review (D-A103). It writes permanent username
+    /// reservations, so it needs the local proposal or the product reservation decision (D-P45). It is
+    /// not mapped under the <c>staging</c> profile: the public-app flow needs its own approved hosted
+    /// rollout, and the Staging provisioning authorization covers Admin-created synthetic Captains only.
+    /// </summary>
+    public bool CaptainRegistrationEnabled =>
+        IsLocalTestProfile || (!IsStagingProfile && !string.IsNullOrWhiteSpace(Approvals.UsernameReservationDecision));
+
+    /// <summary>
+    /// Direct Admin creation of an active Captain (<c>POST /api/v1/admin/captains</c>). Superseded as the
+    /// normal workflow by self-registration (D-A103) and kept only as a confined operator/test path:
+    /// the <c>local-test</c> profile (integration fixtures, local operators) and Staging with its separate
+    /// provisioning authorization (synthetic team accounts). A product profile no longer maps it.
+    /// </summary>
+    public bool DirectCaptainProvisioningEnabled =>
+        IsLocalTestProfile || (IsStagingProfile && !string.IsNullOrWhiteSpace(Approvals.StagingProvisioningAuthorization));
 }
 
 public sealed class JwtOptions
@@ -105,6 +123,16 @@ public sealed class AuthRateLimitOptions
     public int LoginPerUsernamePermits { get; set; } = 10;
 
     public int RefreshPerIpPermits { get; set; } = 60;
+
+    /// <summary>Captain registration submissions per client network address per window (D-A103).</summary>
+    public int RegistrationPerIpPermits { get; set; } = 10;
+
+    /// <summary>Registration status reads per client network address per window (separate from login).</summary>
+    public int RegistrationStatusPerIpPermits { get; set; } = 60;
+
+    /// <summary>Concurrent password hashes allowed for anonymous registration submissions.</summary>
+    public int RegistrationHashConcurrency { get; set; } = 4;
+
     public int WindowSeconds { get; set; } = 60;
 }
 
@@ -169,7 +197,9 @@ public sealed class AuthOptionsValidator(IHostEnvironment environment) : IValida
         if (o.Lockout.LockoutMinutes < 1) errors.Add("Auth:Lockout:LockoutMinutes must be positive.");
 
         if (o.RateLimits.LoginPerIpPermits < 1 || o.RateLimits.LoginPerUsernamePermits < 1 ||
-            o.RateLimits.RefreshPerIpPermits < 1 || o.RateLimits.WindowSeconds < 1)
+            o.RateLimits.RefreshPerIpPermits < 1 || o.RateLimits.WindowSeconds < 1 ||
+            o.RateLimits.RegistrationPerIpPermits < 1 || o.RateLimits.RegistrationStatusPerIpPermits < 1 ||
+            o.RateLimits.RegistrationHashConcurrency < 1)
             errors.Add("Auth:RateLimits values must be positive.");
 
         foreach (var origin in o.Browser.AllowedOrigins)

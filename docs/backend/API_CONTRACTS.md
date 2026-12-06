@@ -12,6 +12,17 @@
 - **OpenAPI** at runtime: `/openapi/v1.json`, served in **Development, Testing and Staging**. In Staging it sits behind the team access gate. It is not served in Production or any other environment.
   - Each operation lists the codes its handler and endpoint filters can return under `x-shahm-error-codes`, taken from `WithProblems(…)` metadata.
   - The full catalog, including global codes, is under `info.x-shahm-error-codes`.
+  - **Since 2026-12-06** ([task](../changes/2026-12-06-frontend-api-integration-and-swagger.md)), the document also states each operation's contract headers. They are derived from route metadata, so they cannot drift from the handlers:
+    - A `bearer` HTTP security scheme (JWT access token). Every operation without `AllowAnonymous` carries it. Today 36 operations are secured; 4 are anonymous: login, refresh, registration submit and registration status.
+    - `Idempotency-Key` (required, UUID) on every operation that declares `invalid_idempotency_key` (19 operations).
+    - `X-Shahm-Registration-Proof` (required) on the two operations that declare `invalid_registration_proof`.
+    - `X-Shahm-Csrf` (optional; browser clients only) on refresh and logout.
+    - Summaries and descriptions on the auth, registration and Captain-profile operations.
+  - `X-Shahm-Team-Access` is deliberately **not** documented as a parameter or a security scheme. A test asserts it never appears in the document.
+- **Swagger UI** at **`/swagger`**, over the generated `/openapi/v1.json`, in **Development and Testing only** (Swashbuckle.AspNetCore.SwaggerUI 11.0.1, the static UI only; the document still comes from Microsoft.AspNetCore.OpenApi).
+  - It shows operation ids and request durations. Try-it-out is on, and authorization is not persisted in the browser.
+  - It is **not mapped in Staging**: `/swagger` answers `403 team_access_denied` without a team token and `404` with one. See [`STAGING_RENDER.md`](STAGING_RENDER.md#how-staging-is-gated-implemented).
+  - Examples in the document are synthetic; no credential, token or proof is configured in it.
 - **Bodies:** JSON (`application/json`). Login, refresh, create Captain, password reset and status accept at most **16 KiB**.
 - **Errors:** `application/problem+json` (RFC 9457) with `type` (`urn:shahm:problem:<code-with-hyphens>`), `title`, `status`, `code` and `traceId`. Field errors add `errors: { field: [code] }`.
 - **Caching:** `Cache-Control: no-store` is set explicitly on successful login, refresh, logout and `me`, and on login/refresh credential failures. The Admin command responses set no explicit cache header.
@@ -31,13 +42,15 @@
 | `POST /api/v1/admin/accounts/{userId}/password-reset` | Admin; `Idempotency-Key` | `{newPassword}` | `200 {userId, changedAt, revokedSessions}`. Never returns either password | as create, minus `username_unavailable`, plus `account_not_found` |
 | `POST /api/v1/admin/accounts/{userId}/status` | Admin; `Idempotency-Key` | `{isActive, reason?}` (reason ≤ 200 characters) | `200 {userId, isActive, changed, changedAt, revokedSessions}`. Repeating the current state returns `changed:false` | as create, minus `username_unavailable` and `password_policy_violation`, plus `account_not_found`, `account_has_active_delivery` |
 
-**When `POST /api/v1/admin/captains` is registered** (`AuthOptions.AccountProvisioningEnabled`):
+**When `POST /api/v1/admin/captains` is registered** (`AuthOptions.DirectCaptainProvisioningEnabled`, since D-A103 on 2026-12-06). Direct creation of an active Captain is no longer the product workflow — Captains self-register and an Admin approves ([R3](#implemented--captain-self-registration-and-admin-review-r3-d-a103)). It is kept only as a confined operator/test path:
 
 | Profile | Registered when |
 |---|---|
-| `local-test` (Development or Testing) | Always |
-| `staging` (environment `Staging`) | `Auth:Approvals:StagingProvisioningAuthorization` is non-empty |
-| Any other profile | `Auth:Approvals:UsernameReservationDecision` is non-empty (D-P45 decided). Nothing configures this today |
+| `local-test` (Development or Testing) | Always (integration fixtures, local operators) |
+| `staging` (environment `Staging`) | `Auth:Approvals:StagingProvisioningAuthorization` is non-empty (synthetic team accounts) |
+| Any other profile | **Never** (before D-A103: with `UsernameReservationDecision`). Such a profile maps the registration routes instead |
+
+The React Admin portal no longer offers direct creation (D-A103).
 
 Profiles: [`AUTHORIZATION_AND_SESSIONS.md`](AUTHORIZATION_AND_SESSIONS.md#4-policy-profiles-verified-in-source).
 
@@ -153,6 +166,26 @@ New Problem codes: **`409 area_name_conflict`** (a name or alias clashes with a 
 | Captains | R1 username codes, `full_name_required`, `full_name_too_long`, `phone_invalid`, `rating_out_of_range`, `rating_precision`, `notes_too_long` (2000) |
 
 Constraint races map to stable codes: a unique or single-level violation from a concurrent write → `409 concurrent_update`; a sibling-name race → `409 area_name_conflict`.
+
+## Implemented — Captain self-registration and Admin review (R3, D-A103)
+
+Owner decision **D-A103** (2026-12-06). Implemented source with real PostgreSQL integration tests and a live local acceptance run ([task record](../changes/2026-12-06-captain-registration-review.md)). Mapped only where `AuthOptions.CaptainRegistrationEnabled` is true: the `local-test` profile, or a non-Staging profile with `Auth:Approvals:UsernameReservationDecision` (D-P45). **Not mapped under the `staging` profile** (the hosted rollout is a separate task); OpenAPI then lists none of these paths.
+
+### Routes
+
+| Route | Auth | Request | Success | Errors |
+|---|---|---|---|---|
+| `POST /api/v1/captain/registration-requests` | **Anonymous.** Rate-limited per client IP (`Auth:RateLimits:RegistrationPerIpPermits`, default 10 per window, separate from login). Password hashing behind a concurrency gate (`RegistrationHashConcurrency`, default 4; 2 s wait) | Headers: `Idempotency-Key` (UUID, the client's operation id) and `X-Shahm-Registration-Proof` (32+ random bytes, base64url, 43–128 characters). Body — exactly `{fullName, phoneNumber, username, password}`; any other member → `400 invalid_request`. Name trimmed, 1–100; phone 10 digits after normalization; username D-A65 syntax; password checked by the configured backend policy (D-P53) | `201` + `Location: /api/v1/captain/registration-requests/{requestId}/status`, `Cache-Control: no-store`: `{requestId, status:"pending", submittedAt, statusPath}`. Creates an **inactive** user with no role, profile, Captain, wallet, availability or session, the username reservation, the request and audit `captain_registration.submitted`. A retry with the same operation id, the same proof and the same body returns the same receipt | `invalid_request`, `validation_failed` (`fullName`: `full_name_required` / `full_name_too_long`; `phoneNumber`: `phone_invalid`; `username`: the D-A65 codes; `password`: `password_required`), `password_policy_violation` (422, field codes such as `password_too_short`), `invalid_idempotency_key`, `invalid_registration_proof` (missing/malformed proof header), `username_unavailable`, `idempotency_conflict` (same operation id with another proof or body), `concurrent_update`, `payload_too_large`, `unsupported_media_type`, `rate_limited`, `service_unavailable` (also when the hash gate is full: `503` + `Retry-After: 1`) |
+| `GET /api/v1/captain/registration-requests/{requestId}/status` | **Anonymous + proof.** Header `X-Shahm-Registration-Proof`. Rate-limited per IP (`RegistrationStatusPerIpPermits`, default 60) | — | `200 {requestId, status, submittedAt, decidedAt}`, `no-store`. `status` ∈ `pending`, `approved`, `rejected` | `invalid_registration_proof` (401) for an unknown id, a malformed id, a missing proof or a wrong proof — indistinguishable on purpose; `rate_limited`, `service_unavailable` |
+| `GET /api/v1/admin/captain-registration-requests` | Admin | `?status=` `pending` (default), `approved`, `rejected` | `200 AdminCaptainRegistrationDto[]` `{requestId, fullName, phoneNumber, username, status, submittedAt, decidedAt}`. Pending oldest first; decided newest decision first; at most 200; `no-store`. Never a password, hash, proof, digest, fingerprint or operation id | `validation_failed` (`status_invalid`), `authentication_required`, `invalid_session`, `forbidden`, `service_unavailable` |
+| `POST /api/v1/admin/captain-registration-requests/{requestId}/approve` | Admin; `Idempotency-Key` | — | `200 {requestId, status:"approved", changed, decidedAt, reviewedByUserId, captainUserId}`. In one transaction: activates the user (new security stamp), adds the Captain role, profile, Captain row, 0-fils wallet and unavailable availability; audits `account.created` (reason `captain_registration`) and `captain_registration.approved`. The Captain then signs in normally (`captain_mobile`) | `validation_failed` (malformed id), `invalid_idempotency_key`, `authentication_required`, `invalid_session`, `forbidden`, `not_found`, `idempotency_conflict`, `registration_already_decided` (409; `errors.status` = the standing status), `concurrent_update`, `service_unavailable` |
+| `POST /api/v1/admin/captain-registration-requests/{requestId}/reject` | Admin; `Idempotency-Key` | — | `200 {requestId, status:"rejected", changed, decidedAt, reviewedByUserId, captainUserId:null}`; audit `captain_registration.rejected`. The identity stays inactive; the username stays reserved | as approve |
+
+**Decision rules:** the request row is locked (`FOR UPDATE`), then the user row. The first valid decision wins. The **same** decision again (another Admin, or a new key) → `200` with `changed:false` and the standing reviewer; the **opposite** decision → `409 registration_already_decided`. A failure mid-approval rolls everything back; the request stays consistently pending and a retry provisions once.
+
+**Proof handling:** the client generates the proof and keeps it (Flutter: platform secure storage). The server stores only its SHA-256 digest and compares in constant time; the header is redacted from request logging. The password is never stored outside the Identity hash, never logged and never returned.
+
+**Pending/rejected applicants get no session:** sign-in answers the generic `401 invalid_credentials` (the user is inactive and has no role); Admin account routes (`/admin/accounts/{userId}/…`, `/admin/captains/{id}`) answer `404 account_not_found` for them.
 
 ## Proposed business routes (not implemented)
 

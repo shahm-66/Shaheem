@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:mobile_frontend/util/routes/routes_string.dart';
 import 'package:mobile_frontend/view/screens/current_order_screen/cubit/current_order_cubit.dart';
 import 'package:mobile_frontend/view/screens/splash_screen/cubit/splash_cubit.dart';
+import 'package:mobile_frontend/view/app_state/registration/pending_registration_cubit.dart';
 import 'package:mobile_frontend/view/app_state/session/app_session_cubit.dart';
 
 /// Routes anyone may open without a session.
@@ -11,6 +12,15 @@ const Set<String> publicRoutes = {
   RoutesString.splash,
   RoutesString.noInternet,
   RoutesString.login,
+  ...registrationRoutes,
+};
+
+/// The unauthenticated registration flow (D-A103): the form and the
+/// waiting screen. A signed-out user may stay on them; a signed-in captain
+/// is forwarded like from Login.
+const Set<String> registrationRoutes = {
+  RoutesString.register,
+  RoutesString.registrationStatus,
 };
 
 /// Root paths of the main navigation shell's branches, in bar order
@@ -65,7 +75,13 @@ bool isMainShellRoute(String location) => mainShellRoutes.any(
 ///   destination ([postSignInDestination], from [activeOrder]) once the
 ///   active order is resolved; everything else is open. There is no order
 ///   rule for other routes: recovery never redirects arbitrary navigation.
-/// - Signed out: everything leads to Login.
+/// - Signed out: Login and the registration flow are open; everything else
+///   leads to Login. Leaving startup (Splash) with an outstanding
+///   registration stored on the device ([pendingRegistration]) opens the
+///   waiting screen instead, after the lookup finished (D-A103). This is the
+///   only automatic move into the registration flow: the applicant may then
+///   go to Login freely, and a pending applicant never reaches a protected
+///   route because there is no session.
 /// - Unknown (startup running or failed): protected routes are closed and
 ///   the startup screen matching [startup] is shown.
 ///
@@ -80,6 +96,8 @@ String? resolveRedirect({
   required SplashState startup,
   required AppSessionState session,
   CurrentOrderState activeOrder = const CurrentOrderNotConfigured(),
+  PendingRegistrationState pendingRegistration =
+      const PendingRegistrationNone(),
   bool debugPreviewActive = false,
 }) {
   final isPublic = publicRoutes.contains(location);
@@ -91,6 +109,17 @@ String? resolveRedirect({
       return target == location ? null : target;
     case SessionUnauthenticated():
       if (location == RoutesString.login) return null;
+      if (registrationRoutes.contains(location)) return null;
+      if (location == RoutesString.splash) {
+        switch (pendingRegistration) {
+          case PendingRegistrationUnknown():
+            return null; // Wait on Splash for the stored-request lookup.
+          case PendingRegistrationOutstanding():
+            return RoutesString.registrationStatus;
+          case PendingRegistrationNone():
+            break;
+        }
+      }
       // TODO(debug-preview): remove this rule with DebugShellPreview.
       if (kDebugMode &&
           debugPreviewActive &&

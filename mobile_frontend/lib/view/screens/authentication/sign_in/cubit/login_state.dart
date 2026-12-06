@@ -17,6 +17,7 @@ enum LoginStatus {
 enum LoginFailure {
   invalidCredentials,
   accountBlocked,
+  rateLimited,
   noInternet,
   serviceUnavailable,
   profileFailure,
