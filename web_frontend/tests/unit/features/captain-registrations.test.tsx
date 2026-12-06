@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { setBackendForTests, type BackendWiring } from '@/app/backend';
+import { setBackendForTests, type BackendAdmin, type BackendAdminSession, type BackendWiring } from '@/app/backend';
 import type {
   CaptainRegistrationReviewPort,
   CaptainRegistrationRow,
@@ -13,7 +13,6 @@ import type {
   ReviewOutcome,
   RegistrationDecisionResult,
 } from '@/application/captainRegistrations';
-import type { BackendAdmin, BackendAdminClient } from '@/infrastructure/shahmApi';
 import { CaptainRegistrationsPage } from '@/features/admin/captain-registrations/CaptainRegistrationsPage';
 import { Toaster } from '@/shared/components/toast';
 
@@ -27,7 +26,7 @@ function fakeClient(initial: BackendAdmin | null) {
   let admin = initial;
   const listeners = new Set<(a: BackendAdmin | null) => void>();
   const set = (next: BackendAdmin | null) => { admin = next; listeners.forEach((l) => l(next)); };
-  const client: BackendAdminClient = {
+  const client: BackendAdminSession = {
     signIn: vi.fn(async (username: string) => {
       if (username !== 'admin') return { ok: false as const, failure: 'invalid_credentials' as const };
       set(ADMIN);
@@ -103,6 +102,21 @@ describe('captain registration review page', () => {
     await user.type(screen.getByLabelText(/^كلمة المرور/, { selector: 'input' }), 'right');
     await user.click(screen.getByRole('button', { name: 'تسجيل الدخول' }));
     expect(await screen.findByText('سامر خليل')).toBeInTheDocument();
+  });
+
+  it('names the backend account and signs out of the server only after confirmation', async () => {
+    const client = fakeClient(ADMIN);
+    const { port } = fakePort([row('r-1', 'سامر خليل', '0791112223')]);
+    mount({ client, registrations: port });
+    const user = userEvent.setup();
+    expect(await screen.findByText('admin')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'الخروج من الخادم' }));
+    const dialog = screen.getByRole('dialog', { name: 'تأكيد الخروج من خادم شهم' });
+    expect(client.signOut).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', { name: 'الخروج' }));
+    expect(client.signOut).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole('button', { name: 'تسجيل الدخول' })).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 
   it('shows full name and phone prominently, the username, and nothing credential-like', async () => {

@@ -151,7 +151,11 @@ public static class ShahmApplication
         services.Configure<ForwardedHeadersOptions>(o => TrustedProxies.Configure(o, trustedProxies));
 
         services.AddHealthChecks().AddCheck<PostgresHealthCheck>("postgresql", HealthStatus.Unhealthy, ["ready"]);
-        services.AddOpenApi(o => o.AddDocumentTransformer<OpenApiErrorMatrix>().AddOperationTransformer<OpenApiOperationErrorCodes>());
+        services.AddOpenApi(o => o
+            .AddDocumentTransformer<OpenApiErrorMatrix>()
+            .AddDocumentTransformer<OpenApiSecurityScheme>()
+            .AddOperationTransformer<OpenApiOperationErrorCodes>()
+            .AddOperationTransformer<OpenApiOperationSecurityAndHeaders>());
         return builder;
     }
 
@@ -179,6 +183,10 @@ public static class ShahmApplication
         // OpenAPI: Development/Testing, and Staging where the team access gate protects it.
         if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing") || app.Environment.IsEnvironment(AuthOptions.StagingEnvironment))
             app.MapOpenApi("/openapi/{documentName}.json").AllowAnonymous();
+        // Swagger UI (static page over that document): local Development and Testing only. Staging stays
+        // Postman-only; hosted browser access needs its own approval.
+        if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing"))
+            app.UseLocalSwaggerUi();
 
         // Deny by default: every API route needs an authenticated session unless it opts out
         // (login and refresh). Unknown routes still answer 404.

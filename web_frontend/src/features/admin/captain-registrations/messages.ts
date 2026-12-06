@@ -69,6 +69,8 @@ export function signInFailureMessage(failure: SignInFailure): string {
       return 'خادم شهم غير متاح مؤقتاً.';
     case 'network':
       return 'تعذّر الاتصال بخادم شهم. تحقّق من الاتصال وعنوان الخادم.';
+    case 'team_access':
+      return 'هذه البيئة محمية بوصول الفريق، ولا يمكن الدخول إليها مباشرة من هذه الصفحة.';
     case 'forbidden_origin':
       return 'الخادم لا يقبل الدخول من هذا العنوان. أضِف عنوان هذه الصفحة إلى العناوين المسموح بها في الخادم.';
     case 'unexpected':

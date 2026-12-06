@@ -30,6 +30,15 @@ final class SignInAccountBlocked extends SignInResult {
   const SignInAccountBlocked();
 }
 
+/// Too many sign-in attempts; the server asked the app to wait. Nothing
+/// was decided about the credentials.
+final class SignInRateLimited extends SignInResult {
+  const SignInRateLimited({this.retryAfter});
+
+  /// How long the server asked to wait, when it said.
+  final Duration? retryAfter;
+}
+
 /// The device has no usable internet.
 final class SignInNoInternet extends SignInResult {
   const SignInNoInternet();
@@ -88,6 +97,8 @@ class SignIn {
       return const SignInInvalidCredentials();
     } on AccountBlockedException {
       return const SignInAccountBlocked();
+    } on AuthRateLimitedException catch (e) {
+      return SignInRateLimited(retryAfter: e.retryAfter);
     } on NetworkUnavailableException {
       return const SignInNoInternet();
     } on ServiceUnavailableException {

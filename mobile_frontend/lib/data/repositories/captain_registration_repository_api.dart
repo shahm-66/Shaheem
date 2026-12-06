@@ -1,22 +1,23 @@
-// HTTP implementation of Captain self-registration (D-A103).
+// HTTP implementation of Captain self-registration (D-A103) over the shared
+// API layer.
 
-import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show SocketException;
 import 'dart:math';
 
-import 'package:http/http.dart' as http;
+import 'package:mobile_frontend/data/api/api_failure.dart';
+import 'package:mobile_frontend/data/api/modules/captain_registration/captain_registration_api.dart';
 import 'package:mobile_frontend/data/storage/registration_credential_store.dart';
 import 'package:mobile_frontend/domain/entities/captain_registration.dart';
 import 'package:mobile_frontend/domain/errors/registration_exceptions.dart';
 import 'package:mobile_frontend/domain/repositories/captain_registration_repository.dart';
 
-/// Talks to the SHAHM backend contract (`docs/backend/API_CONTRACTS.md`):
+/// Registration repository over [CaptainRegistrationApi]
+/// (`docs/backend/API_CONTRACTS.md`, R3):
 ///
-/// - `POST /api/v1/captain/registration-requests` with the four fields, an
-///   `Idempotency-Key` (operation id) and `X-Shahm-Registration-Proof` (a
-///   32-byte secret generated here with `Random.secure`).
-/// - `GET /api/v1/captain/registration-requests/{id}/status` with the proof.
+/// - the submission carries the four fields, an `Idempotency-Key`
+///   (operation id) and `X-Shahm-Registration-Proof` (a 32-byte secret
+///   generated here with `Random.secure`);
+/// - the status read sends only the stored proof.
 ///
 /// The operation id and proof of an attempt are kept in memory and reused
 /// while the details stay identical, so retrying after a lost response
@@ -27,25 +28,14 @@ import 'package:mobile_frontend/domain/repositories/captain_registration_reposit
 class CaptainRegistrationRepositoryApi
     implements CaptainRegistrationRepository {
   CaptainRegistrationRepositoryApi({
-    required this._baseUri,
+    required this._api,
     required this._store,
-    http.Client? client,
     Random? random,
-    this.timeout = const Duration(seconds: 15),
-  }) : _client = client ?? http.Client(),
-       _random = random ?? Random.secure();
+  }) : _random = random ?? Random.secure();
 
-  static const String proofHeader = 'X-Shahm-Registration-Proof';
-  static const String operationHeader = 'Idempotency-Key';
-  static const String _submitPath = '/api/v1/captain/registration-requests';
-
-  final Uri _baseUri;
+  final CaptainRegistrationApi _api;
   final RegistrationCredentialStore _store;
-  final http.Client _client;
   final Random _random;
-
-  /// Upper bound of one request; a slower answer is a temporary failure.
-  final Duration timeout;
 
   _Attempt? _attempt;
 
@@ -58,31 +48,27 @@ class CaptainRegistrationRepositoryApi
         : _Attempt(details, _newOperationId(), _newProof());
     _attempt = attempt;
 
-    final response = await _send(
-      () => _client.post(
-        _baseUri.resolve(_submitPath),
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-          operationHeader: attempt.operationId,
-          proofHeader: attempt.proof,
-        },
-        body: jsonEncode({
-          'fullName': details.fullName,
-          'phoneNumber': details.phoneNumber,
-          'username': details.username,
-          'password': details.password,
-        }),
-      ),
-      // Transient failures keep the attempt so the retry replays it.
-      onDefinitiveFailure: () => _attempt = null,
-    );
-
-    if (response.statusCode != 201) {
-      _attempt = null;
-      throw const RegistrationUnexpectedException();
+    final CaptainRegistrationStatusDto receipt;
+    try {
+      receipt = await _api.submit(
+        fullName: details.fullName,
+        phoneNumber: details.phoneNumber,
+        username: details.username,
+        password: details.password,
+        operationId: attempt.operationId,
+        proof: attempt.proof,
+      );
+    } on ApiFailure catch (failure) {
+      final mapped = _map(failure);
+      // Transient failures keep the attempt so the retry replays it. An
+      // unreadable success also keeps it: the request may exist, and a
+      // replay with the same key returns its receipt.
+      if (!_isRetryable(mapped) && failure is! ApiMalformedResponse) {
+        _attempt = null;
+      }
+      throw mapped;
     }
-    final status = _parseStatus(response.body);
+    final status = _toStatus(receipt);
     await _store.write(
       StoredRegistration(requestId: status.requestId, proof: attempt.proof),
     );
@@ -97,18 +83,13 @@ class CaptainRegistrationRepositoryApi
   Future<CaptainRegistrationStatus> checkStatus() async {
     final stored = await _store.read();
     if (stored == null) throw const RegistrationProofInvalidException();
-    final response = await _send(
-      () => _client.get(
-        _baseUri.resolve(
-          '$_submitPath/${Uri.encodeComponent(stored.requestId)}/status',
-        ),
-        headers: {'Accept': 'application/json', proofHeader: stored.proof},
-      ),
-    );
-    if (response.statusCode != 200) {
-      throw const RegistrationUnexpectedException();
+    try {
+      return _toStatus(
+        await _api.status(requestId: stored.requestId, proof: stored.proof),
+      );
+    } on ApiFailure catch (failure) {
+      throw _map(failure);
     }
-    return _parseStatus(response.body);
   }
 
   @override
@@ -117,34 +98,17 @@ class CaptainRegistrationRepositoryApi
     await _store.clear();
   }
 
-  /// Runs one request and maps transport errors and problem responses to
-  /// typed failures. [onDefinitiveFailure] runs before a non-retryable
-  /// failure is thrown. Returns the response only for 2xx answers.
-  Future<http.Response> _send(
-    Future<http.Response> Function() request, {
-    void Function()? onDefinitiveFailure,
-  }) async {
-    final http.Response response;
-    try {
-      response = await request().timeout(timeout);
-    } on TimeoutException {
-      throw const RegistrationServiceUnavailableException();
-    } on SocketException {
-      throw const RegistrationConnectivityException();
-    } on http.ClientException {
-      throw const RegistrationConnectivityException();
-    }
-    if (response.statusCode >= 200 && response.statusCode < 300) {
-      return response;
-    }
-
-    final problem = _ProblemBody.parse(response.body);
-    final RegistrationException failure = switch ((
-      response.statusCode,
-      problem.code,
-    )) {
+  /// Shared API failures → the registration flow's typed failures. Stable
+  /// codes decide; the status is the fallback.
+  RegistrationException _map(ApiFailure failure) => switch (failure) {
+    ApiConnectivityFailure() => const RegistrationConnectivityException(),
+    ApiTimeoutFailure() => const RegistrationServiceUnavailableException(),
+    ApiMalformedResponse() ||
+    ApiSessionExpired() => const RegistrationUnexpectedException(),
+    ApiProblem() => switch ((failure.status, failure.code)) {
       (400, 'validation_failed') ||
-      (422, _) => RegistrationValidationException(problem.errors),
+      (422, _) => RegistrationValidationException(failure.fieldErrors),
+      // `401 invalid_registration_proof` belongs to this flow only.
       (401, _) => const RegistrationProofInvalidException(),
       (409, 'username_unavailable') =>
         const RegistrationUsernameUnavailableException(),
@@ -153,44 +117,34 @@ class CaptainRegistrationRepositoryApi
       (409, 'concurrent_update') =>
         const RegistrationServiceUnavailableException(),
       (429, _) => RegistrationThrottledException(
-        retryAfter: _retryAfter(response.headers['retry-after']),
+        retryAfter: failure.retryAfter,
       ),
-      (final code, _) when code >= 500 =>
+      // An environment gate, not an answer about the request: retryable.
+      (403, 'team_access_denied') =>
+        const RegistrationServiceUnavailableException(),
+      (final status, _) when status >= 500 =>
         const RegistrationServiceUnavailableException(),
       _ => const RegistrationUnexpectedException(),
-    };
-    final retryable =
-        failure is RegistrationServiceUnavailableException ||
-        failure is RegistrationThrottledException;
-    if (!retryable) onDefinitiveFailure?.call();
-    throw failure;
-  }
+    },
+  };
 
-  CaptainRegistrationStatus _parseStatus(String body) {
-    try {
-      final json = jsonDecode(body) as Map<String, dynamic>;
-      final state = switch (json['status']) {
-        'pending' => CaptainRegistrationState.pending,
-        'approved' => CaptainRegistrationState.approved,
-        'rejected' => CaptainRegistrationState.rejected,
-        _ => throw const FormatException('status'),
-      };
-      final decided = json['decidedAt'];
-      return CaptainRegistrationStatus(
-        requestId: json['requestId'] as String,
-        state: state,
-        submittedAt: DateTime.parse(json['submittedAt'] as String),
-        decidedAt: decided is String ? DateTime.parse(decided) : null,
-      );
-    } on Object {
-      throw const RegistrationUnexpectedException();
-    }
-  }
+  static bool _isRetryable(RegistrationException failure) =>
+      failure is RegistrationServiceUnavailableException ||
+      failure is RegistrationThrottledException ||
+      failure is RegistrationConnectivityException;
 
-  static Duration? _retryAfter(String? header) {
-    final seconds = int.tryParse(header ?? '');
-    return seconds == null || seconds < 0 ? null : Duration(seconds: seconds);
-  }
+  static CaptainRegistrationStatus _toStatus(
+    CaptainRegistrationStatusDto dto,
+  ) => CaptainRegistrationStatus(
+    requestId: dto.requestId,
+    state: switch (dto.status) {
+      'approved' => CaptainRegistrationState.approved,
+      'rejected' => CaptainRegistrationState.rejected,
+      _ => CaptainRegistrationState.pending,
+    },
+    submittedAt: dto.submittedAt,
+    decidedAt: dto.decidedAt,
+  );
 
   /// 32 random bytes as unpadded base64url (43 characters).
   String _newProof() {
@@ -219,30 +173,4 @@ class _Attempt {
   final CaptainRegistrationDetails details;
   final String operationId;
   final String proof;
-}
-
-/// The fields of an RFC 9457 problem body the client uses.
-class _ProblemBody {
-  const _ProblemBody(this.code, this.errors);
-
-  final String? code;
-  final Map<String, List<String>> errors;
-
-  static _ProblemBody parse(String body) {
-    try {
-      final json = jsonDecode(body);
-      if (json is! Map<String, dynamic>) return const _ProblemBody(null, {});
-      final errors = <String, List<String>>{};
-      final raw = json['errors'];
-      if (raw is Map<String, dynamic>) {
-        raw.forEach((field, codes) {
-          if (codes is List) errors[field] = codes.whereType<String>().toList();
-        });
-      }
-      final code = json['code'];
-      return _ProblemBody(code is String ? code : null, errors);
-    } on Object {
-      return const _ProblemBody(null, {});
-    }
-  }
 }

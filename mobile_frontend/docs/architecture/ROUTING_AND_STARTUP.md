@@ -162,8 +162,12 @@ GetCurrentUser
 
 ## 5. Backend-free behavior (D-A16)
 
-`AuthRepositoryPlaceholder.hasStoredSession()` always returns false, so a
-real run always ends at `/login`. Authenticated paths are exercised only in
+Without `SHAHM_API_BASE_URL`, `AuthRepositoryPlaceholder.hasStoredSession()`
+always returns false, so a real run always ends at `/login`. With the
+define (2026-12-06), a stored refresh token in secure storage is validated
+by one refresh at startup. Success opens `/home`; a refused token clears
+it and opens `/login`; an outage shows the Splash error with Retry and
+keeps the token. Authenticated paths are exercised only in
 tests (`test/startup_flow_test.dart`, `test/splash_cubit_test.dart`).
 
 ## 6. Login and logout
@@ -193,8 +197,14 @@ LoginForm ──submit──► LoginCubit ──► Validators (D-A65: normaliz
 - **No navigation from the Cubit.** Home opens only because the session
   became authenticated with a validated user.
 - **Stale responses:** a response after a sign-out is ignored (token check).
-- **Today's behavior:** the placeholder repository reports "backend not
-  configured", so a real run shows that toast and stays on Login (D-A35).
+- **Today's behavior:** without `SHAHM_API_BASE_URL` the placeholder
+  repository reports "backend not configured", so a real run shows that
+  toast and stays on Login (D-A35). With the define (2026-12-06), sign-in
+  calls `POST /api/v1/auth/login` as `captain_mobile`, then `GET /auth/me`.
+  An approved Captain reaches Home. Wrong credentials, a pending applicant
+  and a rejected applicant all get the generic invalid-credentials toast. A
+  `429` gets `loginRateLimited`. Logout clears the stored token first, then
+  revokes on the server (best effort).
 - **Forgot password:** a popup on the same route (`showForgotPasswordPopup`),
   not a separate page.
 - **Forgot password** is part of `LoginForm`, directly under the password

@@ -147,6 +147,8 @@
   "@loginInvalidCredentials": { "description": "Server rejected the credentials. Generic on purpose: never reveal whether the account exists." },
   "loginNoInternet": "لا يوجد اتصال بالإنترنت. تحقّق من اتصالك ثم أعد المحاولة.",
   "@loginNoInternet": { "description": "Login failed because the device is offline." },
+  "loginRateLimited": "محاولات تسجيل دخول كثيرة. انتظر قليلاً ثم أعد المحاولة.",
+  "@loginRateLimited": { "description": "Login refused with 429 rate_limited; nothing was checked." },
   "loginBackendNotConfigured": "خدمة تسجيل الدخول غير متاحة بعد. يرجى المحاولة لاحقاً.",
   "@loginBackendNotConfigured": { "description": "No authentication backend is connected yet (development placeholder)." },
   "forgotPassword": "نسيت كلمة المرور؟",

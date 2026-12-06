@@ -12,6 +12,17 @@
 - **OpenAPI** at runtime: `/openapi/v1.json`, served in **Development, Testing and Staging**. In Staging it sits behind the team access gate. It is not served in Production or any other environment.
   - Each operation lists the codes its handler and endpoint filters can return under `x-shahm-error-codes`, taken from `WithProblems(…)` metadata.
   - The full catalog, including global codes, is under `info.x-shahm-error-codes`.
+  - **Since 2026-12-06** ([task](../changes/2026-12-06-frontend-api-integration-and-swagger.md)), the document also states each operation's contract headers. They are derived from route metadata, so they cannot drift from the handlers:
+    - A `bearer` HTTP security scheme (JWT access token). Every operation without `AllowAnonymous` carries it. Today 36 operations are secured; 4 are anonymous: login, refresh, registration submit and registration status.
+    - `Idempotency-Key` (required, UUID) on every operation that declares `invalid_idempotency_key` (19 operations).
+    - `X-Shahm-Registration-Proof` (required) on the two operations that declare `invalid_registration_proof`.
+    - `X-Shahm-Csrf` (optional; browser clients only) on refresh and logout.
+    - Summaries and descriptions on the auth, registration and Captain-profile operations.
+  - `X-Shahm-Team-Access` is deliberately **not** documented as a parameter or a security scheme. A test asserts it never appears in the document.
+- **Swagger UI** at **`/swagger`**, over the generated `/openapi/v1.json`, in **Development and Testing only** (Swashbuckle.AspNetCore.SwaggerUI 11.0.1, the static UI only; the document still comes from Microsoft.AspNetCore.OpenApi).
+  - It shows operation ids and request durations. Try-it-out is on, and authorization is not persisted in the browser.
+  - It is **not mapped in Staging**: `/swagger` answers `403 team_access_denied` without a team token and `404` with one. See [`STAGING_RENDER.md`](STAGING_RENDER.md#how-staging-is-gated-implemented).
+  - Examples in the document are synthetic; no credential, token or proof is configured in it.
 - **Bodies:** JSON (`application/json`). Login, refresh, create Captain, password reset and status accept at most **16 KiB**.
 - **Errors:** `application/problem+json` (RFC 9457) with `type` (`urn:shahm:problem:<code-with-hyphens>`), `title`, `status`, `code` and `traceId`. Field errors add `errors: { field: [code] }`.
 - **Caching:** `Cache-Control: no-store` is set explicitly on successful login, refresh, logout and `me`, and on login/refresh credential failures. The Admin command responses set no explicit cache header.

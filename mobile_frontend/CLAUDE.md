@@ -18,9 +18,15 @@ listed for your task before implementing anything.**
   screens here.
 - **Backend partly built:** the ASP.NET Core backend exists for auth (R1),
   catalogue/admin (R2) and Captain registration (R3); contracts are in
-  `../docs/backend/API_CONTRACTS.md`. The app calls only the Captain
-  registration routes (D-A103, `--dart-define=SHAHM_API_BASE_URL`); sign-in
-  and every other feature still use placeholders. Never invent endpoints,
+  `../docs/backend/API_CONTRACTS.md`. With
+  `--dart-define=SHAHM_API_BASE_URL=<origin>` (origin only; `/api/v1` is
+  added in `lib/data/api/api_config.dart`) the app calls sign-in, refresh,
+  sign-out, `me`, the Captain registration routes (D-A103) and
+  `GET /captain/profile` (rating), over one `ShahmApiTransport` and one
+  `CaptainApiSession` built in `main.dart` (`ConfiguredBackend`). Shared code
+  lives in `lib/data/api/`, per-feature calls in `lib/data/api/modules/<feature>/`
+  and adapters in `lib/data/repositories/`. Never add a second transport or
+  config. Every other feature still uses placeholders. Never invent endpoints,
   payloads, tokens or rules beyond the written contracts.
 - **Authority:** the latest explicit owner approvals in
   `docs/decisions/ARCHITECTURAL_DECISIONS.md` (§1.1 and the resolution

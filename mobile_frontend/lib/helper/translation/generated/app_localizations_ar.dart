@@ -243,6 +243,10 @@ class AppLocalizationsAr extends AppLocalizations {
       'لا يوجد اتصال بالإنترنت. تحقّق من اتصالك ثم أعد المحاولة.';
 
   @override
+  String get loginRateLimited =>
+      'محاولات تسجيل دخول كثيرة. انتظر قليلاً ثم أعد المحاولة.';
+
+  @override
   String get loginBackendNotConfigured =>
       'خدمة تسجيل الدخول غير متاحة بعد. يرجى المحاولة لاحقاً.';
 

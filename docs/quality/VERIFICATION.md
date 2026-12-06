@@ -2,6 +2,37 @@
 
 Record actual runs only, with the date, the command and the result. Planned checks are labelled as planned.
 
+## 2026-12-06 — frontend API integration and Swagger UI (task [`../changes/2026-12-06-frontend-api-integration-and-swagger.md`](../changes/2026-12-06-frontend-api-integration-and-swagger.md))
+
+**Environment:** macOS (Darwin 25.6), .NET SDK 10.0.403, PostGIS test container `shahm-pg-postgis-test` on `127.0.0.1:55433`. The local API ran in Development on `http://localhost:5147` against the scratch database `shahm_api_slice` (migrated with `dotnet ef database update --connection "Host=127.0.0.1;Port=55433;Username=shahm_test;Database=shahm_api_slice"`), with a synthetic Admin bootstrapped through `--password-stdin`. Passwords were read from files and never echoed or logged.
+
+**Nothing was committed, pushed or deployed. No Render service exists; no hosted check was possible.**
+
+| Scope | Command / method | Result |
+|---|---|---|
+| Backend suite | From `backend/`: `SHAHM_TEST_POSTGRES="Host=127.0.0.1;Port=55433;Username=shahm_test;Database=postgres" dotnet test --project tests/Integration/Shahm.IntegrationTests.csproj` | **117 passed, 0 failed, 0 skipped**; build with 0 warnings. New: the OpenAPI security and headers test, the local Swagger UI test, and the Staging `/swagger` gate |
+| Local API | From `backend/`: `ConnectionStrings__Shahm=… ASPNETCORE_ENVIRONMENT=Development dotnet run --project shahm/shahm.csproj --no-launch-profile --urls http://localhost:5147` | Started; used for every live row below |
+| OpenAPI comparison | `curl http://localhost:5147/openapi/v1.json`, compared by script with the document saved before the change | 40 operations before and after, identical set; all have operation ids and tags; `bearer` scheme; 36 secured, 4 anonymous; headers `Idempotency-Key` ×19, `X-Shahm-Registration-Proof` ×2, `X-Shahm-Csrf` ×2; `X-Shahm-Team-Access` absent |
+| Swagger UI by HTTP | `curl` on `/swagger`, `/swagger/index.html` and `/swagger/index.js` | 301 → 200, 200; the config points at `/openapi/v1.json` with `persistAuthorization: false` |
+| Swagger UI rendered | Google Chrome headless (throwaway profile): `--headless=new --virtual-time-budget=8000 --dump-dom http://localhost:5147/swagger/index.html` | 40 operation blocks, 10 tags, Authorize button, operation ids shown (`Login`, `Refresh`, `Logout`, `GetMe`, …), no "Failed to load API definition" |
+| Anonymous route | `POST /api/v1/auth/login` with a wrong password, `Origin: http://localhost:5147`, `admin_web` | `401`, `application/problem+json`, `code: invalid_credentials`, with `traceId` |
+| Authorized route | Login as the synthetic Admin (`admin_web`), then `GET /api/v1/auth/me` with the bearer token | `200`, role `Admin`, `clientType: admin_web` |
+| Documented errors | `GET /api/v1/auth/me` without a token; `POST …/captain-registration-requests/{id}/approve` without `Idempotency-Key` | `401`; `400 invalid_idempotency_key` |
+| API log | `grep -ciE "password\|refreshToken\|accessToken\|proof"` on the API log after all live runs | 0 matches |
+| Flutter analyze / format | From `mobile_frontend/`: `flutter analyze`; `dart format --output=none --set-exit-if-changed lib test` | No issues found; 257 files, 0 changed |
+| Flutter tests | From `mobile_frontend/`: `flutter test` | **1,141 passed**, 2 skipped (the opt-in live file), 0 failed |
+| Flutter live | From `mobile_frontend/`: `SHAHM_LIVE_API=http://localhost:5147 SHAHM_LIVE_ADMIN_USER=<admin> SHAHM_LIVE_ADMIN_PASSWORD_FILE=<file> flutter test test/live/api_live_test.dart` | **2/2 passed** (run twice). Approve flow: register, validation and duplicate refused, pending applicant cannot sign in, approve and replay (`Idempotent-Replayed`), status approved, Captain sign-in, restore from secure storage, `me`, rating "not rated", logout, old refresh token refused. Reject flow: reject, a second decision → 409, no sign-in, wrong proof → 401 |
+| Web typecheck | From `web_frontend/`: `npm run typecheck` | Clean |
+| Web tests | From `web_frontend/`: `npm test` | **745 passed, 1 failed, 2 skipped.** The failure is the pre-existing `login-dashboard-brand` «شهم درايف» test (unchanged; fails at HEAD). The skipped tests are the opt-in live file |
+| Web live | From `web_frontend/`: `SHAHM_LIVE_API=http://localhost:5147 SHAHM_LIVE_ADMIN_USER=<admin> SHAHM_LIVE_ADMIN_PASSWORD_FILE=<file> npx vitest run tests/live` | **2/2 passed.** Invalid credentials; sign-in sets the HttpOnly refresh cookie; reload restores from the cookie; the queue lists new requests; approve, then the same key replays; reject; a second decision → `already_decided` [rejected]; sign-out, after which restore is refused; a forged refresh cookie gives no session |
+| Web coverage | From `web_frontend/`: `npx vitest run --coverage --exclude tests/unit/features/login-dashboard-brand.test.tsx` | 95.95 % statements, 93.5 % branches, 95.9 % functions, 97.9 % lines (thresholds met) |
+| Web build | From `web_frontend/`: `npm run build` | Succeeded (existing chunk-size warning); the bundle contains no team header |
+| Web lint | `npm run lint` | Not available: no `lint` script |
+
+**Not run:** no simulator or device run; no interactive browser session (the Chrome extension was not connected; headless Chrome was used for the Swagger render); no hosted run.
+
+Afterwards the local API was stopped, the scratch database `shahm_api_slice` was dropped, and the scratch password files were deleted.
+
 ## 2026-12-06 — authentication feature organization (task [`../changes/2026-12-06-auth-feature-organization.md`](../changes/2026-12-06-auth-feature-organization.md))
 
 No code behaviour changed. Only documentation was edited in this task; the Dart moves are the owner's.

@@ -8,6 +8,8 @@ import 'dart:io' show SocketException;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:mobile_frontend/data/api/api_transport.dart';
+import 'package:mobile_frontend/data/api/modules/captain_registration/captain_registration_api.dart';
 import 'package:mobile_frontend/data/repositories/captain_registration_repository_api.dart';
 import 'package:mobile_frontend/data/storage/registration_credential_store.dart';
 import 'package:mobile_frontend/domain/entities/captain_registration.dart';
@@ -67,12 +69,16 @@ void main() {
   CaptainRegistrationRepositoryApi repo(
     FutureOr<http.Response> Function(http.Request) handler,
   ) => CaptainRegistrationRepositoryApi(
-    baseUri: Uri.parse('http://api.test'),
+    api: CaptainRegistrationApi(
+      ShahmApiTransport(
+        baseUri: Uri.parse('http://api.test'),
+        client: MockClient((request) async {
+          requests.add(request);
+          return handler(request);
+        }),
+      ),
+    ),
     store: store,
-    client: MockClient((request) async {
-      requests.add(request);
-      return handler(request);
-    }),
   );
 
   setUp(() {
@@ -249,10 +255,14 @@ void main() {
 
     test('a timeout is a temporary failure', () async {
       final r = CaptainRegistrationRepositoryApi(
-        baseUri: Uri.parse('http://api.test'),
+        api: CaptainRegistrationApi(
+          ShahmApiTransport(
+            baseUri: Uri.parse('http://api.test'),
+            timeout: const Duration(milliseconds: 10),
+            client: MockClient((_) => Completer<http.Response>().future),
+          ),
+        ),
         store: store,
-        timeout: const Duration(milliseconds: 10),
-        client: MockClient((_) => Completer<http.Response>().future),
       );
       await expectLater(
         r.submit(details),

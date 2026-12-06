@@ -8,6 +8,12 @@ public sealed record BodyLimitMetadata(long MaxBytes);
 /// <summary>The stable problem codes one endpoint can return; published per operation in OpenAPI.</summary>
 public sealed record ProblemCodesMetadata(IReadOnlyList<ProblemKind> Kinds);
 
+/// <summary>
+/// Marks a session route whose browser variant needs the CSRF header (refresh and logout). Used to
+/// document the header in OpenAPI; the check itself stays in the handlers.
+/// </summary>
+public sealed record BrowserCsrfMetadata;
+
 /// <summary>Endpoint conventions shared by all modules.</summary>
 public static class EndpointConventions
 {
@@ -17,6 +23,10 @@ public static class EndpointConventions
     public static TBuilder WithBodyLimit<TBuilder>(this TBuilder builder, long maxBytes = DefaultBodyLimit)
         where TBuilder : IEndpointConventionBuilder =>
         builder.WithMetadata(new BodyLimitMetadata(maxBytes));
+
+    /// <summary>Documents that browser sessions must send the CSRF header on this route (<see cref="BrowserCsrfMetadata"/>).</summary>
+    public static RouteHandlerBuilder WithBrowserCsrf(this RouteHandlerBuilder builder) =>
+        builder.WithMetadata(new BrowserCsrfMetadata());
 
     /// <summary>
     /// Declares the route's error mapping: one RFC 9457 response per distinct status, plus the exact

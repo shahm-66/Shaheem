@@ -58,3 +58,12 @@ final class NetworkUnavailableException extends AuthException {
 final class BackendNotConfiguredException extends AuthException {
   const BackendNotConfiguredException();
 }
+
+/// Login: too many attempts from this device or for this account (HTTP 429).
+/// Nothing was checked; wait for [retryAfter] (when the server sent it)
+/// before trying again.
+final class AuthRateLimitedException extends AuthException {
+  const AuthRateLimitedException({this.retryAfter});
+
+  final Duration? retryAfter;
+}

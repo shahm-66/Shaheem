@@ -27,7 +27,8 @@ D-R07, D-R08.
 | `AppConnectivityCubit` + `AppConnectivityState` | `lib/view/app_state/connectivity/` | 1, created in `MainApp` |
 | `GlobalConnectivityBanner` | `lib/view/app_state/connectivity/global_connectivity_banner.dart` | Mounted once in `MaterialApp.router`'s `builder` |
 | `AppSessionCubit` + `AppSessionState` | `lib/view/app_state/session/` | 1, created in `MainApp` |
-| `AuthRepository` (currently `AuthRepositoryPlaceholder`) | contract in `lib/domain/repositories/`, implementation in `lib/data/repositories/` | 1, created in `main()` |
+| `AuthRepository` (`AuthRepositoryApi` when `SHAHM_API_BASE_URL` is set, otherwise `AuthRepositoryPlaceholder`) | contract in `lib/domain/repositories/`, implementation in `lib/data/repositories/` | 1, created in `main()` |
+| `ConfiguredBackend` (one `ShahmApiTransport`, `AuthApi`, `CaptainApiSession` over `SecureSessionCredentialStore`) | `lib/main.dart`; layer in `lib/data/api/` | 0 or 1, created in `main()` only when the define is valid |
 | `CheckAuthStatus`, `GetCurrentUser`, `SignIn`, `SignOut` | `lib/domain/use_cases/` | Stateless, built in `MainApp` (`SignIn` is passed to the router for `LoginCubit`) |
 
 Composition and ownership are described in `ARCHITECTURE.md` §4.
@@ -191,10 +192,22 @@ checking.
 Its attempt-generation checks still guard against stale async results;
 `endSession()` invalidates attempts and signs out.
 
-The current repository is a deliberate **BackendNotConfigured** placeholder.
+Without `SHAHM_API_BASE_URL` the repository is the deliberate
+**BackendNotConfigured** placeholder. With it (2026-12-06, [task](../../../docs/changes/2026-12-06-frontend-api-integration-and-swagger.md)),
+`AuthRepositoryApi` signs in as `captain_mobile` and keeps only the refresh
+token, in platform secure storage (D-P03). The access token stays in memory.
+- Startup restores the session with one refresh.
+- `CaptainApiSession` coalesces simultaneous refreshes (the token is
+  single-use). On a `401` it refreshes once and retries the same request
+  once.
+- A refused refresh (`400`/`401`) clears the token and ends the session.
+- A 5xx, network failure, timeout or `403 team_access_denied` keeps the token
+  and reports "service unavailable"; it is never treated as a sign-out.
+- Sign-in failures: `401` → invalid credentials; `429` → «محاولات تسجيل دخول
+  كثيرة…» (`Retry-After` is kept); a non-Captain role → invalid profile, and
+  the session is revoked.
 Do not fabricate a session or claim failed network integration means no
-active order. Adapt the error mapping and 401/refresh handling during the
-real auth feature migration. Blocked credentials must **not** be retained
+active order. Blocked credentials must **not** be retained
 under the outdated D-P16 pending policy.
 
 ### 3.4 Timeout classification (R04, 2026-11-22, ARCH-06)

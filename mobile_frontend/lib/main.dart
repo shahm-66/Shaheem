@@ -8,6 +8,14 @@ import 'package:go_router/go_router.dart';
 import 'package:responsive_framework/responsive_framework.dart';
 import 'package:mobile_frontend/data/repositories/active_order_repository_placeholder.dart';
 import 'package:mobile_frontend/data/api/api_config.dart';
+import 'package:mobile_frontend/data/api/api_transport.dart';
+import 'package:mobile_frontend/data/api/captain_api_session.dart';
+import 'package:mobile_frontend/data/api/modules/auth/auth_api.dart';
+import 'package:mobile_frontend/data/api/modules/captain_profile/captain_profile_api.dart';
+import 'package:mobile_frontend/data/api/modules/captain_registration/captain_registration_api.dart';
+import 'package:mobile_frontend/data/repositories/auth_repository_api.dart';
+import 'package:mobile_frontend/data/repositories/captain_account_repository_api.dart';
+import 'package:mobile_frontend/data/storage/session_credential_store.dart';
 import 'package:mobile_frontend/data/repositories/auth_repository_placeholder.dart';
 import 'package:mobile_frontend/data/repositories/captain_registration_repository_api.dart';
 import 'package:mobile_frontend/data/repositories/captain_registration_repository_placeholder.dart';
@@ -83,31 +91,68 @@ void main() {
   }
   // SHAHM_DEMO_END main-entry
   // App-level services are created exactly once, here. Plain constructor
-  // injection: no DI package until one is agreed. The placeholder
-  // repository always reports "no session", so the app opens Login until
-  // the real backend is connected.
+  // injection: no DI package until one is agreed. Without
+  // `--dart-define=SHAHM_API_BASE_URL=<origin>` the placeholders report
+  // "not configured" and the app opens Login with no backend.
+  final backend = ConfiguredBackend.fromEnvironment();
   runApp(
     MainApp(
       connectivityService: InternetConnectionCheckerPlusService(),
-      authRepository: const AuthRepositoryPlaceholder(),
+      authRepository:
+          backend?.authRepository ?? const AuthRepositoryPlaceholder(),
       // The Google map only when the native keys were provisioned
       // (`--dart-define=SHAHM_GOOGLE_MAPS=true`); otherwise "unavailable".
       pickupMapBuilder: configuredPickupMapBuilder,
-      captainRegistrationRepository: configuredCaptainRegistrationRepository(),
+      captainRegistrationRepository:
+          backend?.captainRegistrationRepository ??
+          const CaptainRegistrationRepositoryPlaceholder(),
+      captainAccountRepository:
+          backend?.captainAccountRepository ??
+          const CaptainAccountRepositoryPlaceholder(),
     ),
   );
 }
 
-/// Captain self-registration (D-A103) talks to the backend named by
-/// `--dart-define=SHAHM_API_BASE_URL=…`; without it the placeholder reports
-/// "not configured" and nothing is sent or shown as received.
-CaptainRegistrationRepository configuredCaptainRegistrationRepository() {
-  final baseUri = ApiConfig.baseUri;
-  if (baseUri == null) return const CaptainRegistrationRepositoryPlaceholder();
-  return CaptainRegistrationRepositoryApi(
-    baseUri: baseUri,
-    store: SecureRegistrationCredentialStore(),
+/// The repositories that talk to the real SHAHM API, built over **one**
+/// transport and **one** Captain session from the single configuration
+/// source ([ApiConfig.baseUri]). Features without a server contract keep
+/// their placeholders (orders, wallet, availability, location…).
+class ConfiguredBackend {
+  ConfiguredBackend._(
+    this.authRepository,
+    this.captainRegistrationRepository,
+    this.captainAccountRepository,
   );
+
+  /// Null when no (valid) API origin was configured at build time.
+  static ConfiguredBackend? fromEnvironment() {
+    final baseUri = ApiConfig.baseUri;
+    if (baseUri == null) return null;
+    final transport = ShahmApiTransport(baseUri: baseUri);
+    final authApi = AuthApi(transport);
+    final session = CaptainApiSession(
+      authApi: authApi,
+      store: SecureSessionCredentialStore(),
+    );
+    return ConfiguredBackend._(
+      AuthRepositoryApi(session: session, authApi: authApi),
+      CaptainRegistrationRepositoryApi(
+        api: CaptainRegistrationApi(transport),
+        store: SecureRegistrationCredentialStore(),
+      ),
+      CaptainAccountRepositoryApi(CaptainProfileApi(transport, session)),
+    );
+  }
+
+  /// Sign-in, session restore, current user and sign-out (R1 session API).
+  final AuthRepository authRepository;
+
+  /// Captain self-registration and its status (D-A103).
+  final CaptainRegistrationRepository captainRegistrationRepository;
+
+  /// The «حسابي» rating (`GET /captain/profile`); deletion stays "not
+  /// configured" until a contract exists.
+  final CaptainAccountRepository captainAccountRepository;
 }
 
 /// Root widget. Creates the app-scoped cubits once, provides them above the

@@ -53,11 +53,14 @@ public static class AdminCaptainRegistrationEndpoints
     {
         var group = admin.MapGroup("/captain-registration-requests").WithTags("Admin captain registrations");
         group.MapGet("", ListAsync).WithName("ListCaptainRegistrations").Produces<AdminCaptainRegistrationDto[]>()
+            .WithSummary("List Captain registration requests (`?status=pending|approved|rejected`)")
             .WithProblems(ApiProblems.ValidationFailed, ApiProblems.AuthenticationRequired, ApiProblems.InvalidSession, ApiProblems.Forbidden, ApiProblems.ServiceUnavailable);
         group.MapPost("/{requestId}/approve", (string requestId, HttpContext http, [AsParameters] DecisionServices s) => DecideAsync(requestId, approve: true, http, s))
-            .WithName("ApproveCaptainRegistration").Produces<AdminCaptainRegistrationDecision>().WithProblems(DecisionProblems);
+            .WithName("ApproveCaptainRegistration").Produces<AdminCaptainRegistrationDecision>().WithProblems(DecisionProblems)
+            .WithSummary("Approve a registration request: activates the Captain account");
         group.MapPost("/{requestId}/reject", (string requestId, HttpContext http, [AsParameters] DecisionServices s) => DecideAsync(requestId, approve: false, http, s))
-            .WithName("RejectCaptainRegistration").Produces<AdminCaptainRegistrationDecision>().WithProblems(DecisionProblems);
+            .WithName("RejectCaptainRegistration").Produces<AdminCaptainRegistrationDecision>().WithProblems(DecisionProblems)
+            .WithSummary("Reject a registration request");
     }
 
     /// <summary>

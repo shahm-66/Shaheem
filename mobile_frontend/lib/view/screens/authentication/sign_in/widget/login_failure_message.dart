@@ -19,6 +19,7 @@ String loginFailureMessage(AppLocalizations l10n, LoginFailure failure) =>
       LoginFailure.invalidCredentials => l10n.loginInvalidCredentials,
       // Generic until D-P16 approves disclosing account status (see above).
       LoginFailure.accountBlocked => l10n.loginInvalidCredentials,
+      LoginFailure.rateLimited => l10n.loginRateLimited,
       LoginFailure.noInternet => l10n.loginNoInternet,
       LoginFailure.serviceUnavailable => l10n.serviceUnavailableMessage,
       LoginFailure.profileFailure => l10n.profileFailureMessage,

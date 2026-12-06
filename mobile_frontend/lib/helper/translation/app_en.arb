@@ -70,6 +70,7 @@
   "hidePassword": "Hide password",
   "loginInvalidCredentials": "The username or password is incorrect.",
   "loginNoInternet": "No internet connection. Check your connection and try again.",
+  "loginRateLimited": "Too many sign-in attempts. Wait a moment, then try again.",
   "loginBackendNotConfigured": "The sign-in service isn't available yet. Please try again later.",
   "forgotPassword": "Forgot password?",
   "forgotPasswordTitle": "Recover your password",

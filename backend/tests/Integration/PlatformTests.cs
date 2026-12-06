@@ -146,6 +146,54 @@ public sealed class ContractTests(ShahmApiFactory factory) : IClassFixture<Shahm
     }
 
     [Fact]
+    public async Task OpenApi_documents_security_and_contract_headers_from_route_metadata()
+    {
+        using var client = factory.Client();
+        var doc = JsonDocument.Parse(await client.GetStringAsync("/openapi/v1.json")).RootElement;
+        var scheme = doc.GetProperty("components").GetProperty("securitySchemes").GetProperty("bearer");
+        Assert.Equal("http", scheme.GetProperty("type").GetString());
+        Assert.Equal("bearer", scheme.GetProperty("scheme").GetString());
+
+        JsonElement Op(string path, string method) => doc.GetProperty("paths").GetProperty(path).GetProperty(method);
+        List<string> Headers(JsonElement op) => op.TryGetProperty("parameters", out var ps)
+            ? ps.EnumerateArray().Where(p => p.GetProperty("in").GetString() == "header").Select(p => p.GetProperty("name").GetString()!).ToList()
+            : [];
+
+        // Anonymous routes carry no security requirement; every other route needs the Bearer token.
+        foreach (var (path, method) in new[] { ("/api/v1/auth/login", "post"), ("/api/v1/auth/refresh", "post"),
+                     ("/api/v1/captain/registration-requests", "post"), ("/api/v1/captain/registration-requests/{requestId}/status", "get") })
+            Assert.False(Op(path, method).TryGetProperty("security", out _), $"{method} {path} must be anonymous");
+        foreach (var (path, method) in new[] { ("/api/v1/auth/me", "get"), ("/api/v1/auth/logout", "post"), ("/api/v1/captain/profile", "get"),
+                     ("/api/v1/admin/captain-registration-requests", "get") })
+            Assert.True(Op(path, method).TryGetProperty("security", out _), $"{method} {path} must require the Bearer token");
+
+        // Contract headers follow the route's declared problems and markers.
+        Assert.Equal(["Idempotency-Key", "X-Shahm-Registration-Proof"], Headers(Op("/api/v1/captain/registration-requests", "post")).Order().ToList());
+        Assert.Equal(["X-Shahm-Registration-Proof"], Headers(Op("/api/v1/captain/registration-requests/{requestId}/status", "get")));
+        Assert.Equal(["Idempotency-Key"], Headers(Op("/api/v1/admin/captain-registration-requests/{requestId}/approve", "post")));
+        Assert.Equal(["X-Shahm-Csrf"], Headers(Op("/api/v1/auth/refresh", "post")));
+        Assert.Equal(["X-Shahm-Csrf"], Headers(Op("/api/v1/auth/logout", "post")));
+        Assert.Empty(Headers(Op("/api/v1/auth/login", "post")));
+        Assert.Empty(Headers(Op("/api/v1/admin/captains", "get")));
+        Assert.Equal("Sign in", Op("/api/v1/auth/login", "post").GetProperty("summary").GetString());
+
+        // The spec never names the Staging team-access header or carries a credential.
+        var raw = doc.GetRawText();
+        Assert.DoesNotContain("X-Shahm-Team-Access", raw);
+    }
+
+    [Fact]
+    public async Task Swagger_ui_is_served_locally_over_the_generated_document()
+    {
+        using var client = factory.Client();
+        using var index = await client.GetAsync("/swagger/index.html");
+        Assert.Equal(HttpStatusCode.OK, index.StatusCode);
+        Assert.Contains("swagger-ui", await index.Content.ReadAsStringAsync());
+        var config = await client.GetStringAsync("/swagger/index.js");
+        Assert.Contains("/openapi/v1.json", config);
+    }
+
+    [Fact]
     public async Task Migration_is_repeatable_and_creates_the_named_keys()
     {
         using var scope = factory.Services.CreateScope();

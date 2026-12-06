@@ -38,7 +38,8 @@ Data: synthetic accounts only. Never point a Staging step at `shahm_local`, and 
 | Captain provisioning | `Auth:Approvals:StagingProvisioningAuthorization` | A **separate** authorization with its own scope: creating synthetic Captain accounts over HTTP, with username reservations (the D-P45 mechanism), **in Staging only**. Without it, `POST /api/v1/admin/captains` is not mapped (the route answers `405` because `GET /api/v1/admin/captains` exists), and the startup authorization alone never enables it. It never enables Merchant creation: `POST /api/v1/admin/merchants` stays unmapped in Staging whatever is configured, until the owner authorizes that scope separately. D-P45 itself stays open |
 | Captain self-registration (D-A103, 2026-12-06) | `AuthOptions.CaptainRegistrationEnabled` | **Never mapped under the `staging` profile.** `POST /api/v1/captain/registration-requests`, the status read and `/admin/captain-registration-requests` answer `404` and are absent from OpenAPI (asserted by `StagingTests`). Enabling it on a hosted environment needs its own approved rollout (migration `CaptainRegistrationR3`, rate limits, client builds); the provisioning authorization above does not cover it |
 | Team access | `TeamAccess:Members:<n>:Name` / `:TokenSha256`, header `X-Shahm-Team-Access` | **Mandatory in Staging**: the service refuses to start without at least one valid digest. Every request except `/health/live` and `/health/ready` needs a valid team token, or it gets `403 team_access_denied`. This applies before routing, so login, refresh and `/openapi/v1.json` are covered. Tokens are compared as SHA-256 digests in constant time, and only digests are configured. The session and role checks still apply on top |
-| OpenAPI | `/openapi/v1.json` | Served in Staging behind team access only. Import it into Postman. No Swagger UI |
+| OpenAPI | `/openapi/v1.json` | Served in Staging behind team access only. Import it into Postman |
+| Swagger UI | `/swagger` | **Not mapped in Staging** (2026-12-06; asserted by `StagingTests`: `403 team_access_denied` without a token, `404` with one). It is Development and Testing only. A browser cannot send the team header, which is also not a CORS header, so a hosted Swagger page would need a new access arrangement. That needs owner approval; see [hosted Swagger](#hosted-swagger-ui-not-approved) |
 | Forwarded headers | `Network:TrustedProxies` (empty) | Unchanged: forwarded headers are ignored unless the immediate proxy IPs are verified and listed. Render's are not, so do not add trust-all. Effect on rate limits: see [Transport and shared IP buckets](#transport-and-shared-ip-buckets) |
 | Fail closed | `Program.cs` | A refused configuration exits with status 1 and a message naming the keys (no values), so the deploy fails instead of hanging |
 | No startup side effects | — | The Web process never migrates and never creates the Admin |
@@ -190,6 +191,17 @@ Postman environment (private per tester): `baseUrl = https://<render-service-hos
 ### Record
 
 8. Record the evidence (date, commit, which path A/B, observed headers and rate-limit behaviour, no secrets) in [`../quality/VERIFICATION.md`](../quality/VERIFICATION.md) and in the task record.
+
+## Hosted Swagger UI (not approved)
+
+Status on 2026-12-06: **no Render service exists**, so nothing is deployed and no hosted Swagger URL exists. Swagger UI was verified locally only ([task](../changes/2026-12-06-frontend-api-integration-and-swagger.md)).
+
+**Approval needed:** a decision on how team members reach a hosted Swagger page without putting a team token in a page, bundle or Swagger configuration. Options to choose from (none chosen):
+1. Keep Postman-only and import `/openapi/v1.json` (the current rule).
+2. Put the service behind an identity-aware proxy that authenticates team members before the request reaches the API.
+3. A server-side team sign-in that sets an HttpOnly team cookie, accepted by the team gate.
+
+**Exact deployment step once approved:** map `UseLocalSwaggerUi()` (in `Platform/Hosting/ShahmApplication.cs`) for the approved environment behind the chosen gate; update `StagingTests` (today they assert `404`); verify locally with the `staging` profile; then push the branch and use **Manual Deploy** as below, and record the hosted check in [`../quality/VERIFICATION.md`](../quality/VERIFICATION.md).
 
 ## Changing Staging later
 

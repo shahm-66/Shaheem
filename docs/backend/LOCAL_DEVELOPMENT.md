@@ -88,7 +88,14 @@ backend/scripts/local-postgres.sh status    # address, data dir, applied migrati
 dotnet run --project backend/shahm/shahm.csproj --launch-profile http
 ```
 
-The `http` profile listens on **`http://localhost:5147`** in Development. Health checks are at `/health/live` and `/health/ready`, and OpenAPI is at `/openapi/v1.json`. The `https` profile adds `https://localhost:7185`.
+The `http` profile listens on **`http://localhost:5147`** in Development. Health checks are at `/health/live` and `/health/ready`, OpenAPI is at `/openapi/v1.json`, and **Swagger UI is at `http://localhost:5147/swagger`**. The `https` profile adds `https://localhost:7185`.
+
+### Swagger UI (Development and Testing only)
+
+- Open `http://localhost:5147/swagger`. It loads the live `/openapi/v1.json`: tags, operation ids, `x-shahm-error-codes`, and the `Idempotency-Key`, `X-Shahm-Registration-Proof` and `X-Shahm-Csrf` headers.
+- **Signing in from Swagger:** `POST /api/v1/auth/login` with `clientType: "admin_web"`. The Swagger page's own origin, `http://localhost:5147`, is in the Development `AllowedOrigins` for this purpose. Copy `accessToken` into **Authorize** (bearer). The token is not persisted when the page closes.
+  - `captain_mobile` sign-in cannot be tried from Swagger, because native clients must send no `Origin` (`400 invalid_request`). Use the Flutter app or its live test.
+- Use the synthetic local Admin only. Never paste a hosted credential or a Staging team token into Swagger.
 
 ### Browser portals: use the hostname `localhost` for both the page and the API
 
@@ -96,7 +103,7 @@ The `http` profile listens on **`http://localhost:5147`** in Development. Health
   - **Verified in Google Chrome 158 on 2026-12-05** (headless, throwaway profile): Chrome accepts and sends a `Secure` cookie on `http://localhost`. Login, refresh, CSRF-rejected logout, logout and refresh after logout all behaved as specified, and the cookie was invisible to JavaScript.
   - Other browsers were not verified.
 - **Same site:** the page and the API must be on the **same site**. A page on `http://localhost:5173` calling `http://127.0.0.1:5147` signs in, but every refresh fails with `401 invalid_refresh_token`, because the `SameSite=Strict` cookie is withheld across sites. Use `http://localhost:5173` → `http://localhost:5147`.
-- **Allowed origins:** the page `Origin` must be in `Auth:Browser:AllowedOrigins`. Development allows `http://localhost:5173`, `http://127.0.0.1:5173` (Vite default), `http://localhost:5199` and `http://127.0.0.1:5199`.
+- **Allowed origins:** the page `Origin` must be in `Auth:Browser:AllowedOrigins`. Development allows `http://localhost:5173`, `http://127.0.0.1:5173` (Vite default), `http://localhost:5199`, `http://127.0.0.1:5199` and `http://localhost:5147` (the API's own Swagger UI page, since 2026-12-06).
   - An allowed `127.0.0.1` origin passes the Origin check, but its cookie still fails the same-site rule against a `localhost` API.
 - **Requests:** browser requests use `credentials: 'include'`. Refresh and logout also send `X-Shahm-Csrf: 1`. Keep the access token in memory only.
 - **Unverified fallback:** if a browser refuses `Secure` cookies on `http://localhost`, use the `https` profile (after `dotnet dev-certs https --trust`) and add the page's HTTPS origin to `AllowedOrigins` in user secrets.
@@ -105,9 +112,18 @@ The `http` profile listens on **`http://localhost:5147`** in Development. Health
 
 In `local-test` the registration and review routes are always mapped ([contract](API_CONTRACTS.md#implemented--captain-self-registration-and-admin-review-r3-d-a103)). Apply migration `CaptainRegistrationR3` first (`local-postgres.sh migrate`, or `dotnet ef database update` against a PostGIS database — the R2 migration needs PostGIS, which the Homebrew cluster may lack; the Docker target below has it).
 
-- **Flutter app:** `flutter run --dart-define=SHAHM_API_BASE_URL=http://localhost:5147` (Android emulator: `http://10.0.2.2:5147`). Without the define, the form reports that the service is not configured. Login itself is still the client placeholder.
+- **Flutter app:** `flutter run --dart-define=SHAHM_API_BASE_URL=http://localhost:5147` (Android emulator: `http://10.0.2.2:5147`). The value is the **origin only**; the app adds `/api/v1`. Without the define, registration and sign-in report that the service is not configured. Since 2026-12-06, sign-in, session restore, sign-out and the «حسابي» rating also use the API.
 - **React Admin:** put `VITE_SHAHM_API_BASE_URL=http://localhost:5147` in `web_frontend/.env.local` (see `.env.example`), run `npm run dev`, open `http://localhost:5173/admin/captain-registrations` and sign in there with the bootstrapped Admin. The access token stays in memory; the refresh cookie needs the same hostname (`localhost`) for page and API.
 - **Scripted check:** the dated acceptance run is recorded in [`../quality/VERIFICATION.md`](../quality/VERIFICATION.md) (submit, replay, proof status, pending sign-in refused, Admin queue, approve/replay/competing decision, reject, Captain sign-in, CORS preflight).
+- **Live client tests (opt-in, local API only).** Both are skipped unless `SHAHM_LIVE_API` is set. Each creates synthetic registration requests, so use a scratch database:
+  ```bash
+  # from mobile_frontend/
+  SHAHM_LIVE_API=http://localhost:5147 SHAHM_LIVE_ADMIN_USER=<local admin> \
+    SHAHM_LIVE_ADMIN_PASSWORD_FILE=<file with that password> flutter test test/live/api_live_test.dart
+  # from web_frontend/
+  SHAHM_LIVE_API=http://localhost:5147 SHAHM_LIVE_ADMIN_USER=<local admin> \
+    SHAHM_LIVE_ADMIN_PASSWORD_FILE=<file with that password> npx vitest run tests/live
+  ```
 
 ## Integration tests (safe target)
 

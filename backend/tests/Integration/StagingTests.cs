@@ -72,6 +72,14 @@ public sealed class StagingHostTests : IAsyncLifetime
         using var client = _factory.Client();
         using (var live = await client.GetAsync("/health/ready")) Assert.Equal(HttpStatusCode.OK, live.StatusCode);
         using (var doc = await client.GetAsync("/openapi/v1.json")) await doc.AssertProblemAsync(HttpStatusCode.Forbidden, "team_access_denied");
+        // Swagger UI is local only: gated like everything else, and not served even with a team token.
+        using (var ui = await client.GetAsync("/swagger/index.html")) await ui.AssertProblemAsync(HttpStatusCode.Forbidden, "team_access_denied");
+        using (var uiWithTeam = new HttpRequestMessage(HttpMethod.Get, "/swagger/index.html"))
+        {
+            uiWithTeam.Headers.Add(ApiClient.TeamAccessHeader, Team.Token);
+            using var ui = await client.SendAsync(uiWithTeam);
+            Assert.Equal(HttpStatusCode.NotFound, ui.StatusCode);
+        }
 
         using var docWithTeam = new HttpRequestMessage(HttpMethod.Get, "/openapi/v1.json");
         docWithTeam.Headers.Add(ApiClient.TeamAccessHeader, Team.Token);

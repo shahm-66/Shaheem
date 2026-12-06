@@ -25,8 +25,8 @@ Login ── «ليس لدي حساب» (push) ──► /register  «إنشاء
   adding any needs an owner decision.
 - The applicant gets **no session** at any point. Approval does not sign the
   Captain in: they use the normal Login with the username and password they
-  chose (sign-in itself still uses the "backend not configured" placeholder
-  until the auth integration task).
+  chose. Since 2026-12-06 sign-in uses the API too when
+  `SHAHM_API_BASE_URL` is set ([task](../../../docs/changes/2026-12-06-frontend-api-integration-and-swagger.md)).
 - «لدي حساب بالفعل» and the app bar's Back return to Login.
 
 ## 2. Routes and the redirect policy
@@ -58,8 +58,10 @@ startup recovery guard in `main.dart` skips both registration locations.
 | Domain | `lib/domain/entities/captain_registration.dart` | `CaptainRegistrationDetails` (its `toString` never contains the password), `CaptainRegistrationState`, `CaptainRegistrationStatus` |
 | Domain | `lib/domain/errors/registration_exceptions.dart` | Sealed `RegistrationException`: Validation (field codes), UsernameUnavailable, Throttled (`retryAfter`), Connectivity, ServiceUnavailable, ProofInvalid, Conflict, NotConfigured, Unexpected |
 | Domain | `lib/domain/repositories/captain_registration_repository.dart`, `lib/domain/use_cases/captain_registration.dart` | Port + `SubmitCaptainRegistration`, `CheckCaptainRegistrationStatus`, `HasStoredCaptainRegistration`, `ClearCaptainRegistration` |
-| Data | `lib/data/api/api_config.dart` | `ApiConfig.baseUri` from `--dart-define=SHAHM_API_BASE_URL` (unset → placeholder repository) |
-| Data | `lib/data/repositories/captain_registration_repository_api.dart` | HTTP adapter: request shape, retry with the same operation, problem → typed exception mapping, storing the reference after a receipt |
+| Data | `lib/data/api/api_config.dart` | `ApiConfig.baseUri` from `--dart-define=SHAHM_API_BASE_URL`, origin only; `/api/v1` is added in code (unset or invalid → placeholder repository) |
+| Data | `lib/data/api/api_transport.dart`, `lib/data/api/api_failure.dart` | The one shared transport (timeout, connectivity mapping) and the typed `ApiFailure` / `ApiProblem` (status, code, field errors, `traceId`, `Retry-After`) |
+| Data | `lib/data/api/modules/captain_registration/captain_registration_api.dart` | The two calls: submit (`Idempotency-Key` + `X-Shahm-Registration-Proof`, expects `201`) and status (proof header, expects `200`) |
+| Data | `lib/data/repositories/captain_registration_repository_api.dart` | Adapter: retry with the same operation id, proof and payload; `ApiFailure` → typed exception mapping (`403 team_access_denied` → service unavailable; `401 invalid_registration_proof` stays in this flow and never touches the sign-in session); storing the reference after a receipt |
 | Data | `lib/data/repositories/captain_registration_repository_placeholder.dart` | "Not configured" answers when no base URL is set |
 | Data | `lib/data/storage/registration_credential_store.dart` | `RegistrationCredentialStore` port + `SecureRegistrationCredentialStore` (`flutter_secure_storage`) |
 | View (app) | `lib/view/app_state/registration/pending_registration_cubit.dart` | Reads storage once at startup; any storage error counts as "none" so startup never blocks |

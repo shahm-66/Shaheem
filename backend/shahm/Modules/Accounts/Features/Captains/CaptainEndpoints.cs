@@ -175,6 +175,7 @@ public static class CaptainProfileEndpoint
     /// <summary>Maps the route on the Captain group.</summary>
     public static void Map(RouteGroupBuilder captain) =>
         captain.MapGet("/profile", GetAsync).WithTags("Captain").WithName("GetOwnCaptainProfile").Produces<CaptainProfileDto>()
+            .WithSummary("The signed-in Captain's own profile and Admin-set rating")
             .WithProblems(ApiProblems.AuthenticationRequired, ApiProblems.InvalidSession, ApiProblems.Forbidden, ApiProblems.NotFound, ApiProblems.ServiceUnavailable);
 
     private static async Task<IResult> GetAsync(HttpContext http, ShahmDbContext db, CancellationToken ct)

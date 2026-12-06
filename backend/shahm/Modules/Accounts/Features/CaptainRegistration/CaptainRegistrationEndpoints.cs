@@ -57,6 +57,8 @@ public static class CaptainRegistrationEndpoints
         group.MapPost("", SubmitAsync)
             .RequireRateLimiting(SubmitRateLimit).WithBodyLimit()
             .WithName("SubmitCaptainRegistration").Produces<CaptainRegistrationReceipt>(StatusCodes.Status201Created)
+            .WithSummary("Submit a Captain registration request (D-A103)")
+            .WithDescription("Anonymous. Exactly `{fullName, phoneNumber, username, password}`. `Idempotency-Key` is the client's operation id and `X-Shahm-Registration-Proof` a client-generated secret (32+ random bytes, base64url) that later proves ownership of the request. A retry with the same key, proof and body replays the receipt. Creates an inactive identity with no role or session until an Admin approves.")
             .WithProblems(
                 ApiProblems.InvalidRequest, ApiProblems.ValidationFailed, ApiProblems.InvalidIdempotencyKey, ApiProblems.InvalidRegistrationProof,
                 ApiProblems.UsernameUnavailable, ApiProblems.IdempotencyConflict, ApiProblems.ConcurrentUpdate, ApiProblems.PayloadTooLarge,
@@ -65,6 +67,8 @@ public static class CaptainRegistrationEndpoints
         group.MapGet("/{requestId}/status", StatusAsync)
             .RequireRateLimiting(StatusRateLimit)
             .WithName("GetCaptainRegistrationStatus").Produces<CaptainRegistrationStatusDto>()
+            .WithSummary("Read a registration request's status with its proof")
+            .WithDescription("Anonymous with `X-Shahm-Registration-Proof`. An unknown id, a malformed id and a wrong or missing proof all answer `401 invalid_registration_proof`, on purpose.")
             .WithProblems(ApiProblems.InvalidRegistrationProof, ApiProblems.RateLimited, ApiProblems.ServiceUnavailable);
     }
 

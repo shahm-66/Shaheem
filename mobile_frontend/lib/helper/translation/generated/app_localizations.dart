@@ -518,6 +518,12 @@ abstract class AppLocalizations {
   /// **'لا يوجد اتصال بالإنترنت. تحقّق من اتصالك ثم أعد المحاولة.'**
   String get loginNoInternet;
 
+  /// Login refused with 429 rate_limited; nothing was checked.
+  ///
+  /// In ar, this message translates to:
+  /// **'محاولات تسجيل دخول كثيرة. انتظر قليلاً ثم أعد المحاولة.'**
+  String get loginRateLimited;
+
   /// No authentication backend is connected yet (development placeholder).
   ///
   /// In ar, this message translates to:

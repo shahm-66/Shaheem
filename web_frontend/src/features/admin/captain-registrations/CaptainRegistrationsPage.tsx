@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Check, Inbox, PlugZap, RefreshCw, UserCheck, X } from 'lucide-react';
-import { useBackend, useBackendAdmin, type BackendWiring } from '@/app/backend';
+import { Check, Inbox, LogOut, PlugZap, RefreshCw, ServerCog, UserCheck, X } from 'lucide-react';
+import { useBackend, useBackendAdmin, type BackendAdmin, type BackendWiring } from '@/app/backend';
 import type { CaptainRegistrationRow, RegistrationDecision } from '@/application/captainRegistrations';
 import { Button, Card, ConfirmDialog, DataTable, EmptyState, PageHeader } from '@/shared/components/ui';
 import { formatDateTime } from '@/shared/lib/format';
@@ -50,9 +50,44 @@ export function CaptainRegistrationsPage() {
       ) : !admin ? (
         <BackendAdminSignIn backend={backend} />
       ) : (
-        <RegistrationQueue backend={backend} />
+        <>
+          <BackendSessionBar backend={backend} admin={admin} />
+          <RegistrationQueue backend={backend} />
+        </>
       )}
     </>
+  );
+}
+
+/**
+ * Who is signed in to the SHAHM server, and the way out. Ending this backend session revokes it on
+ * the server; the prototype's own (demo) session is not touched.
+ */
+function BackendSessionBar({ backend, admin }: { backend: BackendWiring; admin: BackendAdmin }) {
+  const [confirming, setConfirming] = useState(false);
+  return (
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cream-deep bg-white px-4 py-2.5 text-sm">
+      <p className="flex items-center gap-2 text-ink-soft">
+        <ServerCog className="h-4 w-4 text-sand-ink" aria-hidden />
+        متصل بخادم شهم باسم <span dir="ltr" className="font-bold text-ink">{admin.username}</span>
+      </p>
+      <Button variant="ghost" size="sm" icon={<LogOut className="h-4 w-4" />} onClick={() => setConfirming(true)}>
+        الخروج من الخادم
+      </Button>
+      <ConfirmDialog
+        open={confirming}
+        onClose={() => setConfirming(false)}
+        onConfirm={async () => {
+          await backend.client.signOut();
+          return true;
+        }}
+        title="تأكيد الخروج من خادم شهم"
+        confirmLabel="الخروج"
+        variant="danger"
+      >
+        <p className="text-sm text-ink-soft">تنتهي جلستك في الخادم على هذا المتصفح، وتحتاج إلى الدخول مرة أخرى لمراجعة طلبات التسجيل. لا يتأثر حسابك في لوحة العرض.</p>
+      </ConfirmDialog>
+    </div>
   );
 }
 

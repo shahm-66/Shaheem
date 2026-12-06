@@ -247,6 +247,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'No internet connection. Check your connection and try again.';
 
   @override
+  String get loginRateLimited =>
+      'Too many sign-in attempts. Wait a moment, then try again.';
+
+  @override
   String get loginBackendNotConfigured =>
       'The sign-in service isn\'t available yet. Please try again later.';
 

@@ -60,6 +60,7 @@ Checked 2026-12-05 against branch `merge/yousef-omar`, `HEAD` `488c579`, plus th
 | 2026-12-05 | Staging preparation (team access, Staging host/profile, validator) | **78 passed, 0 failed, 0 skipped** on fresh disposable PostgreSQL; plus the local container rehearsal | same |
 | 2026-12-05 | R2 backend slice (Catalogue, Merchants, pricing, Captain administration, migrations) | **102 passed, 0 failed, 0 skipped** on PostgreSQL 18.6 + PostGIS 3.6.4 | same |
 | 2026-12-06 | R3 Captain self-registration and review (D-A103), migration R2 → R3 | **115 passed, 0 failed, 0 skipped** on PostgreSQL + PostGIS (Docker); live local acceptance 23/23 | same |
+| 2026-12-06 | OpenAPI security and contract headers, local Swagger UI, frontend API integration ([task](../changes/2026-12-06-frontend-api-integration-and-swagger.md)) | **117 passed, 0 failed, 0 skipped**; Flutter and React live client tests against a local API 2/2 each | same |
 
 ## Capabilities
 
@@ -77,7 +78,7 @@ Checked 2026-12-05 against branch `merge/yousef-omar`, `HEAD` `488c579`, plus th
 | Admin create Merchant | D-A53, D-A94 | **Yes (R2)**, behind its provisioning gate (never under the `staging` profile) |
 | Catalogue: governorates, areas, subdivisions, area bundles | D-A94, D-A100 | **Yes (R2)** |
 | Per-Merchant coverage, prices, price copy; Merchant orderable destinations | D-A95 | **Yes (R2)** |
-| REST `/api/v1`, OpenAPI | D-A54 | **Partial**: auth/account routes (R1) and the R2 routes. OpenAPI in Development, Testing and Staging, with per-operation error codes |
+| REST `/api/v1`, OpenAPI | D-A54 | **Partial**: auth/account routes (R1), the R2 and R3 routes. OpenAPI in Development, Testing and Staging, with per-operation error codes, the bearer scheme and contract headers. Swagger UI at `/swagger` in Development and Testing only |
 | Generated typed Dart/TS clients | D-A54 | No |
 | RFC 9457 Problem Details with stable codes | D-A54 | **Yes (R1)** ([matrix](API_CONTRACTS.md#error-code-matrix)) |
 | Idempotent commands | D-A56 | **Yes** for Admin account commands (R1) and every R2 command |

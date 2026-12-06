@@ -83,9 +83,18 @@ Task record: [`../../../docs/changes/2026-12-06-captain-registration-review.md`]
 | Storage | `flutter_secure_storage` ^11.2.0 **added** (task required secure storage); stores `{requestId, proof}` only | Server keeps only the proof digest |
 | Access | No session for an applicant; `/home` and every protected route redirect to Login | Inactive identity, no role until approval |
 
-**Not changed:** sign-in still uses the "backend not configured" placeholder, so an approved Captain cannot sign in **from the app** yet (the backend sign-in works, verified by the scripted acceptance). Known limitation: an app kill between sending and receiving the receipt leaves no stored proof (see the flow doc §6).
+**Not changed in that task:** sign-in still used the "backend not configured" placeholder. **Superseded 2026-12-06** (below): with the define, an approved Captain now signs in from the app. Known limitation: an app kill between sending and receiving the receipt leaves no stored proof (see the flow doc §6).
 
 **Verification (2026-12-06):** `flutter analyze` → No issues found; `flutter test` → **1,102 passed, 0 failed**. No simulator or device run in this task: the end-to-end path was verified by widget tests through `MainApp` with a scripted repository and by a scripted HTTP client against the real local API (23/23).
+
+**Real API integration (2026-12-06; task [`2026-12-06-frontend-api-integration-and-swagger.md`](../../../docs/changes/2026-12-06-frontend-api-integration-and-swagger.md)).** All of this applies only with `--dart-define=SHAHM_API_BASE_URL=<origin>`; the placeholders remain without it.
+- **Shared layer** in `lib/data/api/`: config, `ApiFailure`, `ShahmApiTransport` and `CaptainApiSession`. Feature modules: `auth`, `captain_registration`, `captain_profile`. Adapters: `AuthRepositoryApi`, `CaptainRegistrationRepositoryApi` (now on the shared transport) and `CaptainAccountRepositoryApi`.
+- **Working:** sign-in, startup restore, refresh, sign-out, registration submit and status, and the profile «التقييم» from `GET /captain/profile` ("not rated yet" when `null`).
+- **New:** a login failure `rateLimited` with ARB `loginRateLimited` (ar and en).
+- **Not wired:** account deletion still reports not configured, because there is no deletion route (D-P39).
+- **Known limitation:** a session lost during a feature call (for example the rating) shows "unavailable". The next startup check then signs the user out; there is no immediate redirect yet.
+- **Tests:** `api_config_test`, `api_transport_test`, `captain_api_session_test`, `auth_repository_api_test` and `captain_account_repository_api_test`, plus the opt-in `test/live/api_live_test.dart` (skipped without `SHAHM_LIVE_API`).
+- **Verification:** `flutter analyze` → No issues found; `flutter test` → **1,141 passed, 2 skipped**; live against a local API → 2/2. No simulator or device run.
 
 **Folder organization (2026-12-06, owner move; task [`../../../docs/changes/2026-12-06-auth-feature-organization.md`](../../../docs/changes/2026-12-06-auth-feature-organization.md)):** sign-in now lives in `lib/view/screens/authentication/sign_in/`, and the registration form and waiting screen live in `lib/view/screens/authentication/sign_up/{registration_screen,registration_status_screen}/`. This is a move only: imports changed, behaviour and routes did not. `PendingRegistrationCubit`, the domain and data layers did not move. `flutter analyze` → No issues found; `flutter test` → **1,102 passed**.
 

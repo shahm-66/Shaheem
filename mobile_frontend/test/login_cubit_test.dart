@@ -228,6 +228,7 @@ void main() {
   final failures = <Object, LoginFailure>{
     const InvalidCredentialsException(): LoginFailure.invalidCredentials,
     const AccountBlockedException(): LoginFailure.accountBlocked,
+    const AuthRateLimitedException(): LoginFailure.rateLimited,
     const NetworkUnavailableException(): LoginFailure.noInternet,
     const ServiceUnavailableException(): LoginFailure.serviceUnavailable,
     const BackendNotConfiguredException(): LoginFailure.backendNotConfigured,
