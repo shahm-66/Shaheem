@@ -11,11 +11,11 @@ import 'package:mobile_frontend/theme/app_color.dart';
 import 'package:mobile_frontend/util/images.dart';
 import 'package:mobile_frontend/util/responsive/app_breakpoints.dart';
 import 'package:mobile_frontend/util/routes/routes_string.dart';
-import 'package:mobile_frontend/view/screens/authentication/cubit/login_cubit.dart';
-import 'package:mobile_frontend/view/screens/authentication/widget/debug_preview_button.dart';
-import 'package:mobile_frontend/view/screens/authentication/widget/login_failure_message.dart';
-import 'package:mobile_frontend/view/screens/authentication/widget/login_form.dart';
-import 'package:mobile_frontend/view/screens/authentication/widget/login_terms_action.dart';
+import 'package:mobile_frontend/view/screens/authentication/sign_in/cubit/login_cubit.dart';
+import 'package:mobile_frontend/view/screens/authentication/sign_in/widget/debug_preview_button.dart';
+import 'package:mobile_frontend/view/screens/authentication/sign_in/widget/login_failure_message.dart';
+import 'package:mobile_frontend/view/screens/authentication/sign_in/widget/login_form.dart';
+import 'package:mobile_frontend/view/screens/authentication/sign_in/widget/login_terms_action.dart';
 import 'package:mobile_frontend/view/widget/buttons/app_text_button.dart';
 import 'package:mobile_frontend/view/widget/text/body_text1.dart';
 

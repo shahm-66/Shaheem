@@ -63,11 +63,30 @@ startup recovery guard in `main.dart` skips both registration locations.
 | Data | `lib/data/repositories/captain_registration_repository_placeholder.dart` | "Not configured" answers when no base URL is set |
 | Data | `lib/data/storage/registration_credential_store.dart` | `RegistrationCredentialStore` port + `SecureRegistrationCredentialStore` (`flutter_secure_storage`) |
 | View (app) | `lib/view/app_state/registration/pending_registration_cubit.dart` | Reads storage once at startup; any storage error counts as "none" so startup never blocks |
-| View | `lib/view/screens/registration_screen/` | `RegistrationCubit` (form state, local checks, failure counter; the password is not kept in state), `RegistrationForm`, `RegistrationScreen` |
-| View | `lib/view/screens/registration_status_screen/` | `RegistrationStatusCubit` (Loading / Ready / Unavailable / Untracked; coalesced refresh), `RegistrationStatusScreen` |
+| View | `lib/view/screens/authentication/sign_up/registration_screen/` | `RegistrationCubit` (form state, local checks, failure counter; the password is not kept in state), `RegistrationForm`, `RegistrationScreen` |
+| View | `lib/view/screens/authentication/sign_up/registration_status_screen/` | `RegistrationStatusCubit` (Loading / Ready / Unavailable / Untracked; coalesced refresh), `RegistrationStatusScreen` |
 
 The login feature is unchanged apart from the «ليس لدي حساب» action:
 `LoginCubit` knows nothing about registration.
+
+Presentation layout (owner move, 2026-12-06): sign-in and sign-up share one
+authentication area, and each screen keeps the usual `view/`, `cubit/` and
+`widget/` folders where it has files:
+
+```text
+lib/view/screens/authentication/
+├── sign_in/                          # /login — LoginScreen, LoginCubit, login widgets
+└── sign_up/
+    ├── registration_screen/          # /register — form, RegistrationCubit
+    └── registration_status_screen/   # /registration-status — waiting screen, RegistrationStatusCubit
+```
+
+The form and the waiting screen stay separate because they have their own
+routes and Cubit lifetimes. `PendingRegistrationCubit` stays in
+`lib/view/app_state/registration/`: `main.dart` and `go_router.dart` use it
+for startup and redirects, so it is app-level state rather than part of one
+screen. Entities, use cases and the repository port stay in `lib/domain/`;
+the HTTP adapter and the secure proof store stay in `lib/data/`.
 
 ## 4. Submission, retry and the proof
 

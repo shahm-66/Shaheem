@@ -2,6 +2,15 @@
 
 Every change records: what changed, the decision (if any), the owning document, implementation status and verification. Database changes also update [`../database/EVOLUTION.md`](../database/EVOLUTION.md).
 
+## 2026-12-06 — authentication feature organization reviewed
+
+Task record: **[`2026-12-06-auth-feature-organization.md`](2026-12-06-auth-feature-organization.md)**. This finishes the owner's Flutter move to `view/screens/authentication/{sign_in,sign_up}/`. It is a move only: import paths changed, and behaviour, routes and contracts did not. Live mobile docs were corrected. The React review feature and `BackendAdminSignIn` were audited and stay where they are (reasons in the record). No decision changed.
+
+- **Verification:**
+  - `flutter analyze` clean and 1,102 Flutter tests passed
+  - web typecheck clean, 712/713 tests (the same pre-existing brand-copy failure) and build passes
+  - `git diff --check` clean
+
 ## 2026-12-06 — Captain self-registration and Admin review (D-A103)
 
 Task record: **[`2026-12-06-captain-registration-review.md`](2026-12-06-captain-registration-review.md)**. Owner decision D-A103 supersedes the popup in D-A39 and Admin-only Captain creation in D-A53, D-A65 and D-A97. D-P53 and D-P45 stay open. Not committed, not pushed and not deployed; registration is never mapped in Staging.

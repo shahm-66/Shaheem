@@ -27,7 +27,7 @@ import 'package:mobile_frontend/util/fonts.dart';
 import 'package:mobile_frontend/util/routes/routes_string.dart';
 import 'package:mobile_frontend/view/app_state/session/app_session_cubit.dart';
 import 'package:mobile_frontend/view/screens/about_screen/view/about_screen.dart';
-import 'package:mobile_frontend/view/screens/authentication/view/login_screen.dart';
+import 'package:mobile_frontend/view/screens/authentication/sign_in/view/login_screen.dart';
 import 'package:mobile_frontend/view/screens/profile_screen/cubit/profile_rating_cubit.dart';
 import 'package:mobile_frontend/view/screens/profile_screen/view/profile_screen.dart';
 import 'package:mobile_frontend/view/screens/profile_screen/widget/profile_rating_stars.dart';

@@ -56,6 +56,10 @@ view/
 │   ├── view/             the screen file (composition only)
 │   ├── cubit/ or bloc/   feature state
 │   └── widget/           feature-specific widgets
+├── screens/authentication/   one area, grouped by user task:
+│   ├── sign_in/          /login (view/, cubit/, widget/)
+│   └── sign_up/          registration_screen/ and registration_status_screen/,
+│                         each with its own view/, cubit/ (and widget/ when used)
 └── widget/<category>/    cross-feature shared widgets: text/,
                           text_field/, buttons/, pop_up_screen/, toast/,
                           navigation/ (MainNavigationBar), placeholder/,
@@ -63,7 +67,7 @@ view/
 ```
 
 **Screens** (each in `screens/<name>/view/`): `splash_screen`,
-`no_internet_screen`, `authentication` (Login), `home_screen`, and the four
+`no_internet_screen`, `authentication` (`sign_in/` Login; `sign_up/` registration form and waiting screen, D-A103), `home_screen`, and the four
 screens added with the main navigation (D-A36): `notifications_screen`,
 `order_history_screen` and `profile_screen` (placeholders), and
 `current_order_screen` (`view/`, `cubit/`, `widget/`; D-A41).

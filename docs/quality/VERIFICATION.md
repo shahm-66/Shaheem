@@ -2,6 +2,28 @@
 
 Record actual runs only, with the date, the command and the result. Planned checks are labelled as planned.
 
+## 2026-12-06 — authentication feature organization (task [`../changes/2026-12-06-auth-feature-organization.md`](../changes/2026-12-06-auth-feature-organization.md))
+
+No code behaviour changed. Only documentation was edited in this task; the Dart moves are the owner's.
+
+| Scope | Command / method | Result |
+|---|---|---|
+| Move completeness | `git show HEAD:<old path> \| diff - <new path>` for the 15 deleted files | Each file has a destination; only `package:` import lines differ |
+| Stale paths | `grep -rnE "screens/(registration_screen\|registration_status_screen\|authentication/(view\|cubit\|widget))/" lib test integration_test` | No matches |
+| Import resolution | Script resolving every `import`/`export`/`part` under `lib/`, `test/` and `integration_test/` | 1,678 directives, 0 broken |
+| Analyzer | From `mobile_frontend/`: `flutter analyze` | No issues found |
+| Targeted tests | From `mobile_frontend/`: `flutter test test/login_screen_test.dart test/login_cubit_test.dart test/registration_flow_test.dart test/registration_cubits_test.dart test/route_guard_test.dart test/startup_flow_test.dart` | 147 passed |
+| Full tests | From `mobile_frontend/`: `flutter test` | **1,102 passed**, 0 failed |
+| Format | From `mobile_frontend/`: `dart format --output=none --set-exit-if-changed` on `lib/view/screens/authentication`, `go_router.dart` and the 13 modified tests | 29 files, 0 changed |
+| Web typecheck | From `web_frontend/`: `npm run typecheck` | Clean |
+| Web targeted tests | From `web_frontend/`: `npx vitest run` on the captain-registrations feature, application and adapter tests, `shells-settings`, `login-dashboard-brand` and `owner-ui-2026-11-25` | 72 passed, 1 failed (the pre-existing «شهم درايف» brand-copy test) |
+| Web full tests | From `web_frontend/`: `npm test` | 712 passed, 1 failed (the same test; same as the D-A103 baseline and `HEAD`) |
+| Web build | From `web_frontend/`: `npm run build` | Succeeded (existing chunk-size warning) |
+| Web lint | `npm run lint` | Not available: no `lint` script in `package.json` |
+| Whitespace | `git diff --check` | Clean |
+
+Not run: no simulator, device or browser run. The routes and screens did not change.
+
 ## 2026-12-06 — Captain self-registration and Admin review, D-A103 (task [`../changes/2026-12-06-captain-registration-review.md`](../changes/2026-12-06-captain-registration-review.md))
 
 **Environment:** macOS (Darwin 25.6, Apple Silicon) and .NET SDK 10.0.403. The PostGIS test target is the same container as R2: `shahm-pg-postgis-test` on `127.0.0.1:55433`, PostgreSQL 18.6, PostGIS 3.6.4. Docker Desktop was started for this task.

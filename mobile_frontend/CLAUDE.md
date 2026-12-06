@@ -180,7 +180,10 @@ state vs lifecycle/presentation effects, with Home as the example).
   `/registration-status` only; `resolveRedirect` reads
   `PendingRegistrationCubit` to resume the waiting screen from Splash. The
   applicant never gets a session; Home stays closed. Four fields only; the
-  proof lives in `flutter_secure_storage`, the password nowhere. Details:
+  proof lives in `flutter_secure_storage`, the password nowhere. Screens:
+  `view/screens/authentication/sign_in/` (Login) and
+  `view/screens/authentication/sign_up/{registration_screen,registration_status_screen}/`;
+  `PendingRegistrationCubit` stays in `view/app_state/registration/`. Details:
   `docs/architecture/CAPTAIN_REGISTRATION_FLOW.md`.
 - **Debug preview (temporary, D-A40):** the only unauthenticated way into the
   shell, and only under `kDebugMode`. Never widen it; remove it when sign-in

@@ -395,7 +395,7 @@ resolveRedirect(session: SessionUnauthenticated, debugPreviewActive: true)
 
 **Removing it:** search for `TODO(debug-preview)` and delete
 `lib/util/routes/debug_shell_preview.dart`,
-`lib/view/screens/authentication/widget/debug_preview_button.dart`, the
+`lib/view/screens/authentication/sign_in/widget/debug_preview_button.dart`, the
 `debugPreviewActive` parameter and rule in `route_guard.dart`, the
 `debugShellPreview` wiring in `go_router.dart` and `main.dart`,
 `LoginScreen.onDebugPreview`, the two `debugPreview*` ARB keys, and the

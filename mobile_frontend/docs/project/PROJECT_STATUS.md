@@ -87,6 +87,8 @@ Task record: [`../../../docs/changes/2026-12-06-captain-registration-review.md`]
 
 **Verification (2026-12-06):** `flutter analyze` → No issues found; `flutter test` → **1,102 passed, 0 failed**. No simulator or device run in this task: the end-to-end path was verified by widget tests through `MainApp` with a scripted repository and by a scripted HTTP client against the real local API (23/23).
 
+**Folder organization (2026-12-06, owner move; task [`../../../docs/changes/2026-12-06-auth-feature-organization.md`](../../../docs/changes/2026-12-06-auth-feature-organization.md)):** sign-in now lives in `lib/view/screens/authentication/sign_in/`, and the registration form and waiting screen live in `lib/view/screens/authentication/sign_up/{registration_screen,registration_status_screen}/`. This is a move only: imports changed, behaviour and routes did not. `PendingRegistrationCubit`, the domain and data layers did not move. `flutter analyze` → No issues found; `flutter test` → **1,102 passed**.
+
 ### 0.1 Audit remediation (2026-11-22, D-A80) — current
 
 Uncommitted working tree on `cefad0a`. Tracker:

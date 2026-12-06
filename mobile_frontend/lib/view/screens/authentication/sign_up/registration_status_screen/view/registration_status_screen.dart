@@ -12,7 +12,7 @@ import 'package:mobile_frontend/helper/translation/l10n_extension.dart';
 import 'package:mobile_frontend/theme/app_color.dart';
 import 'package:mobile_frontend/util/routes/routes_string.dart';
 import 'package:mobile_frontend/domain/entities/captain_registration.dart';
-import 'package:mobile_frontend/view/screens/registration_status_screen/cubit/registration_status_cubit.dart';
+import 'package:mobile_frontend/view/screens/authentication/sign_up/registration_status_screen/cubit/registration_status_cubit.dart';
 import 'package:mobile_frontend/view/widget/buttons/app_text_button.dart';
 import 'package:mobile_frontend/view/widget/status/app_status_message.dart';
 

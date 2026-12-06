@@ -8,8 +8,8 @@ import 'package:mobile_frontend/domain/entities/captain_registration.dart';
 import 'package:mobile_frontend/domain/errors/registration_exceptions.dart';
 import 'package:mobile_frontend/domain/use_cases/captain_registration.dart';
 import 'package:mobile_frontend/view/app_state/registration/pending_registration_cubit.dart';
-import 'package:mobile_frontend/view/screens/registration_screen/cubit/registration_cubit.dart';
-import 'package:mobile_frontend/view/screens/registration_status_screen/cubit/registration_status_cubit.dart';
+import 'package:mobile_frontend/view/screens/authentication/sign_up/registration_screen/cubit/registration_cubit.dart';
+import 'package:mobile_frontend/view/screens/authentication/sign_up/registration_status_screen/cubit/registration_status_cubit.dart';
 
 import 'fakes.dart';
 
