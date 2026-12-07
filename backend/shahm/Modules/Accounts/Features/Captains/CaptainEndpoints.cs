@@ -5,6 +5,7 @@ using Shahm.Modules.Finance.Domain;
 using Shahm.Modules.Identity.Contracts;
 using Shahm.Modules.Identity.Domain;
 using Shahm.Modules.Identity.Security;
+using Shahm.Modules.Orders.Domain;
 using Shahm.Modules.Tracking.Domain;
 using Shahm.Platform.Audit;
 using Shahm.Platform.Hosting;
@@ -37,7 +38,7 @@ public sealed record AdminCaptainDetailDto(
 /// <summary>The signed-in Captain's own profile («حسابي»). Shows the rating, never the Admin notes (D-A86).</summary>
 public sealed record CaptainProfileDto(
     Guid UserId, string Username, string FullName, string PhoneNumber, bool IsActive, bool IsAvailable, long WalletBalanceFils,
-    decimal? Rating, DateTimeOffset? RatedAt);
+    decimal? Rating, DateTimeOffset? RatedAt, string UserNumber);
 
 /// <summary>
 /// Admin Captain reads and edits (D-A86, D-A101). The detail route is the target of the
@@ -182,9 +183,11 @@ public static class CaptainProfileEndpoint
     {
         var userId = http.Current().UserId;
         var d = await CaptainViews.Details(db, db.Set<Captain>().AsNoTracking().Where(c => c.UserId == userId)).SingleOrDefaultAsync(ct);
-        return d is null
-            ? ApiProblems.Result(ApiProblems.NotFound, http)
-            : TypedResults.Ok(new CaptainProfileDto(d.UserId, d.Username, d.FullName, d.PhoneNumber, d.IsActive, d.IsAvailable, d.WalletBalanceFils, d.Rating, d.RatedAt));
+        if (d is null) return ApiProblems.Result(ApiProblems.NotFound, http);
+        // The user's own display number (Slice B §3); shown only in the own-account view.
+        var userNumber = await db.Users.Where(u => u.Id == userId).Select(u => u.UserNumber).SingleAsync(ct);
+        return TypedResults.Ok(new CaptainProfileDto(d.UserId, d.Username, d.FullName, d.PhoneNumber, d.IsActive, d.IsAvailable, d.WalletBalanceFils,
+            d.Rating, d.RatedAt, OrderReferences.FormatUser(userNumber)));
     }
 }
 

@@ -21,7 +21,9 @@ using Shahm.Modules.Identity.Features.AdminAccounts;
 using Shahm.Modules.Identity.Features.Sessions;
 using Shahm.Modules.Identity.Infrastructure;
 using Shahm.Modules.Identity.Security;
+using Shahm.Modules.Orders;
 using Shahm.Modules.Orders.Contracts;
+using Shahm.Modules.Orders.Features;
 using Shahm.Modules.Orders.Infrastructure;
 using Shahm.Modules.Pricing.Features;
 using Shahm.Modules.Tracking.Contracts;
@@ -81,7 +83,9 @@ public static class ShahmApplication
         services.AddScoped<IAccountProvisioning, AccountProvisioning>();
         services.AddScoped<ICaptainWalletProvisioner, CaptainWalletProvisioner>();
         services.AddScoped<ICaptainAvailabilityProvisioner, CaptainAvailabilityProvisioner>();
-        services.AddScoped<ICaptainActiveDeliveryReader, OrdersNotYetStoredActiveDeliveryReader>();
+        services.AddScoped<ICaptainActiveDeliveryReader, AssignmentActiveDeliveryReader>();
+        services.AddOptions<OrderOptions>().Bind(configuration.GetSection(OrderOptions.Section)).ValidateOnStart();
+        services.AddSingleton<IValidateOptions<OrderOptions>, OrderOptionsValidator>();
         services.AddScoped<AuditWriter>();
         services.AddScoped<AreaNames>();
         services.AddScoped<SessionStore>();
@@ -217,9 +221,11 @@ public static class ShahmApplication
         var merchant = api.MapGroup("/merchant").RequireAuthorization(ShahmRoles.Merchant);
         MerchantAccountEndpoint.Map(merchant);
         PricingEndpoints.MapMerchant(merchant);
+        MerchantOrderEndpoints.Map(merchant);
 
         var captain = api.MapGroup("/captain").RequireAuthorization(ShahmRoles.Captain);
         CaptainProfileEndpoint.Map(captain);
+        CaptainOrderEndpoints.Map(captain);
         return app;
     }
 

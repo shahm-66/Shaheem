@@ -27,6 +27,7 @@
 - An authenticated session on every `/api/v1` route except login, refresh and the two anonymous Captain registration routes (R3; the status read needs the applicant's proof).
 - The Admin role on `/api/v1/admin/*`.
 - At login, `clientType` must match the account's single role: Admin → `admin_web`, Merchant → `merchant_web`, Captain → `captain_mobile`.
+- **Client use (2026-12-06):** the React web uses `admin_web` (captain registration review) and, since Slice A, `merchant_web` (`/merchant/connect`, `/merchant/live`). Both share the cookie below, so the web keeps **one** backend session per browser and switches role on sign-in. It never keeps a token whose role differs from the one requested: it revokes it through logout.
 - Account commands accept only Merchant or Captain targets.
 - The Merchant role on `/api/v1/merchant/*` and the Captain role on `/api/v1/captain/*` (R2). Another role gets `403 forbidden`.
 - Own-resource reads (R2): `GET /merchant/account` and `GET /merchant/destinations` find the merchant by `merchants.user_id = session user`; `GET /captain/profile` reads the session user's Captain row. These routes take no id from the client, so a Merchant or Captain cannot name another branch's or Captain's record. The Captain profile never includes notes or the rating Admin's identity.

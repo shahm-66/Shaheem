@@ -162,3 +162,25 @@ Read from the migrated database's catalog on 2026-12-06. The migration adds **2 
 | Pending queue | Partial index `ix_captain_registration_pending_queue` on (`submitted_at`, `id`) `WHERE status = 'pending'` — the Admin list order |
 
 Concurrency guards that are application rules: a submission takes `pg_advisory_xact_lock` on `captain-registration-operation:{id}` and then on `account-username:{normalized}` (always in that order), re-checks the operation and the reservation, and inserts user + reservation + request + audit in one transaction. A decision locks the request row (`SELECT … FOR UPDATE`) and then the user row (same order as sign-in/reset), so the first decision wins and a sign-in cannot race an activation. Races that still reach a constraint map to stable codes: `uq_captain_registration_operation` and `uq_captain_registration_user` → `409 concurrent_update`.
+
+## Implemented R4 (`OrdersR4`)
+
+Read from the migrated database's catalog on 2026-12-06. The migration adds **10 FKs** (47 in total), all `ON DELETE RESTRICT` with explicit names; nothing cascades and no API deletes an order, quote or assignment.
+
+| Rule | Implemented constraint |
+|---|---|
+| A quote belongs to one branch and one destination | `fk_delivery_quotes_merchant`, `fk_delivery_quotes_destination_area`, `fk_delivery_quotes_created_by` |
+| Quote fee is a valid price; expiry after creation | `ck_delivery_quotes_fee_positive`, `ck_delivery_quotes_fee_step`, `ck_delivery_quotes_expiry` |
+| One order per quote (single use) | `uq_orders_quote_id`; `fk_orders_quote` |
+| Order references | `fk_orders_merchant`, `fk_orders_created_by`, `fk_orders_pickup_location`, `fk_orders_destination_area` |
+| Stable, unique order number | `uq_orders_order_number`, `ck_orders_order_number_positive`, default `nextval('orders.order_number_seq')` |
+| Stable, unique user number | `uq_users_user_number`, NOT NULL, default `nextval('auth.user_number_seq')` |
+| Fee snapshot is a valid price | `ck_orders_fee_positive`, `ck_orders_fee_step` |
+| Goods amount exact and bounded; NULL ≠ 0 | `ck_orders_goods_amount_range` (NULL or 0–99,999,999) |
+| Kind and status sets | `ck_orders_kind` (`instant`, `scheduled`), `ck_orders_status` (10 designed statuses) |
+| Customer fields | `ck_orders_customer_phone` (`^07[0-9]{8}$`), `ck_orders_customer_name_not_blank`, `ck_orders_delivery_notes_not_blank`, `ck_orders_merchant_name_not_blank` |
+| One active assignment per order | Partial unique index `uq_order_assignments_active_order` (`order_id`) `WHERE ended_at IS NULL` |
+| Assignment references and period | `fk_order_assignments_order`, `fk_order_assignments_captain` (→ `accounts.captains.user_id`), `ck_order_assignments_ended_after_assigned` |
+| Merchant order list | Index `ix_orders_merchant_created` (`merchant_id`, `created_at`) |
+
+Application rules (transactional, not constraints): order creation runs inside the idempotency runner's transaction, locks the quote row `FOR UPDATE`, checks branch, destination, single use and expiry, then re-evaluates current eligibility. The row lock serializes concurrent submissions on one quote, so the second sees the first order and gets `409 quote_already_used`; `uq_orders_quote_id` is the database backstop. Reads by `SH-n`, `n` or UUID always add the owner filter (Merchant: own branch; Captain: own active assignment).

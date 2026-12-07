@@ -6,6 +6,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { setBackendForTests, type BackendAdmin, type BackendAdminSession, type BackendWiring } from '@/app/backend';
+import { ADMIN_USER, fakeSession, wiring } from './backendFakes';
 import type {
   CaptainRegistrationReviewPort,
   CaptainRegistrationRow,
@@ -19,27 +20,10 @@ import { Toaster } from '@/shared/components/toast';
 const row = (id: string, fullName: string, phoneNumber: string): CaptainRegistrationRow => ({
   requestId: id, fullName, phoneNumber, username: `user.${id}`, status: 'pending', submittedAt: '2026-12-06T09:00:00Z', decidedAt: null,
 });
-const ADMIN: BackendAdmin = { userId: 'u-1', username: 'admin', fullName: 'مدير' };
+const ADMIN: BackendAdmin = ADMIN_USER;
 
-/** A fake client whose session the test controls. */
-function fakeClient(initial: BackendAdmin | null) {
-  let admin = initial;
-  const listeners = new Set<(a: BackendAdmin | null) => void>();
-  const set = (next: BackendAdmin | null) => { admin = next; listeners.forEach((l) => l(next)); };
-  const client: BackendAdminSession = {
-    signIn: vi.fn(async (username: string) => {
-      if (username !== 'admin') return { ok: false as const, failure: 'invalid_credentials' as const };
-      set(ADMIN);
-      return { ok: true as const, admin: ADMIN };
-    }),
-    restore: vi.fn(async () => admin),
-    signOut: vi.fn(async () => set(null)),
-    request: vi.fn(),
-    currentAdmin: () => admin,
-    onChange: (l) => { listeners.add(l); return () => listeners.delete(l); },
-  };
-  return client;
-}
+/** A fake client whose session the test controls (shared, role-aware). */
+const fakeClient = (initial: BackendAdmin | null): BackendAdminSession => fakeSession(initial);
 
 /** A scripted review port: `queue` is the server state; `decisions` are the next decide answers. */
 function fakePort(queue: CaptainRegistrationRow[]) {
@@ -60,8 +44,8 @@ function fakePort(queue: CaptainRegistrationRow[]) {
   return { port, state, decide };
 }
 
-function mount(wiring: BackendWiring | null) {
-  setBackendForTests(wiring);
+function mount(parts: Pick<BackendWiring, 'client' | 'registrations'> | null) {
+  setBackendForTests(parts && wiring(parts));
   return render(
     <MemoryRouter initialEntries={['/admin/captain-registrations']}>
       <Routes>

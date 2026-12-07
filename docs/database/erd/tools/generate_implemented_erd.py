@@ -9,6 +9,7 @@ serves R1 and later migrations; add new tables to `grid` when a migration adds t
 2026-12-05: types now read from format_type (fixes numeric shown without precision/scale); schemas
 reference and pricing added for migration CatalogueMerchantsPricingR2.
 2026-12-06: accounts.captain_registration_requests added for migration CaptainRegistrationR3 (D-A103).
+2026-12-06: schema orders (delivery_quotes, orders, order_assignments) added for migration OrdersR4 (D-A104–D-A106).
 """
 import subprocess, sys, html
 
@@ -16,7 +17,7 @@ def q(sql):
     out = subprocess.run(["psql", "-X", "-AtF", "\t", "-c", sql], capture_output=True, text=True, check=True).stdout
     return [l.split("\t") for l in out.splitlines() if l]
 
-SCHEMAS = "('auth','accounts','finance','tracking','system','reference','pricing')"
+SCHEMAS = "('auth','accounts','finance','tracking','system','reference','pricing','orders')"
 
 def short_type(t):
     """Keeps the catalog type but uses the usual short spellings."""
@@ -37,14 +38,15 @@ for t, c, ty, nullable, generated in cols:
     tables.setdefault(t, []).append((c, short_type(ty) + (" GENERATED" if generated == "s" else ""), nullable))
 
 colors = {"auth": "#dae8fc", "accounts": "#d5e8d4", "finance": "#fff2cc", "tracking": "#e1d5e7", "system": "#f5f5f5",
-          "reference": "#ffe6cc", "pricing": "#f8cecc"}
+          "reference": "#ffe6cc", "pricing": "#f8cecc", "orders": "#b1ddf0"}
 grid = [["auth.users", "auth.user_sessions", "auth.refresh_tokens", "system.audit_events"],
         ["auth.roles", "auth.user_roles", "auth.username_reservations", "system.idempotency_records"],
         ["accounts.user_profiles", "accounts.captains", "finance.wallets", "tracking.captain_availability"],
         ["auth.user_claims", "auth.user_logins", "auth.user_tokens", "auth.role_claims"],
         ["reference.governorates", "reference.areas", "reference.merchant_categories"],
         ["accounts.merchants", "accounts.merchant_pickup_locations", "pricing.merchant_area_prices", "pricing.merchant_area_coverage"],
-        ["accounts.captain_registration_requests"]]
+        ["accounts.captain_registration_requests"],
+        ["orders.delivery_quotes", "orders.orders", "orders.order_assignments"]]
 laid_out = [t for row in grid for t in row]
 missing = set(tables) - set(laid_out)
 assert not missing, f"add to grid: {missing}"
@@ -55,7 +57,8 @@ draw_order = ["auth.users", "auth.roles", "auth.user_roles", "auth.username_rese
               "system.idempotency_records", "system.audit_events",
               "reference.governorates", "reference.areas", "reference.merchant_categories",
               "accounts.merchants", "accounts.merchant_pickup_locations", "pricing.merchant_area_prices", "pricing.merchant_area_coverage",
-              "accounts.captain_registration_requests"]
+              "accounts.captain_registration_requests",
+              "orders.delivery_quotes", "orders.orders", "orders.order_assignments"]
 assert set(draw_order) == set(laid_out)
 order = [t for t in draw_order if t in tables]
 

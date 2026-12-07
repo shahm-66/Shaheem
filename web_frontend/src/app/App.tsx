@@ -25,6 +25,12 @@ import { MerchantLayout } from '@/features/merchant/MerchantLayout';
 import { MerchantSettingsPage } from '@/features/merchant/MerchantSettingsPage';
 import { MerchantAreasPage } from '@/features/merchant/areas/MerchantAreasPage';
 import { MerchantOrdersPage } from '@/features/merchant/orders/MerchantOrdersPage';
+import { MerchantConnectPage } from '@/features/merchant/live/MerchantConnectPage';
+import { LiveMerchantLayout } from '@/features/merchant/live/LiveMerchantLayout';
+import { LiveMerchantHome } from '@/features/merchant/live/LiveMerchantHome';
+import { LiveMerchantOrdersPage } from '@/features/merchant/live/LiveMerchantOrdersPage';
+import { LiveMerchantAreasPage } from '@/features/merchant/live/LiveMerchantAreasPage';
+import { LiveMerchantSettingsPage } from '@/features/merchant/live/LiveMerchantSettingsPage';
 import { CaptainApp } from '@/features/captain/CaptainApp';
 
 export function App() {
@@ -59,6 +65,15 @@ export function App() {
           <Route path="pricing/:merchantId" element={<MerchantPricingDetails backTo={{ path: '/admin/pricing', label: 'أسعار التجار' }} />} />
           <Route path="wallets" element={<WalletsPage />} />
           <Route path="settings" element={<AdminSettingsPage />} />
+        </Route>
+        {/* The real Merchant portal on the SHAHM API (Slice A): its own entry and session guard.
+            The demo portal below (/merchant) is unchanged and never reaches the API. */}
+        <Route path="/merchant/connect" element={<MerchantConnectPage />} />
+        <Route path="/merchant/live" element={<LiveMerchantLayout />}>
+          <Route index element={<LiveMerchantHome />} />
+          <Route path="orders" element={<LiveMerchantOrdersPage />} />
+          <Route path="areas" element={<LiveMerchantAreasPage />} />
+          <Route path="settings" element={<LiveMerchantSettingsPage />} />
         </Route>
         <Route
           path="/merchant"

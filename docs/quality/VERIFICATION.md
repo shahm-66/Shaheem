@@ -2,6 +2,77 @@
 
 Record actual runs only, with the date, the command and the result. Planned checks are labelled as planned.
 
+## 2026-12-06 — Merchant Slice B: honored quote, orders, goods amount, display numbers (task [`../changes/2026-12-06-merchant-slice-b.md`](../changes/2026-12-06-merchant-slice-b.md))
+
+**Environment:** macOS (Darwin 25.6), .NET SDK 10.0.403, Node 24.14, PostGIS test container `shahm-pg-postgis-test` on `127.0.0.1:55433`. The user's own API on port 5147 was left running and untouched; this run used port 5149. Passwords were read from session-scratch files, never echoed or logged, and deleted afterwards.
+
+**Nothing was committed, pushed or deployed. Backend, migration `OrdersR4` and web changed; local databases only.**
+
+| Scope | Command / method | Result |
+|---|---|---|
+| Baseline | Before the change: backend suite; from `web_frontend/`: `npm test` | Backend 117 passed; web 784 passed, 1 failed (`login-dashboard-brand`), 3 skipped |
+| Backend build | From `backend/`: `dotnet build` | 0 warnings, 0 errors |
+| Backend suite | From `backend/`: `SHAHM_TEST_POSTGRES="Host=127.0.0.1;Port=55433;Username=shahm_test;Database=postgres" dotnet test --project tests/Integration/Shahm.IntegrationTests.csproj` | **127 passed, 0 failed, 0 skipped**. New: `OrderTests` (10: quote honored after a price change, binding to branch/destination/single order + replay, expiry + eligibility at submission, goods 12.350/0/omitted + field validation, Captain read only while assigned + suspension guard, Merchant reads by UUID and number limited to the own branch, concurrent creations + race on one quote, user numbers, reference parsing); `MigrationTests` R4 (applied list, reviewed SQL equal to `dotnet ef migrations script 20261206092118_CaptainRegistrationR3 20261206170449_OrdersR4 --idempotent`, R3 → R4 user backfill); OpenAPI list with the 4 new paths and 3 new codes |
+| Scratch database | `docker exec shahm-pg-postgis-test psql -U shahm_test -d postgres -c 'CREATE DATABASE shahm_slice_b;'`, then from `backend/`: `dotnet ef database update --project shahm/shahm.csproj --connection "Host=127.0.0.1;Port=55433;Username=shahm_test;Database=shahm_slice_b"` | Migrated to R4 |
+| Synthetic Admin | From `backend/`: `ConnectionStrings__Shahm=… ASPNETCORE_ENVIRONMENT=Development dotnet run --project shahm/shahm.csproj --no-launch-profile -- bootstrap-admin --username e2e_admin --database shahm_slice_b --password-stdin < <file>` | Created |
+| Local API | From `backend/`: `ConnectionStrings__Shahm="Host=127.0.0.1;Port=55433;Username=shahm_test;Database=shahm_slice_b" ASPNETCORE_ENVIRONMENT=Development dotnet run --project shahm/shahm.csproj --no-launch-profile --urls http://localhost:5149` | Started |
+| Web unit (changed files) | From `web_frontend/`: `npx vitest run tests/unit/features/merchant-live.test.tsx tests/unit/infrastructure/data/api/merchant-api.test.ts` | 22 + 19 passed |
+| Typecheck | From `web_frontend/`: `npx tsc --noEmit` | exit 0 |
+| Full web tests | From `web_frontend/`: `npm test` | **794 passed, 1 failed** (the same pre-existing brand test), 4 skipped (opt-in live files) |
+| Live API | From `web_frontend/`: `SHAHM_LIVE_API=http://localhost:5149 SHAHM_LIVE_ADMIN_USER=e2e_admin SHAHM_LIVE_ADMIN_PASSWORD_FILE=<file> SHAHM_LIVE_MERCHANT_PASSWORD_FILE=<file> npx vitest run tests/live` | **4/4 passed** (adds the Slice B block: quote, Admin price change, order keeps the quoted fee, replay with the same key, new quote at the new price, order list and lookup by number, other branch refused) |
+| Browser | `VITE_SHAHM_API_BASE_URL=http://localhost:5149 npx vite --port 5199 --strictPort`; headless Chrome 158 (`--remote-debugging-port=9333`, throwaway profile, cookies cleared); session-scratch CDP script provisioning through the Admin API | Area options show no fee; quote 2.50; Admin raised the price to 3.50 with the form open; the review still showed 2.50 and the order (`SH-10004`) was stored at 2.50; the next quote showed 3.50; toast «تم إنشاء الطلب SH-10005» with «لم يُسند إلى كابتن بعد»; Orders page lists the order; Settings shows `U-…`; 375 px: no horizontal overflow; no token in local or session storage; console errors: none |
+| Coverage | From `web_frontend/`: `npx vitest run --coverage --exclude tests/unit/features/login-dashboard-brand.test.tsx` | 95.96 % statements, 93.5 % branches, 96.06 % functions, 97.99 % lines (thresholds met) |
+| Build | From `web_frontend/`: `npm run build` | Succeeded (existing chunk-size warning) |
+| ERD | Throwaway database `shahm_erd_r4` migrated from empty; `PGHOST=127.0.0.1 PGPORT=55433 PGUSER=shahm_test PGDATABASE=shahm_erd_r4 python3 -I docs/database/erd/tools/generate_implemented_erd.py docs/database/erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-06_R4-orders.drawio "Implemented R1–R4 (orders)" implemented-r4` | 27 tables, 185 columns, 47 FKs; 0 non-RESTRICT FKs; well-formed XML; database dropped |
+| API log | `grep -ciE "password\|refreshToken\|accessToken\|<test customer phone>"` on the 5149 API log | 0 matches |
+| Cleanup | Stopped the 5149 API, Vite and headless Chrome; dropped `shahm_slice_b`; deleted the password files and the browser profile | Done; the user's API on 5147 untouched |
+
+**Not run:** no hosted run; Flutter unchanged (it does not call the new Captain route yet) and was not rerun; no interactive browser session.
+
+## 2026-12-06 — Merchant portal on the real API, Slice A (task [`../changes/2026-12-06-merchant-portal-slice-a.md`](../changes/2026-12-06-merchant-portal-slice-a.md))
+
+**Environment:** macOS (Darwin 25.6), .NET SDK 10.0.403, Node 24.14, PostGIS test container `shahm-pg-postgis-test` on `127.0.0.1:55433`. The user's own API on port 5147 was left running and untouched, so this run used port 5149. Passwords were read from session-scratch files, never echoed or logged, and deleted afterwards.
+
+**Nothing was committed, pushed or deployed. No backend or database change.**
+
+| Scope | Command / method | Result |
+|---|---|---|
+| Baseline | From `web_frontend/` before the change: `npm test` | 750 passed, 1 failed (`login-dashboard-brand`), 2 skipped |
+| Scratch database | `docker exec shahm-pg-postgis-test psql -U shahm_test -d postgres -c 'CREATE DATABASE shahm_merchant_slice;'`, then from `backend/`: `dotnet ef database update --project shahm/shahm.csproj --connection "Host=127.0.0.1;Port=55433;Username=shahm_test;Database=shahm_merchant_slice"` | Migrated |
+| Synthetic Admin | From `backend/`: `ConnectionStrings__Shahm=… ASPNETCORE_ENVIRONMENT=Development dotnet run --project shahm/shahm.csproj --no-launch-profile -- bootstrap-admin --username e2e_admin --database shahm_merchant_slice --password-stdin < <file>` | Created |
+| Local API | From `backend/`: `ConnectionStrings__Shahm="Host=127.0.0.1;Port=55433;Username=shahm_test;Database=shahm_merchant_slice" ASPNETCORE_ENVIRONMENT=Development dotnet run --project shahm/shahm.csproj --no-launch-profile --urls http://localhost:5149` | Started; `/health/live` 200 |
+| New unit tests | From `web_frontend/`: `npx vitest run tests/unit/infrastructure/data/api/session.test.ts tests/unit/infrastructure/data/api/merchant-api.test.ts tests/unit/features/merchant-live.test.tsx` | 23 + 15 + 16 passed |
+| Typecheck | From `web_frontend/`: `npx tsc --noEmit` | exit 0 |
+| Full tests | From `web_frontend/`: `npm test` | **784 passed, 1 failed** (the same brand test), 3 skipped (the opt-in live files) |
+| Live API | From `web_frontend/`: `SHAHM_LIVE_API=http://localhost:5149 SHAHM_LIVE_ADMIN_USER=e2e_admin SHAHM_LIVE_ADMIN_PASSWORD_FILE=<file> SHAHM_LIVE_MERCHANT_PASSWORD_FILE=<file> npx vitest run tests/live` | **3/3 passed** (`backend-live` 2, `merchant-live` 1). Merchant: wrong password refused; sign-in sets the refresh cookie; own account; no destinations at first (`no_orderable_destination`); coverage alone not orderable; coverage + 2,500 fils orderable with that fee; branch 2 isolated; `admin_web` sign-in with Merchant credentials refused; Merchant token → `forbidden` on the Admin queue; Admin deactivation → `merchant_inactive`, no destinations, account still readable; reload restores the Merchant; sign-out, after which restore is refused. The first run failed on an assumption in the test: stopping the pickup **area** left `orderingAvailable: true`, because `pickup_inactive` reads the pickup row's own flag (open item 1 in the task record). The test now asserts the contract-backed deactivation instead |
+| Browser | `VITE_SHAHM_API_BASE_URL=http://localhost:5149 npx vite --port 5199 --strictPort`; headless Chrome 158 (`--remote-debugging-port=9333`, throwaway profile); a session-scratch CDP script provisioned two fresh branches through the Admin API (one covered and priced at 3,000 fils, one with nothing) | `/merchant/live` without a session → `/merchant/connect`; wrong password → stays, password cleared; sign-in → `/merchant/live`; area select «اختر منطقة التوصيل», «توصيل … — 3.00 د.أ»; «تأكيد طلب كابتن» disabled with `aria-describedby`; not-connected notices shown; no demo tools; no token in local or session storage (only the existing `shahm-demo-tick-leader` key); Areas lists the row; reload keeps the session; Settings shows the pickup text, the map and «مفعّل»; 375 px: no horizontal overflow; «تأكيد تسجيل الخروج» → `/merchant/connect`, and a reload stays there; the second branch shows the zero-destinations notice with the fieldset and button disabled; `/login` unchanged; console errors: none |
+| Coverage | From `web_frontend/`: `npx vitest run --coverage --exclude tests/unit/features/login-dashboard-brand.test.tsx` | 781 passed, 3 skipped; 96.1 % statements, 93.73 % branches, 95.94 % functions, 97.93 % lines (thresholds met). `npm run coverage` itself stops on the pre-existing brand failure |
+| Build | From `web_frontend/`: `npm run build` | Succeeded (existing chunk-size warning) |
+| Lint | `npm run lint` | Not available: no `lint` script |
+| Whitespace | `git diff --check`; trailing-whitespace grep over the new untracked files | Clean |
+| API log | `grep -ciE "password\|refreshToken\|accessToken"` on the 5149 API log | 0 matches |
+| Cleanup | Stopped the 5149 API, Vite and headless Chrome; `DROP DATABASE shahm_merchant_slice WITH (FORCE)`; deleted the password files and the browser profile | Done; the user's API on 5147 untouched |
+
+**Not run:** no interactive browser session; no hosted run; Flutter is unaffected and was not rerun.
+
+## 2026-12-06 — selective web integration from `origin/Omar-Shaheem` (task [`../changes/2026-12-06-selective-web-integration-omar.md`](../changes/2026-12-06-selective-web-integration-omar.md))
+
+**Nothing was committed, pushed or deployed.**
+
+| Scope | Command / method | Result |
+|---|---|---|
+| Source | `git fetch origin Omar-Shaheem`; `git rev-parse HEAD FETCH_HEAD`; `git merge-base HEAD FETCH_HEAD` | HEAD `7b78b18d`, source `e687016f`, merge base = HEAD |
+| Incoming review | `git log --left-right --cherry-pick --no-merges --oneline HEAD...FETCH_HEAD`; `git diff --find-renames HEAD...FETCH_HEAD -- web_frontend/` | 13 commits; 22 web files reviewed per feature |
+| Baseline | From `web_frontend/`: `npm run typecheck`; `npm test`; `npm run build` | Clean; **745 passed, 1 failed** (`login-dashboard-brand`, «شهم درايف» vs `LOGIN_TITLE` «Shaheem Delivery»), 2 skipped; build passes |
+| Port | `git show FETCH_HEAD:web_frontend/src/application/merchantPricingFilters.ts` and `…/MerchantPricingPage.tsx` into the target; filter tests split out of the two incoming test files | — |
+| New tests | From `web_frontend/`: `npx vitest run tests/unit/application/merchant-pricing-filters.test.ts tests/unit/features/merchant-pricing-filters.test.tsx` | 5 passed |
+| Typecheck | From `web_frontend/`: `npx tsc --noEmit` | exit 0 |
+| Full tests | From `web_frontend/`: `npm test` | **750 passed, 1 failed** (the same brand test), 2 skipped |
+| Build | From `web_frontend/`: `npm run build` | Succeeded (existing chunk-size warning) |
+| Browser | `npx vite --port 5188`; headless Chrome 158 (`--remote-debugging-port`, throwaway profile); session-scratch CDP script: demo Admin session → `/admin/pricing` | Filter group rendered; من 5 / إلى 1 → «الحد الأدنى يجب أن يكون أقل من أو يساوي الحد الأعلى.», both inputs `aria-invalid="true"`, `aria-describedby="pricing-range-msg"`; `1.5` → «أدخل عدداً صحيحاً (0 أو أكثر)»; `٢` accepted; «مسح الفلاتر» → bounds empty, search kept, button disabled; 375 px: no horizontal overflow, `dir="rtl"`; console errors: none. No Merchants in the live demo, so row matching was not exercised in the browser |
+| Lint | `npm run lint` | Not available: no `lint` script |
+| Whitespace | `git diff --check`; `git diff --cached --check` | Clean |
+
 ## 2026-12-06 — frontend API integration and Swagger UI (task [`../changes/2026-12-06-frontend-api-integration-and-swagger.md`](../changes/2026-12-06-frontend-api-integration-and-swagger.md))
 
 **Environment:** macOS (Darwin 25.6), .NET SDK 10.0.403, PostGIS test container `shahm-pg-postgis-test` on `127.0.0.1:55433`. The local API ran in Development on `http://localhost:5147` against the scratch database `shahm_api_slice` (migrated with `dotnet ef database update --connection "Host=127.0.0.1;Port=55433;Username=shahm_test;Database=shahm_api_slice"`), with a synthetic Admin bootstrapped through `--password-stdin`. Passwords were read from files and never echoed or logged.

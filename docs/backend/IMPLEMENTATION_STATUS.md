@@ -40,7 +40,13 @@ Checked 2026-12-05 against branch `merge/yousef-omar`, `HEAD` `488c579`, plus th
 - **Database:** migration `20261206092118_CaptainRegistrationR3`: +1 table (24 application tables). [Schema](../database/SCHEMA.md#implemented-subset--migration-captainregistrationr3-2026-12-06-localtest).
 - **Clients:** the Flutter app (registration form, secure-stored proof, waiting screen) and the React Admin review screen call these routes when configured (`SHAHM_API_BASE_URL` / `VITE_SHAHM_API_BASE_URL`). [Task record](../changes/2026-12-06-captain-registration-review.md).
 
-**Not built:** orders, scheduled commitments, tracking and dispatch, finance and completion, realtime/outbox/background jobs, generated clients (R2 task record slices 3–6, with their blocking decisions). `accounts.captains.work_governorate_id` is guarded (no approved rule).
+**R4 (implemented source + local tests + live local run, 2026-12-06, D-A104–D-A106):**
+- **Routes:** `POST /api/v1/merchant/delivery-quotes`, `POST /api/v1/merchant/orders` (idempotent), `GET /api/v1/merchant/orders`, `GET /api/v1/merchant/orders/{orderRef}`, `GET /api/v1/captain/orders/{orderRef}` (active assignment only); `userNumber` on the own Merchant account and Captain profile. [Contract](API_CONTRACTS.md#implemented--merchant-orders-honored-quotes-and-display-numbers-r4-d-a104d-a106).
+- **Database:** migration `20261206170449_OrdersR4`: +3 tables (27), `auth.users.user_number`. [Schema](../database/SCHEMA.md#implemented-subset--migration-ordersr4-2026-12-06-localtest).
+- **Clients:** the live React Merchant portal (`/merchant/live/*`) creates and lists orders. Flutter does not call the Captain order route yet. [Task record](../changes/2026-12-06-merchant-slice-b.md).
+- **Setting:** `Orders:QuoteLifetimeMinutes` (default 15, 1–1440, validated at start; provisional).
+
+**Not built:** dispatch, offers and assignment writes, order transitions, scheduled orders and commitments, tracking and dispatch, finance and completion, realtime/outbox/background jobs, generated clients (R2 task record slices 3–6, with their blocking decisions). `accounts.captains.work_governorate_id` is guarded (no approved rule).
 
 **Staging:**
 - Prepared and **rehearsed locally** on 2026-12-05: container in `Staging`, local PostgreSQL, restricted runtime role, two team tokens.
@@ -61,6 +67,7 @@ Checked 2026-12-05 against branch `merge/yousef-omar`, `HEAD` `488c579`, plus th
 | 2026-12-05 | R2 backend slice (Catalogue, Merchants, pricing, Captain administration, migrations) | **102 passed, 0 failed, 0 skipped** on PostgreSQL 18.6 + PostGIS 3.6.4 | same |
 | 2026-12-06 | R3 Captain self-registration and review (D-A103), migration R2 → R3 | **115 passed, 0 failed, 0 skipped** on PostgreSQL + PostGIS (Docker); live local acceptance 23/23 | same |
 | 2026-12-06 | OpenAPI security and contract headers, local Swagger UI, frontend API integration ([task](../changes/2026-12-06-frontend-api-integration-and-swagger.md)) | **117 passed, 0 failed, 0 skipped**; Flutter and React live client tests against a local API 2/2 each | same |
+| 2026-12-06 | R4 Merchant orders, honored quotes, goods amount, display numbers (D-A104–D-A106), migration R3 → R4 ([task](../changes/2026-12-06-merchant-slice-b.md)) | **127 passed, 0 failed, 0 skipped** on PostgreSQL + PostGIS (Docker); React live tests 4/4 against a local API | same |
 
 ## Capabilities
 
@@ -78,14 +85,15 @@ Checked 2026-12-05 against branch `merge/yousef-omar`, `HEAD` `488c579`, plus th
 | Admin create Merchant | D-A53, D-A94 | **Yes (R2)**, behind its provisioning gate (never under the `staging` profile) |
 | Catalogue: governorates, areas, subdivisions, area bundles | D-A94, D-A100 | **Yes (R2)** |
 | Per-Merchant coverage, prices, price copy; Merchant orderable destinations | D-A95 | **Yes (R2)** |
-| REST `/api/v1`, OpenAPI | D-A54 | **Partial**: auth/account routes (R1), the R2 and R3 routes. OpenAPI in Development, Testing and Staging, with per-operation error codes, the bearer scheme and contract headers. Swagger UI at `/swagger` in Development and Testing only |
+| REST `/api/v1`, OpenAPI | D-A54 | **Partial**: auth/account routes (R1), the R2, R3 and R4 routes. OpenAPI in Development, Testing and Staging, with per-operation error codes, the bearer scheme and contract headers. Swagger UI at `/swagger` in Development and Testing only |
 | Generated typed Dart/TS clients | D-A54 | No |
 | RFC 9457 Problem Details with stable codes | D-A54 | **Yes (R1)** ([matrix](API_CONTRACTS.md#error-code-matrix)) |
-| Idempotent commands | D-A56 | **Yes** for Admin account commands (R1) and every R2 command |
-| Audit | Approved | **Yes** for sign-in, refresh reuse, logout, Admin account actions, and R2 catalogue, Merchant, pricing and Captain writes (notes text never stored) |
-| PostgreSQL + EF Core Npgsql, migrations | D-A53 | **Yes (R1 + R2 + R3)**: 24 tables. PostGIS used for the pickup point (R2) |
+| Idempotent commands | D-A56 | **Yes** for Admin account commands (R1), every R2 command and Merchant order creation (R4) |
+| Audit | Approved | **Yes** for sign-in, refresh reuse, logout, Admin account actions, R2 catalogue, Merchant, pricing and Captain writes (notes text never stored) and order creation (R4; no customer data) |
+| PostgreSQL + EF Core Npgsql, migrations | D-A53 | **Yes (R1–R4)**: 27 tables. PostGIS used for the pickup point (R2) |
 | Transactional outbox, SignalR, push | D-A55, D-A72 | No |
-| Orders, dispatch, finance ledger, tracking | Approved rules | No (web prototype and Flutter client behaviour only; see [`../decisions/IMPLEMENTATION_ALIGNMENT.md`](../decisions/IMPLEMENTATION_ALIGNMENT.md)) |
+| Merchant order creation with honored quote, own-branch reads, assigned-Captain read, display numbers | D-A104–D-A106 | **Yes (R4)**: immediate orders only; orders stay `pending_dispatch` |
+| Dispatch, transitions, finance ledger, tracking | Approved rules | No (web prototype and Flutter client behaviour only; see [`../decisions/IMPLEMENTATION_ALIGNMENT.md`](../decisions/IMPLEMENTATION_ALIGNMENT.md)) |
 | Architecture tests | Proposed | No |
 | Shared Staging (Render Free + Neon Free, Postman-only) | Owner brief 2026-12-05 | **Prepared, uncommitted, not deployed**; rehearsed locally |
 | Production deployment, migration, secrets | — | **No**: these need separate instructions |

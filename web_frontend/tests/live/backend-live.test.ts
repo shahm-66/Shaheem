@@ -13,34 +13,11 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createBackendWiring } from '@/app/backend';
+import { browserLikeFetch } from './browser';
 
 const API = process.env.SHAHM_LIVE_API;
 const ADMIN_USER = process.env.SHAHM_LIVE_ADMIN_USER ?? '';
 const PASSWORD_FILE = process.env.SHAHM_LIVE_ADMIN_PASSWORD_FILE ?? '';
-const PAGE_ORIGIN = 'http://localhost:5173';
-
-/** A fetch that behaves like one browser tab: a cookie jar plus the page Origin. */
-function browserLikeFetch() {
-  const jar = new Map<string, string>();
-  const impl: typeof fetch = async (input, init) => {
-    const headers = new Headers(init?.headers);
-    headers.set('Origin', PAGE_ORIGIN);
-    if (jar.size) headers.set('Cookie', [...jar].map(([k, v]) => `${k}=${v}`).join('; '));
-    const response = await fetch(input, { ...init, headers });
-    for (const line of response.headers.getSetCookie()) {
-      const [pair, ...attrs] = line.split(';');
-      const eq = pair.indexOf('=');
-      const name = pair.slice(0, eq).trim();
-      const value = pair.slice(eq + 1).trim();
-      const expired = attrs.some((a) => /max-age=0|expires=thu, 01 jan 1970/i.test(a.trim()));
-      if (!value || expired) jar.delete(name);
-      else jar.set(name, value);
-    }
-    return response;
-  };
-  return { impl, jar };
-}
-
 /** Submits one synthetic registration request directly (the Flutter app's call). */
 async function submitRegistration(tag: string) {
   const username = `live_${tag}_${randomBytes(3).toString('hex')}`;

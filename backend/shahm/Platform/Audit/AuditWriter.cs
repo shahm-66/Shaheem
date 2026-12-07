@@ -53,6 +53,8 @@ public static class AuditTypes
     /// <summary>An Admin rejected a registration; the identity stays inactive and reserved.</summary>
     public const string CaptainRegistrationRejected = "captain_registration.rejected";
 
+    /// <summary>A Merchant created an order (Slice B). Changes hold no customer data.</summary>
+    public const string OrderCreated = "order.created";
     public const string Success = "success";
     public const string Denied = "denied";
 }

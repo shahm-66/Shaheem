@@ -122,8 +122,13 @@ In `local-test` the registration and review routes are always mapped ([contract]
     SHAHM_LIVE_ADMIN_PASSWORD_FILE=<file with that password> flutter test test/live/api_live_test.dart
   # from web_frontend/
   SHAHM_LIVE_API=http://localhost:5147 SHAHM_LIVE_ADMIN_USER=<local admin> \
-    SHAHM_LIVE_ADMIN_PASSWORD_FILE=<file with that password> npx vitest run tests/live
+    SHAHM_LIVE_ADMIN_PASSWORD_FILE=<file with that password> \
+    SHAHM_LIVE_MERCHANT_PASSWORD_FILE=<file with a synthetic Merchant password, ≥ 15 characters> npx vitest run tests/live
   ```
+  `tests/live/merchant-live.test.ts` (Slice A) also provisions a governorate, two areas, two Merchant branches, coverage and a price through the Admin routes, and then deactivates one branch. Use a scratch database only. The page origin it sends is `http://localhost:5173`, which must be in `Auth:Browser:AllowedOrigins`.
+- **React Merchant (live, Slice A):** with the same `.env.local`, open `http://localhost:5173/merchant/connect` and sign in with a Merchant created by an Admin (`POST /admin/merchants`). Prices need coverage **and** a price in steps of 500 fils.
+- **Merchant orders (Slice B, R4):** apply migration `OrdersR4` first. In `/merchant/live`, choosing an area requests a quote; confirming creates an immediate order that stays `pending_dispatch` (dispatch is not built). The quote lifetime is `Orders:QuoteLifetimeMinutes` (default 15, 1–1440; set it in user secrets or `appsettings.Development.json` to test expiry). The Slice B block of `tests/live/merchant-live.test.ts` also changes a price after quoting and checks the honored fee; use a scratch database. The dated run (API on port 5149 against scratch database `shahm_slice_b`) is in [`../quality/VERIFICATION.md`](../quality/VERIFICATION.md).
+- **Captain order read:** `GET /captain/orders/{orderRef}` answers only for an active assignment, and no route creates one yet; only the integration tests insert assignments.
 
 ## Integration tests (safe target)
 

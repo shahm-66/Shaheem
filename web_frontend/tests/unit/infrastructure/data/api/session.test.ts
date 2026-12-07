@@ -1,4 +1,4 @@
-// The backend Admin browser session (D-A103 review and every future connected screen): in-memory
+// The backend browser session (Admin review, live Merchant portal; one per browser): in-memory
 // token, HttpOnly refresh cookie, CSRF header, one coalesced refresh, one refresh + one retry, and
 // which failures end the session.
 import { describe, expect, it } from 'vitest';
@@ -14,6 +14,40 @@ const build = (fetchImpl: typeof fetch) => {
   return createBackendAdminSession(transport, createAuthApi(transport));
 };
 
+describe('roles (one session per browser)', () => {
+  it('signs in as merchant_web and exposes the Merchant, not an Admin', async () => {
+    const { calls, fetchImpl } = scripted(tokens('m-at', 'Merchant'), json(200, {}));
+    const session = build(fetchImpl);
+    const out = await session.signIn('branch.one', 'pw', 'merchant');
+    expect(out).toEqual({ ok: true, user: { userId: 'u-1', username: 'admin', fullName: 'مدير', role: 'merchant' } });
+    expect(JSON.parse(String(calls[0].init.body)).clientType).toBe('merchant_web');
+    expect(session.currentMerchant()?.role).toBe('merchant');
+    expect(session.currentAdmin()).toBeNull();
+    await session.request('/merchant/account');
+    expect(header(calls[1], 'Authorization')).toBe('Bearer m-at');
+  });
+
+  it('a token for another role is refused, revoked on the server and never kept', async () => {
+    const { calls, fetchImpl } = scripted(tokens('m-at', 'Merchant'), new Response(null, { status: 204 }));
+    const session = build(fetchImpl);
+    expect(await session.signIn('admin', 'pw', 'admin')).toEqual({ ok: false, failure: 'invalid_credentials' });
+    expect(session.currentUser()).toBeNull();
+    expect(calls[1].url).toBe('http://localhost:5147/api/v1/auth/logout');
+    expect(header(calls[1], 'Authorization')).toBe('Bearer m-at');
+  });
+
+  it('signing in as the other role replaces the session and notifies listeners', async () => {
+    const { fetchImpl } = scripted(tokens('a-at', 'Admin'), tokens('m-at', 'Merchant'));
+    const session = build(fetchImpl);
+    const seen: Array<string | null> = [];
+    session.onChange((u) => seen.push(u?.role ?? null));
+    await session.signIn('admin', 'pw');
+    await session.signIn('branch', 'pw', 'merchant');
+    expect(seen).toEqual(['admin', 'merchant']);
+    expect(session.currentAdmin()).toBeNull();
+  });
+});
+
 describe('sign-in', () => {
   it('signs in as admin_web with credentials included; the token stays in memory', async () => {
     const { calls, fetchImpl } = scripted(tokens(), json(200, []));
@@ -21,7 +55,7 @@ describe('sign-in', () => {
     const seen: unknown[] = [];
     session.onChange((a) => seen.push(a));
 
-    expect(await session.signIn('admin', 'secret pass')).toEqual({ ok: true, admin: { userId: 'u-1', username: 'admin', fullName: 'مدير' } });
+    expect(await session.signIn('admin', 'secret pass')).toEqual({ ok: true, user: { userId: 'u-1', username: 'admin', fullName: 'مدير', role: 'admin' } });
     expect(calls[0].url).toBe('http://localhost:5147/api/v1/auth/login');
     expect(calls[0].init.credentials).toBe('include');
     expect(JSON.parse(String(calls[0].init.body))).toEqual({ username: 'admin', password: 'secret pass', clientType: 'admin_web' });
@@ -120,7 +154,9 @@ describe('refresh and retry', () => {
     expect(calls).toHaveLength(1);
 
     expect(await build(scripted(new TypeError('offline')).fetchImpl).restore()).toBeNull();
-    expect(await build(scripted(tokens('x', 'Merchant')).fetchImpl).restore()).toBeNull();
+    // A Merchant cookie restores a Merchant session (one session per browser); a Captain token is never kept.
+    expect((await build(scripted(tokens('x', 'Merchant')).fetchImpl).restore())?.role).toBe('merchant');
+    expect(await build(scripted(tokens('x', 'Captain')).fetchImpl).restore()).toBeNull();
     expect(await build(scripted(json(200, {})).fetchImpl).restore()).toBeNull();
   });
 });

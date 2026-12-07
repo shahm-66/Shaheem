@@ -142,9 +142,9 @@ Source: `backend/shahm/Modules/{Catalogue,Accounts,Pricing}`; task record [`../c
 | `GET /api/v1/admin/captains/{captainId}` | Admin | — | `AdminCaptainDetailDto {…AdminCaptainDto, ratedByUserId?, adminNotes?, updatedAt}`. Never a password or hash |
 | `PATCH /api/v1/admin/captains/{captainId}` | Admin | `{username, fullName, phoneNumber}`; **no password field** (reset stays the separate R1 route) | `200 AdminCaptainDetailDto`. A rename keeps the old username reservation and reserves the new one in the same transaction |
 | `PUT /api/v1/admin/captains/{captainId}/rating` | Admin | `{rating?, adminNotes?}`: rating 0–5 with at most 2 decimals, `null` clears; 0 is a real rating; notes ≤ 2000 | `200 AdminCaptainDetailDto`. `ratedAt`/`ratedByUserId` change only when the value changes; a notes-only edit leaves them |
-| `GET /api/v1/merchant/account` | Merchant (own) | — | `MerchantAccountDto {merchantId, username, storeName, categoryCode?, storePhoneNumber, merchantActive, pickup?}`. No user id, no Admin data |
+| `GET /api/v1/merchant/account` | Merchant (own) | — | `MerchantAccountDto {merchantId, username, storeName, categoryCode?, storePhoneNumber, merchantActive, pickup?, userNumber}`. No user id, no Admin data. `userNumber` (`U-n`) added in R4 (D-A106) |
 | `GET /api/v1/merchant/destinations` | Merchant (own) | — | `MerchantDestinations {orderingAvailable, blockers[], destinations[{areaId, label, deliveryFeeFils}]}`. Blockers: `merchant_inactive`, `pickup_missing`, `pickup_inactive`, `no_orderable_destination`. A destination needs an active area chain, coverage and an active price. Labels look like `خلدا › الحي الشرقي` |
-| `GET /api/v1/captain/profile` | Captain (own) | — | `CaptainProfileDto {userId, username, fullName, phoneNumber, isActive, isAvailable, walletBalanceFils, rating?, ratedAt?}`. No notes and no rating Admin |
+| `GET /api/v1/captain/profile` | Captain (own) | — | `CaptainProfileDto {userId, username, fullName, phoneNumber, isActive, isAvailable, walletBalanceFils, rating?, ratedAt?, userNumber}`. No notes and no rating Admin. `userNumber` (`U-n`) added in R4 (D-A106) |
 
 Own-resource reads resolve the merchant or Captain from the session user, never from a client-supplied id. A signed-in user of another role gets `403 forbidden`.
 
@@ -186,6 +186,24 @@ Owner decision **D-A103** (2026-12-06). Implemented source with real PostgreSQL 
 **Proof handling:** the client generates the proof and keeps it (Flutter: platform secure storage). The server stores only its SHA-256 digest and compares in constant time; the header is redacted from request logging. The password is never stored outside the Identity hash, never logged and never returned.
 
 **Pending/rejected applicants get no session:** sign-in answers the generic `401 invalid_credentials` (the user is inactive and has no role); Admin account routes (`/admin/accounts/{userId}/…`, `/admin/captains/{id}`) answer `404 account_not_found` for them.
+
+## Implemented — Merchant orders, honored quotes and display numbers (R4, D-A104–D-A106)
+
+Owner decisions **D-A104–D-A106** (2026-12-06, `SHAHM_MERCHANT_SLICE_B_OWNER_DECISIONS.md`). Implemented with PostgreSQL integration tests and a local live run ([task record](../changes/2026-12-06-merchant-slice-b.md)). Local only; no hosted rollout. Immediate orders only; dispatch, offers, transitions and the assignment route are not built, so orders stay `pending_dispatch`.
+
+### Routes
+
+| Route | Auth | Request | Success | Errors |
+|---|---|---|---|---|
+| `POST /api/v1/merchant/delivery-quotes` | Merchant (own branch). No `Idempotency-Key` (a quote changes no order) | `{destinationAreaId}` | `201 DeliveryQuoteDto {quoteId, destinationAreaId, destinationLabel, deliveryFeeFils, expiresAt}`. Bound to the signed-in branch and that destination; fee = the current Merchant + area price; `expiresAt` = now + `Orders:QuoteLifetimeMinutes` (15, **provisional**) | `invalid_request`, `validation_failed` (`destinationAreaId`: `destination_required`), `ordering_unavailable` (409; `errors.ordering` = the `GET /merchant/destinations` blockers, or `errors.destinationAreaId = destination_not_orderable`), `authentication_required`, `invalid_session`, `forbidden`, `not_found`, `payload_too_large`, `unsupported_media_type`, `service_unavailable` |
+| `POST /api/v1/merchant/orders` | Merchant (own branch); `Idempotency-Key` (command `merchant.order.create`) | `CreateOrderRequest {quoteId, destinationAreaId, customerName?, customerPhone?, deliveryNotes?, goodsAmountFils?}`. **No fee field.** Blank optional text = absent. Phone normalized, must be `07` + 8 digits. `goodsAmountFils`: integer 0–99,999,999; omitted ≠ 0 | `201 MerchantOrderDto` + `Location: /api/v1/merchant/orders/{orderId}`. `deliveryFeeFils` = the quote's fee even if the price changed after the quote (D-A104). Audit `order.created` (no customer data). Same key + same body → the original response with `Idempotent-Replayed: true` | `validation_failed` (`quoteId`: `quote_required` / `quote_invalid` — unknown or another branch's quote; `destinationAreaId`: `destination_required` / `quote_destination_mismatch`; `customerName`: `customer_name_too_long`; `customerPhone`: `customer_phone_invalid`; `deliveryNotes`: `delivery_notes_too_long`; `goodsAmountFils`: `goods_amount_negative` / `goods_amount_too_large`), `quote_already_used` (409), `quote_expired` (409; get a new quote), `ordering_unavailable` (409, current eligibility at submission), `invalid_idempotency_key`, `idempotency_conflict`, `concurrent_update`, `invalid_request`, `authentication_required`, `invalid_session`, `forbidden`, `not_found`, `payload_too_large`, `unsupported_media_type`, `service_unavailable` |
+| `GET /api/v1/merchant/orders` | Merchant (own branch) | — | `200 MerchantOrderDto[]`, newest 50 | `authentication_required`, `invalid_session`, `forbidden`, `not_found`, `service_unavailable` |
+| `GET /api/v1/merchant/orders/{orderRef}` | Merchant (own branch) | `orderRef` = UUID, `SH-n` (case-insensitive) or `n` | `200 MerchantOrderDto` | `404 not_found` for a malformed reference and for another branch's order by **any** identifier; others as above |
+| `GET /api/v1/captain/orders/{orderRef}` | Captain holding the order's **active assignment** | as above | `200 CaptainOrderDto {orderId, orderNumber, status, storeName, pickup {latitude, longitude}, destinationLabel, customerName?, customerPhone?, deliveryNotes?, deliveryFeeFils, goodsAmountFils?, createdAt}` — the goods amount is the amount to collect, shown separately from the fee (D-A105) | `404 not_found` when unassigned, assignment ended, another Captain's, or unknown; `authentication_required`, `invalid_session`, `forbidden`, `service_unavailable` |
+
+`MerchantOrderDto {orderId, orderNumber, status, orderKind, destinationAreaId, destinationLabel, customerName?, customerPhone?, deliveryNotes?, deliveryFeeFils, goodsAmountFils?, createdAt}` — no Captain data (none is assigned yet). `orderNumber` = `SH-n`; the format is **provisional** and produced only by `OrderReferences`.
+
+**Rules:** the quote row is locked `FOR UPDATE` inside the idempotency transaction; a quote serves one order. Eligibility (active Merchant, active pickup, coverage, active area chain, active price) is evaluated by the same function as `GET /merchant/destinations`. Authorization never depends on a display number. The goods amount never feeds fee, commission, earnings or wallet, and no payment is processed. Not yet: Admin order lists, scheduled orders (D-P49), commission snapshot (D-P47), assignment writes (dispatch).
 
 ## Proposed business routes (not implemented)
 
@@ -233,7 +251,7 @@ There is **no** Captain decline/reject/cancel command and **no** pickup PIN endp
 | Captain profile | `GET /admin/captains`, `GET /admin/captains/{id}`, `PATCH /admin/captains/{captainId}` (name, phone, username; never password), `GET /captain/profile` | D-A101 |
 | Catalogue | governorates, merchant categories, areas, area bundles | D-A94, D-A100 |
 | Pricing and coverage | `GET …/pricing`, `PUT …/pricing/{areaId}`, `PUT …/coverage`, `GET /merchant/destinations` | D-A95 |
-| Orders | `POST /merchant/orders` (C6 `expectedFeeFils` open), Admin order lists | D-A88, D-A95 |
+| Orders | ~~`POST /merchant/orders` (C6 `expectedFeeFils` open)~~ — implemented in R4 with a server quote instead (D-A104, C6 superseded for quoted orders); Admin order lists still proposed | D-A88, D-A95, D-A104 |
 | Dispatch | private offer, release queued order, queue, settings, broadcast | D-A93; values D-P46 |
 | Tracking | `PUT /captain/location` (no idempotency key; late or duplicate samples are ignored), `PUT/GET /captain/availability`, `GET …/pickup-route` | D-A57, D-A96; E8/C7 open |
 | Finance | recharges list, wallet entries, commission get/set | D-A84; D-P38, D-P41, D-P47 |
@@ -245,7 +263,7 @@ There is **no** Captain decline/reject/cancel command and **no** pickup PIN endp
 | Topic | This file | R4.1 catalog | Status |
 |---|---|---|---|
 | Idempotency mismatch code | Implemented R1: `idempotency_conflict`. Recharge row above: `idempotency_payload_mismatch` | `idempotency_payload_mismatch` | Conflict. R1 is the implemented contract; align the proposed names before the next slice's OpenAPI |
-| Per-route error codes | Proposed per command (e.g. `offer_unavailable`, `captain_arrived`) | Typical statuses only, plus `plan_changed` and `not_orderable`/`fee_changed` (C6 candidates) | Not frozen; set per operation in OpenAPI |
+| Per-route error codes | Proposed per command (e.g. `offer_unavailable`, `captain_arrived`) | Typical statuses only, plus `plan_changed` and `not_orderable`/`fee_changed` (C6 candidates; for Merchant order creation superseded by the R4 quote codes `quote_expired`, `quote_already_used`, `ordering_unavailable`) | Not frozen; set per operation in OpenAPI |
 | Pricing copy | Commit only, `preview_stale` | Separate `…/copy/preview` read + commit; `plan_changed` | The catalog shape is more complete; codes differ |
 | Captain command responses | "order" / receipt | `CaptainActiveOrderDto`; complete → `DeliveryReceipt` | Compatible; DTO names from the catalog |
 | Rating response | `200` | `AdminCaptainDto` | Compatible |

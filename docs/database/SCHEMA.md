@@ -42,6 +42,19 @@ The third migration, `20261206092118_CaptainRegistrationR3`, is purely additive 
 
 Approval writes, in one transaction, the existing designed rows: `auth.user_roles` (Captain), `accounts.user_profiles`, `accounts.captains`, `finance.wallets` (0 fils), `tracking.captain_availability` (unavailable), the user's activation and two `system.audit_events`. Details: [`DATA_DICTIONARY.md` → Implemented R3](DATA_DICTIONARY.md#implemented-r3-captainregistrationr3--new-table) and [`RELATIONSHIPS_AND_CONSTRAINTS.md` → Implemented R3](RELATIONSHIPS_AND_CONSTRAINTS.md#implemented-r3-captainregistrationr3).
 
+## Implemented subset — migration `OrdersR4` (2026-12-06, local/test)
+
+The fourth migration, `20261206170449_OrdersR4`, adds **3 tables** in schema `orders` and one column (27 tables in total, 185 columns, 47 FKs — all RESTRICT) for Merchant Slice B (owner decisions D-A104–D-A106). R1–R3 and their reviewed SQL are unchanged. Applied only to disposable local databases. Editable diagram: [`erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-06_R4-orders.drawio`](erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-06_R4-orders.drawio). Reviewed SQL: `backend/shahm/Platform/Persistence/Migrations/sql/OrdersR4.idempotent.sql` (apply after the R3 file).
+
+| Group | Table / column | Relation to the design |
+|---|---|---|
+| **New (D-A104)** | `orders.delivery_quotes` | Not in the design. A server quote bound to one branch and one destination with an expiry; a quote serves one order and its fee becomes the order's fee snapshot |
+| **Subset** | `orders.orders` | The designed order record without commission, schedule, arrival, delivery and cancellation columns (they come with dispatch and the open decisions D-P47/D-P49). Adds `order_number` (D-A106), `quote_id` (D-A104) and `goods_amount_fils` (D-A105) |
+| **Subset** | `orders.order_assignments` | Order, Captain, `assigned_at`, `ended_at`; one active assignment per order. Authorizes the Captain order read; no API writes it yet |
+| **New column (D-A106)** | `auth.users.user_number` | Stable display number, backfilled for existing users by creation order from 1001 |
+
+Sequences `orders.order_number_seq` (10001) and `auth.user_number_seq` (1001). Details: [`DATA_DICTIONARY.md` → Implemented R4](DATA_DICTIONARY.md#implemented-r4-ordersr4--orders-subset-quotes-assignments-display-numbers) and [`RELATIONSHIPS_AND_CONSTRAINTS.md` → Implemented R4](RELATIONSHIPS_AND_CONSTRAINTS.md#implemented-r4-ordersr4).
+
 ## Storage tables (design)
 
 | # | Table | Purpose | Columns |

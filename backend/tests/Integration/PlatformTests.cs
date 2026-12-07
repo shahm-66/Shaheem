@@ -114,7 +114,8 @@ public sealed class ContractTests(ShahmApiFactory factory) : IClassFixture<Shahm
         using var client = factory.Client();
         var doc = JsonDocument.Parse(await client.GetStringAsync("/openapi/v1.json")).RootElement;
         var codes = doc.GetProperty("info").GetProperty("x-shahm-error-codes").EnumerateArray().Select(e => e.GetProperty("code").GetString()).ToList();
-        foreach (var code in new[] { "invalid_credentials", "invalid_refresh_token", "csrf_failed", "username_unavailable", "rate_limited", "service_unavailable" })
+        foreach (var code in new[] { "invalid_credentials", "invalid_refresh_token", "csrf_failed", "username_unavailable", "rate_limited", "service_unavailable",
+                     "ordering_unavailable", "quote_expired", "quote_already_used" })
             Assert.Contains(code, codes);
         var paths = doc.GetProperty("paths").EnumerateObject().Select(p => p.Name).OrderBy(p => p).ToList();
         Assert.Equal(
@@ -129,8 +130,10 @@ public sealed class ContractTests(ShahmApiFactory factory) : IClassFixture<Shahm
              "/api/v1/admin/merchants/{merchantId}/pricing/{areaId}", "/api/v1/admin/merchants/{merchantId}/pricing/copy",
              "/api/v1/admin/merchants/{merchantId}/pricing/copy/preview",
              "/api/v1/auth/login", "/api/v1/auth/logout", "/api/v1/auth/me", "/api/v1/auth/refresh",
-             "/api/v1/captain/profile", "/api/v1/captain/registration-requests", "/api/v1/captain/registration-requests/{requestId}/status",
-             "/api/v1/merchant/account", "/api/v1/merchant/destinations"],
+             "/api/v1/captain/orders/{orderRef}", "/api/v1/captain/profile", "/api/v1/captain/registration-requests",
+             "/api/v1/captain/registration-requests/{requestId}/status",
+             "/api/v1/merchant/account", "/api/v1/merchant/delivery-quotes", "/api/v1/merchant/destinations", "/api/v1/merchant/orders",
+             "/api/v1/merchant/orders/{orderRef}"],
             paths.Where(p => p.StartsWith("/api/", StringComparison.Ordinal)).ToList());
 
         // Every API operation publishes its own error mapping; logout includes the browser CSRF rejection.

@@ -11,4 +11,18 @@ Privacy projection: `domain/merchantPrivacy.ts` (`merchantCaptainView`, `merchan
 
 Cancellation: `features/orders/CancelOrderDialog.tsx` with `merchantId` → store `merchantCancelOrder` → `domain/cancellation.ts`. A cancellation never moves money.
 
-Still present by design until the owner confirms (F-1): an **optional** customer map pin/place search, which works only for legacy areas that have a boundary. It is never required.
+Customer location: the area only. The customer map pin and place search were removed from the form (D-A88, `d905f2a`, 2026-12-02); older orders keep their stored pin. The **Merchant pickup point** is separate and stays required.
+
+## Live portal on the real API (Slice A + Slice B, 2026-12-06, tasks [A](../../changes/2026-12-06-merchant-portal-slice-a.md), [B](../../changes/2026-12-06-merchant-slice-b.md))
+
+This portal sits alongside the demo portal above and never shares data with it. It is wired in `app/backend.ts` (`merchant`: `GET /merchant/account`, `GET /merchant/destinations`, `POST /merchant/delivery-quotes`, `POST /merchant/orders`, `GET /merchant/orders`) and lives in `features/merchant/live/`. Without `VITE_SHAHM_API_BASE_URL`, `/merchant/connect` explains that the server is not configured.
+
+| Route | Files | Rules |
+|---|---|---|
+| `/merchant/connect` | `MerchantConnectPage.tsx` | Real sign-in (`merchant_web`). Restores an existing session once. A failed sign-in clears the password. An Admin or Captain account is refused (its token is revoked). `/login` stays the demo entry |
+| `/merchant/live` | `LiveMerchantLayout.tsx`, `LiveMerchantHome.tsx`, `LiveRequestCaptainPanel.tsx`, `useLiveOrderForm.ts`, `LiveOrderList.tsx` | Guarded. Account read with retry. **Request Captain (Slice B, immediate only):** the server's destinations (labels only) and blockers; selecting an area requests a **quote**, and the quoted fee is the only fee shown and the fee charged while the quote is valid (D-A104). Optional name, phone (07…), delivery notes and «مجموع الطلب» (exact fils; shown to the assigned Captain as the amount to collect, never fee/commission/wallet — D-A105). Review dialog → one `POST /merchant/orders` with one `Idempotency-Key` per review (a retry after a lost answer reuses it). An expired or used quote → new quote and review again with the old fee when it changed; a refused destination re-reads destinations; server field errors land on the fields. Toast «تم إنشاء الطلب SH-…» + «الطلب بانتظار التوزيع. لم يُسند إلى كابتن بعد.»; a notice says dispatch is not connected. «التوصيلات النشطة» and «بانتظار كابتن» list real orders by status; never demo orders |
+| `/merchant/live/orders` | `LiveMerchantOrdersPage.tsx` | The branch's latest 50 orders (order number, status, area, fee, goods amount); distinct empty and failed states |
+| `/merchant/live/areas` | `LiveMerchantAreasPage.tsx` | The server's orderable destinations (search, print). Failed, empty and blocked states are distinct |
+| `/merchant/live/settings` | `LiveMerchantSettingsPage.tsx` | Read-only account, including «رقم المستخدم» (`U-…`, D-A106). The pickup area name is not sent by the server yet, so the row says so. Map only for a real point. Sign-out behind «تأكيد تسجيل الخروج» |
+
+One backend session per browser: signing in here replaces an Admin backend session in the same browser (shared refresh cookie). Open items (a stopped pickup area does not block, no pickup label, quote lifetime, goods amount shown with 2 decimals, dispatch and transitions for Slice C): see the task records.

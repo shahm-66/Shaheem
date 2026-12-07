@@ -60,6 +60,12 @@ public sealed record DestinationDto(Guid AreaId, string Label, long DeliveryFeeF
 public sealed record MerchantDestinations(bool OrderingAvailable, IReadOnlyList<string> Blockers, IReadOnlyList<DestinationDto> Destinations);
 
 /// <summary>
+/// A branch's current ordering state. <see cref="Destinations"/> lists every orderable destination even
+/// when a blocker makes ordering unavailable; callers decide whether to expose it.
+/// </summary>
+internal sealed record OrderingState(bool Available, IReadOnlyList<string> Blockers, IReadOnlyList<DestinationDto> Destinations, MerchantPickupLocation? Pickup);
+
+/// <summary>
 /// Per-Merchant prices and coverage (D-A95). Area activity, coverage and price are independent;
 /// a destination is orderable only with an active area chain, coverage and an active positive price.
 /// Prices are full fixed fees in 500-fils steps with no inheritance to subdivisions.
@@ -157,20 +163,27 @@ public static class PricingEndpoints
         var userId = http.Current().UserId;
         var merchant = await db.Set<Merchant>().AsNoTracking().SingleOrDefaultAsync(m => m.UserId == userId, ct);
         if (merchant is null) return ApiProblems.Result(ApiProblems.NotFound, http);
+        var state = await EvaluateOrderingAsync(db, merchant, ct);
+        return TypedResults.Ok(new MerchantDestinations(state.Available, state.Blockers, state.Available ? state.Destinations : []));
+    }
 
+    /// <summary>
+    /// The single eligibility rule for a Merchant branch, shared by the destinations read and order
+    /// creation (quotes and submissions): commercial activity, an active pickup point, and destinations
+    /// with an active area chain, coverage and an active positive price. Blockers are computed, never stored.
+    /// </summary>
+    internal static async Task<OrderingState> EvaluateOrderingAsync(ShahmDbContext db, Merchant merchant, CancellationToken ct)
+    {
         var blockers = new List<string>();
         if (!merchant.IsActive) blockers.Add("merchant_inactive");
-        var pickup = await (from p in db.Set<MerchantPickupLocation>().AsNoTracking()
-                            where p.MerchantId == merchant.Id
-                            select new { p.IsActive, p.AreaId }).SingleOrDefaultAsync(ct);
+        var pickup = await db.Set<MerchantPickupLocation>().AsNoTracking().SingleOrDefaultAsync(p => p.MerchantId == merchant.Id, ct);
         if (pickup is null) blockers.Add("pickup_missing");
         else if (!pickup.IsActive) blockers.Add("pickup_inactive");
 
         var rows = await RowsAsync(db, merchant.Id, ct);
         var destinations = rows.Where(r => r.Orderable).Select(r => new DestinationDto(r.AreaId, r.Label, r.DeliveryFeeFils!.Value)).ToList();
         if (destinations.Count == 0) blockers.Add("no_orderable_destination");
-        var available = blockers.Count == 0;
-        return TypedResults.Ok(new MerchantDestinations(available, blockers, available ? destinations : []));
+        return new OrderingState(blockers.Count == 0, blockers, destinations, pickup);
     }
 
     // ---- Price and coverage commands ------------------------------------------------------------

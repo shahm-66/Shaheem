@@ -93,10 +93,26 @@ Task record: [`../changes/2026-12-06-captain-registration-review.md`](../changes
 
 Clean migrate to R3 (EF), upgrade R2 → R3 with R2 fixture rows (Captain with a 1,500-fils wallet and rating 0, Admin, Merchant — all sign in after the upgrade), down to R2 keeping rows, constraint names and RESTRICT rules read from the catalog, and the reviewed SQL compared with the EF script — all in `MigrationTests` on PostgreSQL + PostGIS (Docker, 127.0.0.1:55433). A throwaway database migrated from empty to R3 gave 24 tables, 153 columns, 37 FKs, 0 non-RESTRICT FKs. See [`../quality/VERIFICATION.md`](../quality/VERIFICATION.md).
 
+## 2026-12-06 — fourth migration `OrdersR4` (Merchant Slice B, D-A104–D-A106)
+
+Task record: [`../changes/2026-12-06-merchant-slice-b.md`](../changes/2026-12-06-merchant-slice-b.md). Migration `20261206170449_OrdersR4`, additive on R3 (R1–R3 and their reviewed SQL unchanged). Reviewed idempotent SQL: `backend/shahm/Platform/Persistence/Migrations/sql/OrdersR4.idempotent.sql`, generated with `dotnet ef migrations script 20261206092118_CaptainRegistrationR3 20261206170449_OrdersR4 --idempotent`. Editable diagram: [`erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-06_R4-orders.drawio`](erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-06_R4-orders.drawio) (generator extended for schema `orders`).
+
+| Change | Reason |
+|---|---|
+| **New table** `orders.delivery_quotes` (7 columns, 3 FKs, 3 checks) | D-A104: the fee shown to the Merchant is a server quote bound to branch + destination, honored on the order while it applies |
+| **New table** `orders.orders` (19 columns, 5 FKs, 10 checks, 2 uniques) — subset of the design | First real orders: immediate creation by a Merchant; `order_number` (D-A106), `quote_id` (D-A104), `goods_amount_fils` exact and nullable (D-A105) |
+| **New table** `orders.order_assignments` (5 columns, 2 FKs, 1 check, partial unique) — subset of the design | D-A105: only the assigned Captain reads the goods amount; also replaces the interim "orders not stored" active-delivery reader |
+| **New column** `auth.users.user_number` + sequences `auth.user_number_seq`, `orders.order_number_seq` | D-A106. Added nullable, backfilled by (`created_at`, `id`) from 1001, sequence advanced past the maximum, then default + NOT NULL + unique. The generated `AddColumn … DEFAULT nextval` was replaced because it would number existing users in physical order |
+| No cascade, no hard delete | Orders, quotes and assignments are history |
+
+### Verification
+
+`MigrationTests` on PostgreSQL + PostGIS (Docker, 127.0.0.1:55433): applied list R1–R4, R4 reviewed SQL equal to the EF script, and upgrade R3 → R4 with existing users (numbered in creation order from 1001; a user created afterwards gets the next number). A throwaway database migrated from empty to R4 gave 27 tables, 185 columns, 47 FKs, 0 non-RESTRICT FKs. See [`../quality/VERIFICATION.md`](../quality/VERIFICATION.md).
+
 ## Implementation status
 
 | Item | Status |
 |---|---|
-| PostgreSQL schema / migrations | **R1 + R2 + R3**: `AuthIdentityR1` (16 tables), `CatalogueMerchantsPricingR2` (+7 tables, PostGIS) and `CaptainRegistrationR3` (+1 table), applied to disposable local/test databases only. No hosted or production migration (the R3 hosted rollout is a separate task) |
+| PostgreSQL schema / migrations | **R1 + R2 + R3 + R4**: `AuthIdentityR1` (16 tables), `CatalogueMerchantsPricingR2` (+7 tables, PostGIS), `CaptainRegistrationR3` (+1 table) and `OrdersR4` (+3 tables, +1 column), applied to disposable local/test databases only. No hosted or production migration (the R3 and R4 hosted rollouts are separate tasks) |
 | Seed/reference data | Roles (R1) and Merchant categories (R2, 4 selectable + 6 legacy). Governorates and areas: none; the owner enters them manually (no official list invented) |
 | Legacy data migration (web prototype localStorage → DB) | Not applicable yet; the prototype's saved data is browser-only demo data |

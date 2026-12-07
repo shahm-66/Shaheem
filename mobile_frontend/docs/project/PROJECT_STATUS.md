@@ -98,6 +98,19 @@ Task record: [`../../../docs/changes/2026-12-06-captain-registration-review.md`]
 
 **Folder organization (2026-12-06, owner move; task [`../../../docs/changes/2026-12-06-auth-feature-organization.md`](../../../docs/changes/2026-12-06-auth-feature-organization.md)):** sign-in now lives in `lib/view/screens/authentication/sign_in/`, and the registration form and waiting screen live in `lib/view/screens/authentication/sign_up/{registration_screen,registration_status_screen}/`. This is a move only: imports changed, behaviour and routes did not. `PendingRegistrationCubit`, the domain and data layers did not move. `flutter analyze` → No issues found; `flutter test` → **1,102 passed**.
 
+### 0.7 Merchant Slice B — mobile impact (2026-12-06, D-A104–D-A106) — backend only, no Flutter change
+
+Task record: [`../../../docs/changes/2026-12-06-merchant-slice-b.md`](../../../docs/changes/2026-12-06-merchant-slice-b.md). Register §1.9. **No Flutter code changed in this task.**
+
+| Area | Backend (implemented, local only) | Flutter (pending) |
+|---|---|---|
+| Captain order details | `GET /api/v1/captain/orders/{orderRef}` → `CaptainOrderDto {orderId, orderNumber, status, storeName, pickup {latitude, longitude}, destinationLabel, customerName?, customerPhone?, deliveryNotes?, deliveryFeeFils, goodsAmountFils?, createdAt}`; answers only while the Captain holds the order's active assignment (`orders.order_assignments`), otherwise 404 | Not called. The screen comes with dispatch, because no route creates an assignment yet. When built: show `goodsAmountFils` as the amount to collect from the customer, **separately** from the delivery fee; `null` = not entered, `0` is a real value; it never affects wallet, earnings or commission (D-A105) |
+| User number | `GET /captain/profile` now also returns `userNumber` (`U-n`, D-A106) | The profile parser reads only the keys it needs, so the extra field is harmless; showing it in «حسابي» is pending. Never use it for authorization |
+| Order number | Orders carry `orderNumber` (`SH-n`, provisional format) | To be shown on order screens when they use the API |
+| Suspension guard | Active delivery = an unended assignment on a non-terminal order (real reader replaces the interim one) | — |
+
+Flutter tests were not rerun (no Flutter file changed).
+
 ### 0.1 Audit remediation (2026-11-22, D-A80) — current
 
 Uncommitted working tree on `cefad0a`. Tracker:

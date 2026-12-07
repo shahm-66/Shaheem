@@ -1119,3 +1119,66 @@ Generated from the migrated database's catalog on 2026-12-06 (migration `2026120
 | `proof_digest` | `varchar(64)` | لا | `ck_captain_registration_digests` (64 lowercase hex) | SHA-256 of the applicant's random proof (header `X-Shahm-Registration-Proof`). The proof itself is never stored or logged; status reads compare digests in constant time. Never returned |
 
 Not stored here, by design: the password or its hash (Identity keeps the hash in `auth.users`), documents, vehicle data, ID number, email, OTP — none is collected (D-A103). The username lives in `auth.users` and `auth.username_reservations` (reserved at submission, kept after rejection).
+
+## Implemented R4 (`OrdersR4`) — orders subset, quotes, assignments, display numbers
+
+Generated from the migrated database's catalog on 2026-12-06 (migration `20261206170449_OrdersR4`; owner decisions D-A104–D-A106, task record [`../changes/2026-12-06-merchant-slice-b.md`](../changes/2026-12-06-merchant-slice-b.md)). Sequences: `orders.order_number_seq` (starts 10001) and `auth.user_number_seq` (starts 1001). Display formats `SH-n` / `U-n` are applied only in the API (`OrderReferences`) and are provisional; the database stores plain numbers.
+
+### `auth.users.user_number` — **new column (D-A106)**
+
+| Column | Type | Null | Keys / constraints | Meaning |
+|---|---|---|---|---|
+| `user_number` | `bigint` | لا | default `nextval('auth.user_number_seq')`; UNIQUE `uq_users_user_number` | Stable display number, separate from `id`. Existing users were numbered by (`created_at`, `id`) from 1001 during the migration; the sequence continues after the maximum. Shown only in the user's own account view (`userNumber` = `U-n`). Never used for authorization |
+
+### `orders.delivery_quotes` — **new table (D-A104)**
+
+**عرض رسوم التوصيل** · implemented (local/test). Not in the R2/R3 design.
+
+| Column | Type | Null | Keys / constraints | Meaning |
+|---|---|---|---|---|
+| `id` | `uuid` | لا | PK `pk_delivery_quotes` | Quote id returned to the Merchant and sent back with the order |
+| `merchant_id` | `uuid` | لا | FK `fk_delivery_quotes_merchant` → `accounts.merchants.id` | The branch the quote is bound to; another branch cannot use it |
+| `destination_area_id` | `uuid` | لا | FK `fk_delivery_quotes_destination_area` → `reference.areas.id` | The destination the quote is bound to |
+| `delivery_fee_fils` | `bigint` | لا | `ck_delivery_quotes_fee_positive` (> 0), `ck_delivery_quotes_fee_step` (multiple of 500) | The Merchant + area price at quote time; becomes the order's fee snapshot |
+| `created_by_user_id` | `uuid` | لا | FK `fk_delivery_quotes_created_by` → `auth.users.id` | The Merchant user who asked |
+| `created_at` | `timestamptz` | لا | server time | — |
+| `expires_at` | `timestamptz` | لا | `ck_delivery_quotes_expiry` (> `created_at`) | `created_at` + `Orders:QuoteLifetimeMinutes` (15, provisional). At or after it the order is refused `quote_expired` |
+
+A quote serves one order (`uq_orders_quote_id`). Rows are kept; no cleanup job yet (retention D-P50).
+
+### `orders.orders` — **implemented subset** of the designed table above
+
+| Column | Type | Null | Keys / constraints | Meaning / difference from the design |
+|---|---|---|---|---|
+| `id` | `uuid` | لا | PK `pk_orders` | as designed |
+| `order_number` | `bigint` | لا | default `nextval('orders.order_number_seq')`; UNIQUE `uq_orders_order_number`; `ck_orders_order_number_positive` | **New (D-A106).** Display number `SH-n`; lookups by number are still filtered by owner |
+| `merchant_id` | `uuid` | لا | FK `fk_orders_merchant` | as designed |
+| `created_by_user_id` | `uuid` | لا | FK `fk_orders_created_by` | as designed |
+| `pickup_location_id` | `uuid` | لا | FK `fk_orders_pickup_location` | as designed |
+| `destination_area_id` | `uuid` | لا | FK `fk_orders_destination_area` | as designed |
+| `quote_id` | `uuid` | لا | FK `fk_orders_quote` → `orders.delivery_quotes.id`; UNIQUE `uq_orders_quote_id` | **New (D-A104).** The honored quote |
+| `order_kind` | `varchar(20)` | لا | `ck_orders_kind` ∈ `instant`, `scheduled` | as designed; Slice B writes `instant` only |
+| `status` | `varchar(30)` | لا | `ck_orders_status` (the 10 designed statuses) | as designed; Slice B writes `pending_dispatch` only (no transitions yet) |
+| `merchant_name_snapshot` | `varchar(100)` | لا | `ck_orders_merchant_name_not_blank` | as designed |
+| `pickup_point_snapshot` | `geography(Point,4326)` | لا | — | as designed |
+| `destination_label_snapshot` | `text` | لا | — | Design name `destination_area_name_snapshot`; holds the destination label shown to the Merchant (area, or area – subdivision) |
+| `customer_name` | `varchar(100)` | نعم | `ck_orders_customer_name_not_blank` | Optional; blank stored as NULL |
+| `customer_phone` | `varchar(10)` | نعم | `ck_orders_customer_phone` (`^07[0-9]{8}$`) | Optional; blank stored as NULL |
+| `delivery_notes` | `varchar(500)` | نعم | `ck_orders_delivery_notes_not_blank` | Optional; not pickup instructions |
+| `delivery_fee_fils` | `bigint` | لا | `ck_orders_fee_positive`, `ck_orders_fee_step` | Fee snapshot = the honored quote's fee (D-A104), never a client value |
+| `goods_amount_fils` | `bigint` | نعم | `ck_orders_goods_amount_range` (0–99,999,999) | **New (D-A105).** «مجموع الطلب» exactly as entered in fils: NULL = not entered, 0 = explicit zero. Shown to the assigned Captain as the amount to collect; never feeds fee, commission, earnings or wallet |
+| `created_at`, `updated_at` | `timestamptz` | لا | server time | as designed |
+
+Designed columns **not yet created** (they need dispatch, transitions or open decisions): `pickup_label_snapshot`, `pickup_instructions`, `commission_rate_bps_snapshot`, `commission_amount_fils_snapshot` (D-P47), `scheduled_pickup_at` (D-P49), `pickup_arrived_at`, `delivered_at`, `cancelled_at`.
+
+### `orders.order_assignments` — **implemented subset**
+
+| Column | Type | Null | Keys / constraints | Meaning / difference from the design |
+|---|---|---|---|---|
+| `id` | `uuid` | لا | PK `pk_order_assignments` | as designed |
+| `order_id` | `uuid` | لا | FK `fk_order_assignments_order`; UNIQUE `uq_order_assignments_active_order` `WHERE ended_at IS NULL` | One active assignment per order |
+| `captain_user_id` | `uuid` | لا | FK `fk_order_assignments_captain` → `accounts.captains.user_id`; index `ix_order_assignments_captain_active` (captain, ended_at) | The Captain allowed to read the order (`GET /captain/orders/{orderRef}`) while active |
+| `assigned_at` | `timestamptz` | لا | — | Design name `started_at` |
+| `ended_at` | `timestamptz` | نعم | `ck_order_assignments_ended_after_assigned` | NULL while active |
+
+Not created yet: `start_reason`, `end_reason`, `actor_user_id`. No API writes assignments yet (dispatch is not built); the integration tests insert them. The one-active-delivery-per-Captain rule is not yet a constraint; the suspension guard reads unended assignments on non-terminal orders.

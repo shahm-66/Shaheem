@@ -1,16 +1,21 @@
 import { useSyncExternalStore } from 'react';
 import type { CaptainRegistrationReviewPort } from '@/application/captainRegistrations';
+import type { MerchantPortalPort } from '@/application/merchantPortal';
 import { parseApiBaseUrl } from '@/infrastructure/data/api/config';
 import { createAuthApi } from '@/infrastructure/data/api/modules/auth/authApi';
 import { createCaptainRegistrationsApi } from '@/infrastructure/data/api/modules/captainRegistrations/captainRegistrationsApi';
-import { createBackendAdminSession, type BackendAdmin, type BackendAdminSession, type SignInFailure } from '@/infrastructure/data/api/session';
+import { createMerchantApi } from '@/infrastructure/data/api/modules/merchant/merchantApi';
+import { createBackendSession, type BackendAdmin, type BackendAdminSession, type BackendRole, type BackendSession, type BackendUser, type SignInFailure } from '@/infrastructure/data/api/session';
 import { createApiTransport } from '@/infrastructure/data/api/transport';
 import { createCaptainRegistrationReviewRepository } from '@/infrastructure/data/repositories/captainRegistrationReviewRepository';
+import { createMerchantPortalRepository } from '@/infrastructure/data/repositories/merchantPortalRepository';
 
 /**
  * Composition root for the real SHAHM API. One configuration source, one transport and one
- * backend Admin session for every screen that is connected; today that is only the Captain
- * registration review (D-A103) — every other web screen stays on the localStorage prototype.
+ * backend browser session (Admin **or** Merchant — one per browser, because both share the refresh
+ * cookie) for every screen that is connected: the Admin Captain registration review (D-A103) and
+ * the live Merchant portal under `/merchant/live` (account, destinations; no orders yet). Every
+ * other web screen, including the demo Merchant portal under `/merchant`, stays on the prototype.
  *
  * Configuration: `VITE_SHAHM_API_BASE_URL` = the API **origin** (for example
  * `http://localhost:5147`; `/api/v1` is added in code). The API's `Auth:Browser:AllowedOrigins`
@@ -21,16 +26,22 @@ import { createCaptainRegistrationReviewRepository } from '@/infrastructure/data
 const origin = parseApiBaseUrl(import.meta.env.VITE_SHAHM_API_BASE_URL as string | undefined);
 
 export interface BackendWiring {
-  /** The backend Admin session (sign-in, restore, sign-out, authorized calls). */
-  client: BackendAdminSession;
+  /** The backend browser session (sign-in as Admin or Merchant, restore, sign-out, authorized calls). */
+  client: BackendSession;
   registrations: CaptainRegistrationReviewPort;
+  /** The signed-in Merchant's own reads (live Merchant portal). */
+  merchant: MerchantPortalPort;
 }
 
 /** Builds the wiring over one transport. Exported for the live acceptance test. */
 export const createBackendWiring = (apiOrigin: string, fetchImpl?: typeof fetch): BackendWiring => {
   const transport = createApiTransport(apiOrigin, { fetchImpl });
-  const client = createBackendAdminSession(transport, createAuthApi(transport));
-  return { client, registrations: createCaptainRegistrationReviewRepository(createCaptainRegistrationsApi(client)) };
+  const client = createBackendSession(transport, createAuthApi(transport));
+  return {
+    client,
+    registrations: createCaptainRegistrationReviewRepository(createCaptainRegistrationsApi(client)),
+    merchant: createMerchantPortalRepository(createMerchantApi(client)),
+  };
 };
 
 let wiring: BackendWiring | null = origin ? createBackendWiring(origin) : null;
@@ -67,4 +78,12 @@ export function useBackendAdmin(backend: BackendWiring | null): BackendAdmin | n
   );
 }
 
-export type { BackendAdmin, BackendAdminSession, SignInFailure };
+/** The signed-in backend Merchant (in memory only), or `null` (no session, or an Admin session). */
+export function useBackendMerchant(backend: BackendWiring | null): BackendUser | null {
+  return useSyncExternalStore(
+    (onChange) => (backend ? backend.client.onChange(onChange) : () => {}),
+    () => backend?.client.currentMerchant() ?? null,
+  );
+}
+
+export type { BackendAdmin, BackendAdminSession, BackendRole, BackendSession, BackendUser, SignInFailure };

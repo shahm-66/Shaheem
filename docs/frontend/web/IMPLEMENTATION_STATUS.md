@@ -1,6 +1,28 @@
 # Web implementation status (2026-12-06)
 
-Branch `merge/yousef-omar` (fast-forwarded from `feat/area-bundles-2026-12-02`). Latest verification (2026-12-06): `npm run typecheck` passed; `npm test` → **745 passed, 1 failed** (the pre-existing brand-copy test), 2 skipped (the opt-in live test); `npm run build` passed; coverage without the brand test 95.95 / 93.5 / 95.9 / 97.9. Log: [`../../quality/VERIFICATION.md`](../../quality/VERIFICATION.md).
+Branch `merge/yousef-omar` (fast-forwarded from `feat/area-bundles-2026-12-02`). Latest verification (2026-12-06, Slice B): `npx tsc --noEmit` passed; `npm test` → **794 passed, 1 failed** (the pre-existing brand-copy test), 4 skipped (the opt-in live tests); `npm run build` passed; coverage without the brand test 95.96 / 93.5 / 96.06 / 97.99; live API 4/4. Log: [`../../quality/VERIFICATION.md`](../../quality/VERIFICATION.md).
+
+## Changed on 2026-12-06 — Merchant Slice B ([task](../../changes/2026-12-06-merchant-slice-b.md))
+
+- **API module and repository:** `merchantApi.ts` gained `quote`, `createOrder` (sends `Idempotency-Key`) and `orders` with strict parsers (goods `null` vs `0` kept); `merchantPortalRepository.ts` maps write failures (`quote_expired`, `quote_used`, `ordering_unavailable`, `invalid`) and never sends a fee.
+- **Feature:** `useLiveOrderForm.ts` (quote per area with a stale-answer guard, validation, one key per review, re-quote on expiry) and a rewritten `LiveRequestCaptainPanel.tsx` reusing `OrderReviewDialog`; `LiveOrderList.tsx` for Home and Orders; Settings shows the user number.
+- **Endpoints now used:** `POST /merchant/delivery-quotes`, `POST /merchant/orders`, `GET /merchant/orders`.
+- **Tests:** `merchant-live.test.tsx` (22), `merchant-api.test.ts` (19), Slice B block in `tests/live/merchant-live.test.ts`. `npm test`: 794 passed, 1 failed (the same brand test), 4 skipped.
+- **Privacy:** the draft, customer phone and tokens are never written to browser storage or logs.
+
+## Changed on 2026-12-06 — Merchant portal on the real API, Slice A ([task](../../changes/2026-12-06-merchant-portal-slice-a.md))
+
+- **Session:** the backend session is role-aware (`BackendRole` Admin or Merchant; `currentUser`, `currentAdmin`, `currentMerchant`). A wrong-role token is revoked; Captain tokens are refused.
+- **Reads:** `modules/merchant/merchantApi.ts`, `application/merchantPortal.ts` and `repositories/merchantPortalRepository.ts`, wired as `BackendWiring.merchant`.
+- **Pages:** `/merchant/connect` and `/merchant/live/*` in `features/merchant/live/` (see [`MERCHANT_PORTAL.md`](MERCHANT_PORTAL.md)). Order creation and order lists are shown as not connected.
+- **Endpoints now used:** `POST /auth/login|refresh|logout` with `merchant_web`, `GET /merchant/account`, `GET /merchant/destinations`.
+- **Tests:** `merchant-api.test.ts`, `merchant-live.test.tsx`, role cases in `session.test.ts`, and the opt-in `tests/live/merchant-live.test.ts`. `npm test`: 784 passed, 1 failed (the same brand test), 3 skipped.
+
+ ([task](../../changes/2026-12-06-selective-web-integration-omar.md))
+
+- **Ported:** the «أسعار التجار» priced-zone filters (`application/merchantPricingFilters.ts`, a376dd1). The page has a labelled filter card, «عدد المناطق المسعّرة» من/إلى with inline validation, an invalid range that is not applied, and «مسح الفلاتر» that leaves the name search alone. Tests: `tests/unit/application/merchant-pricing-filters.test.ts` and `tests/unit/features/merchant-pricing-filters.test.tsx`.
+- **Not ported** (reasons in the task record): one-step price copy, removal of «منطقة جديدة» and the `outline-primary` button, and the login «Delivery» lockup.
+- `npm test`: 750 passed, 1 failed (the brand test, unchanged from the baseline), 2 skipped.
 
 ## Changed on 2026-12-06 — shared API layer ([task](../../changes/2026-12-06-frontend-api-integration-and-swagger.md))
 

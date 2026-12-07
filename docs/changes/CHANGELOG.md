@@ -2,6 +2,54 @@
 
 Every change records: what changed, the decision (if any), the owning document, implementation status and verification. Database changes also update [`../database/EVOLUTION.md`](../database/EVOLUTION.md).
 
+## 2026-12-06 — Merchant Slice B: honored quote, orders, goods amount, display numbers
+
+Task record: **[`2026-12-06-merchant-slice-b.md`](2026-12-06-merchant-slice-b.md)**. Owner decisions **D-A104–D-A106** (register §1.9; D-A98 goods-total clause amended; C6 reconfirm superseded for quoted orders). Backend, migration `OrdersR4`, live Merchant web. Not committed, not pushed and not deployed.
+
+- **Quotes (D-A104):** `POST /merchant/delivery-quotes` binds a fee to the branch and destination (15 minutes, provisional); `POST /merchant/orders` (idempotent) stores the quoted fee even after an Admin price change, re-checks eligibility, refuses another branch's, a used or an expired quote.
+- **Goods amount (D-A105):** stored exactly in fils (omitted ≠ 0); readable by the assigned Captain only (`GET /captain/orders/{orderRef}` via `orders.order_assignments`); no commission, wallet or payment effect.
+- **Display numbers (D-A106):** `SH-n` orders from 10001, `U-n` users from 1001 (existing users backfilled by creation order); own-branch reads by UUID or number; formats provisional.
+- **Database:** `orders.delivery_quotes`, `orders.orders` (subset), `orders.order_assignments` (subset), `auth.users.user_number`; 27 tables, 47 FKs (all RESTRICT); [EVOLUTION](../database/EVOLUTION.md), R4 ERD.
+- **Web:** the live Request Captain form submits real orders with the quoted fee and re-quotes after expiry; Home and Orders list real orders; Settings shows the user number.
+- **Verification:**
+  - backend 127/127 (117 before)
+  - `npm test` 794 passed, 1 failed (pre-existing brand test), 4 skipped
+  - live API 4/4
+  - headless browser walk-through passed
+  - coverage thresholds met; build passes
+- **Open:** quote lifetime and post-expiry behaviour, the "decided at the time" note, D-P47, D-P49, pickup-area deactivation, quote retention, Flutter Captain order screen, goods amount shown with 2 decimals.
+
+## 2026-12-06 — Merchant portal on the real API, Slice A
+
+Task record: **[`2026-12-06-merchant-portal-slice-a.md`](2026-12-06-merchant-portal-slice-a.md)**. Web only; no backend, database or dependency change. No approved decision changed. Not committed, not pushed and not deployed.
+
+- **Session:** the backend browser session is now role-aware (Admin or Merchant, one per browser, because both share `__Host-shahm_refresh`). A token for an unexpected role is revoked and never kept; Captain tokens are refused.
+- **Merchant reads:** `GET /merchant/account` and `GET /merchant/destinations` through a new API module, port and repository. A failed read is a typed failure with retry, never an empty list or demo data.
+- **Pages:** `/merchant/connect` (real sign-in) and `/merchant/live/*` (home with Request Captain eligibility, orders, areas and prices, settings). Submitting a request and the order lists are shown as not connected yet. `/login` and the demo `/merchant/*` are unchanged.
+- **Finding:** stopping the pickup area does not block ordering; `pickup_inactive` follows the pickup row's own flag, which no route changes. Recorded as an open item.
+- **Verification:**
+  - `npm test` 784 passed, 1 failed (the pre-existing brand test), 3 skipped
+  - live API 3/3
+  - headless browser walk-through passed
+  - coverage thresholds met
+  - build passes
+
+## 2026-12-06 — selective web integration from `origin/Omar-Shaheem`
+
+Task record: **[`2026-12-06-selective-web-integration-omar.md`](2026-12-06-selective-web-integration-omar.md)**. Source `e687016f`, target `merge/yousef-omar` `7b78b18d`. No decision changed. Not committed, not pushed and not deployed.
+
+- **Ported:** the «أسعار التجار» priced-zone filters (inline range validation, inclusive bounds, invalid ranges not applied).
+- **Deferred:**
+  - one-step price copy (conflicts with D-A95 "never enables coverage" and the backend copy contract)
+  - removal of «منطقة جديدة» and the `outline-primary` button (owner approval not recorded)
+  - the login «Delivery» lockup (owner approval not recorded)
+- **Baseline discrepancy kept:** `LOGIN_TITLE` is «Shaheem Delivery» (from `488c579`), while the brand test and CLAUDE.md say «شهم درايف».
+- **Verification:**
+  - typecheck clean
+  - `npm test` 750 passed, 1 failed (the same brand test), 2 skipped
+  - build passes
+  - pricing filters exercised in headless Chrome
+
 ## 2026-12-06 — frontend API integration and Swagger UI
 
 Task record: **[`2026-12-06-frontend-api-integration-and-swagger.md`](2026-12-06-frontend-api-integration-and-swagger.md)**. No decision changed. Not committed, not pushed and not deployed; no Render service exists.
