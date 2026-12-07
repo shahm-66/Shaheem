@@ -38,13 +38,12 @@ describe('merchant and captain tables: one ⓘ legend above each table', () => {
     expect(screen.getByRole('dialog', { name: /حساب .*؟/ })).toBeInTheDocument();
   });
 
-  it('captains: six actions, the legend has six entries, a missing location explains itself', async () => {
-    const [first] = useAppStore.getState().captains;
-    useAppStore.setState((s) => ({ captains: s.captains.map((c) => (c.id === first.id ? { ...c, lastLocation: undefined } : c)) }));
+  it('captains: five actions, the wallet action links to the server wallet page, no balance in the browser', async () => {
     inRouter(<CaptainsPage />);
-    expect(screen.getAllByRole('button', { name: /فتح الموقع على الخريطة — لا يظهر على الخريطة الحية/ }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('columnheader', { name: 'المحفظة' })).toBeNull();
+    expect(screen.getAllByRole('link', { name: 'محفظة الكباتن' })[0]).toHaveAttribute('href', '/admin/wallets');
     await userEvent.click(screen.getByRole('button', { name: 'شرح إجراءات الجدول' }));
-    expect(within(screen.getByRole('dialog', { name: 'شرح إجراءات الكباتن' })).getAllByRole('listitem')).toHaveLength(6);
+    expect(within(screen.getByRole('dialog', { name: 'شرح إجراءات الكباتن' })).getAllByRole('listitem')).toHaveLength(5);
   });
 
   it('empty results offer a reset path', async () => {

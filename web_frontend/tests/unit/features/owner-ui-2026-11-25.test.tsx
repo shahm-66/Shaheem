@@ -6,8 +6,6 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { useAppStore } from '@/app/state';
 import { ORDER_TOTAL_ERROR } from '@/domain/orderTotal';
-import { RECHARGE_LIMIT_ERROR, rechargeHeadroom } from '@/domain/wallet';
-import { captainBalance } from '@/application/store';
 
 // Leaflet needs a real layout engine: render map children plainly and markers as labelled items.
 vi.mock('@/shared/components/map/BaseMap', () => ({
@@ -23,8 +21,6 @@ vi.mock('react-leaflet', () => ({
   useMap: () => ({ setView: () => {}, getZoom: () => 13 }),
 }));
 
-const { LiveMapPage } = await import('@/features/admin/live-map/LiveMapPage');
-const { WalletsPage } = await import('@/features/admin/WalletsPage');
 const { ServiceAreasPage } = await import('@/features/admin/service-areas/ServiceAreasPage');
 const { DashboardPage } = await import('@/features/admin/dashboard/DashboardPage');
 const { AdminSettingsPage } = await import('@/features/admin/AdminSettingsPage');
@@ -34,30 +30,6 @@ const S = () => useAppStore.getState();
 const inRouter = (node: ReactNode) => render(<MemoryRouter>{node}</MemoryRouter>);
 
 beforeEach(() => S().resetDemo());
-
-describe('1 · «أرباح شهم» on the dashboard', () => {
-  it('shows realised commission only, with Amman periods', async () => {
-    S().rechargeWallet('c-ahmad', 5_000, 'op-ui-1'); // a top-up must not show as revenue
-    inRouter(<DashboardPage />);
-    const card = screen.getByRole('heading', { name: 'أرباح شهم' }).closest('section')!;
-    expect(within(card).getByText(/العمولات المحصلة من الطلبات المسلّمة/)).toBeInTheDocument();
-    expect(within(card).getByText(/0\.00/)).toBeInTheDocument();
-    await userEvent.click(within(card).getByRole('button', { name: 'الإجمالي' }));
-    expect(within(card).getByRole('button', { name: 'الإجمالي' })).toHaveAttribute('aria-pressed', 'true');
-  });
-});
-
-describe('3 · live map shows only Available (recent report) and delivering Captains', () => {
-  it('offline and suspended Captains get no pin, even with a stored coordinate', () => {
-    S().tick(Date.now()); // the simulated 60 s reports
-    inRouter(<LiveMapPage />);
-    const pins = screen.getAllByTestId('marker').map((m) => m.getAttribute('title'));
-    expect(pins).not.toContain('خالد النسور'); // offline, has an old coordinate
-    expect(pins).not.toContain('ليث العبادي'); // suspended
-    expect(pins).toContain('أحمد العمري');
-    expect(screen.queryByRole('button', { name: /^غير متاح/ })).not.toBeInTheDocument();
-  });
-});
 
 describe('5 · Admin has no «دعم شهم» contact page', () => {
   it('the nav and settings carry no support entry', () => {
@@ -87,53 +59,7 @@ describe('6 · «مسار توصيل جديد» is gone from مناطق التو
   });
 });
 
-describe('7 · top-up dialog: no «المرجع / السبب», resulting-balance cap 5 JOD, receipt confirmation', () => {
-  it('records exactly one credit', async () => {
-    inRouter(<WalletsPage />);
-    await userEvent.click(screen.getByRole('button', { name: 'شحن محفظة عمر الزعبي' }));
-    const dialog = screen.getByRole('dialog');
-    expect(within(dialog).queryByText(/المرجع|السبب/)).not.toBeInTheDocument();
-    const amount = within(dialog).getByPlaceholderText('5.000');
-    // The cap is on the resulting balance (owner 2026-12-02): headroom + 1 fils is refused, headroom fits.
-    const headroom = rechargeHeadroom(captainBalance(S(), 'c-omar'));
-    await userEvent.type(amount, ((headroom + 1) / 1000).toFixed(3));
-    await userEvent.click(within(dialog).getByRole('button', { name: 'مراجعة' }));
-    expect(within(dialog).getByText(RECHARGE_LIMIT_ERROR)).toBeInTheDocument();
-    await userEvent.clear(amount);
-    await userEvent.type(amount, (headroom / 1000).toFixed(3));
-    await userEvent.click(within(dialog).getByRole('button', { name: 'مراجعة' }));
-    const confirm = within(dialog).getByRole('button', { name: 'تأكيد الشحن' });
-    expect(confirm).toBeDisabled();
-    await userEvent.click(within(dialog).getByRole('checkbox'));
-    const before = S().walletTx.length;
-    await userEvent.click(confirm);
-    expect(S().walletTx.length).toBe(before + 1);
-    expect(S().walletTx[0]).toMatchObject({ captainId: 'c-omar', amount: headroom, type: 'recharge' });
-    expect(captainBalance(S(), 'c-omar')).toBe(5_000);
-    expect(S().walletTx[0].reason).toBeUndefined();
-  });
-
-  it('an existing balance above the cap is shown, never clamped, and any further top-up is refused', () => {
-    // c-ahmad's seeded history is 10 JOD — over the ceiling; it stays as recorded.
-    expect(captainBalance(S(), 'c-ahmad')).toBeGreaterThan(5_000);
-    expect(S().rechargeWallet('c-ahmad', 1, 'op-over')).toMatchObject({ ok: false, error: RECHARGE_LIMIT_ERROR });
-  });
-});
-
 describe('8 · commission rate and password reset in settings', () => {
-  it('a rate change asks for confirmation with old and new values', async () => {
-    inRouter(<AdminSettingsPage />);
-    const rate = screen.getByLabelText('نسبة العمولة (%)');
-    await userEvent.clear(rate);
-    await userEvent.type(rate, '15');
-    await userEvent.click(screen.getByRole('button', { name: 'حفظ' }));
-    const dialog = screen.getByRole('dialog', { name: 'تغيير نسبة العمولة؟' });
-    expect(within(dialog).getByText('20%')).toBeInTheDocument();
-    expect(within(dialog).getByText('15%')).toBeInTheDocument();
-    await userEvent.click(within(dialog).getByRole('button', { name: 'تأكيد التغيير' }));
-    expect(S().settings.commissionBp).toBe(1500);
-  });
-
   it('a reset shows a one-time password and never the current one', async () => {
     const merchant = S().merchants[0];
     inRouter(<AdminSettingsPage />);
@@ -164,21 +90,6 @@ describe('9 · optional «مجموع الطلب» in طلب كابتن', () => {
     const review = screen.getByRole('dialog');
     expect(within(review).getByText('مجموع الطلب')).toBeInTheDocument();
     expect(within(review).getByText(/12\.50/)).toBeInTheDocument();
-  });
-});
-
-describe('1 · the Captain wallet shows the commission debit as a deduction', () => {
-  it('after a delivery: one «عمولة شهم» line with a minus sign', async () => {
-    const { WalletTab } = await import('@/features/captain/OtherTabs');
-    const { id } = (S().createOrder('m-sanabel', { areaId: 'a-khalda' }) as { ok: true; value: { id: string } }).value;
-    const offer = S().offers.find((o) => o.orderId === id && o.status === 'pending')!;
-    S().acceptOffer(offer.id, offer.captainId);
-    for (let i = 0; i < 4; i++) { S().arriveAtPickup(id, offer.captainId); S().advanceDelivery(id, offer.captainId); }
-    const captain = S().captains.find((c) => c.id === offer.captainId)!;
-    const order = S().orders.find((o) => o.id === id)!;
-    render(<WalletTab view={{ captain, balance: 0, eligibility: { eligible: true, reasons: [] }, freshness: 'none', opStatus: 'available', presence: 'hidden' }} />);
-    expect(screen.getByText(`عمولة شهم — الطلب ${order.reference}`)).toBeInTheDocument();
-    expect(screen.getAllByText((t) => t.startsWith('−')).length).toBe(1);
   });
 });
 

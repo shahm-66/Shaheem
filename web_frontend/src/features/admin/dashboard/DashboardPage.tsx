@@ -47,7 +47,7 @@ export function DashboardPage() {
         }
       />
 
-      <RevenueCard now={now} />
+      <RevenueCard />
       <OperationalKpiSection kpis={overview.ops} />
       <PlatformKpiSection kpis={overview.platform} />
       <LatestOrdersTable now={now} />

@@ -43,10 +43,8 @@ import { captainActiveOrder, captainBalance, captainDeliveryStats, captainEligib
 import { pushAlert, transition, uid, withdrawPendingOffers } from './orderMutations';
 import { afterOfferResolved, startPublicDispatch } from './dispatchRounds';
 import { done, fail, ok, type Failure, type Result } from './result';
-import { snapshotCommission, rechargeCaptainWallet, settleDeliveredCommission, updateCommissionRate } from './walletLedger';
 import { adminCancellationError, merchantCancellationError } from '@/domain/cancellation';
 import { resetAccountPassword, type PasswordResetTarget } from './accountAdmin';
-import { reportIdleLocations } from './locationReports';
 
 export { captainActiveOrder, captainBalance, captainDeliveryStats, captainEligibility, eligibleCaptains };
 export type { PasswordResetTarget };
@@ -213,8 +211,6 @@ interface Actions {
   copyMerchantPricing: (sourceId: ID, targetId: ID) => Result<{ copied: number; replaced: number }>;
 
   /** `operationId` is created once per top-up dialog; retrying it never credits twice. */
-  rechargeWallet: (captainId: ID, amount: Money, operationId: string) => Result<{ duplicate: boolean }>;
-  setCommissionRate: (bp: number) => Result;
   resetAccountPassword: (target: PasswordResetTarget, temporaryPassword: string) => Result<{ name: string; username: string }>;
 
   createOrder: (merchantId: ID, input: CreateOrderInput) => Result<{ id: ID; reference: string }>;
@@ -331,8 +327,7 @@ export const createApplicationStore = (createSeedData: () => AppData, repository
               }
             }
 
-            // 3. Simulated 60-second location reports from Available Captains without a delivery.
-            reportIdleLocations(d as AppData, now);
+            // No simulated idle-location reports (owner, 2026-12-06): real positions come from the Captain app via the server.
           }); } catch { /* keep the last good state */ }
         },
 
@@ -620,9 +615,8 @@ export const createApplicationStore = (createSeedData: () => AppData, repository
         // One rule: the target's pricing becomes the source's (application/pricingCopy.ts), in one store update.
         copyMerchantPricing: (sourceId, targetId) => run((d, now) => copyMerchantPricingUseCase(d, now, sourceId, targetId)),
 
-        // ----- Wallet, commission and accounts (Admin only; demo ledger — see walletLedger.ts) -----
-        rechargeWallet: (captainId, amount, operationId) => run((d, now) => rechargeCaptainWallet(d, now, captainId, amount, operationId)),
-        setCommissionRate: (bp) => run((d, now) => updateCommissionRate(d, now, bp)),
+        // ----- Accounts (Admin). Money is never moved here (owner, 2026-12-06): recharges, debits, commission
+        // and revenue are server-side only — see application/captainWallets.ts and app/backend.ts. -----
         resetAccountPassword: (target, temporaryPassword) => run((d, now) => resetAccountPassword(d, now, target, temporaryPassword)),
 
         // ----- Orders & dispatch -----
@@ -780,8 +774,6 @@ export const createApplicationStore = (createSeedData: () => AppData, repository
             if (current && !current.endedAt && !current.activatedAt) current.endedAt = now; // replaced, kept in history below
             order.scheduledCommitment = { captainId, confirmedAt: now, confirmedBy: ADMIN_ACTOR.name };
             order.queueReason = undefined;
-            // Prototype keeps the previously approved scheduled snapshot moment (Admin confirmation); open question.
-            snapshotCommission(d, order);
             order.history.push({ from: order.status, to: order.status, actor: ADMIN_ACTOR, at: now, note: `تأكيد التزام مؤجل للكابتن ${captain.fullName}` });
             order.updatedAt = now;
             return done;
@@ -849,7 +841,6 @@ export const createApplicationStore = (createSeedData: () => AppData, repository
             offer.respondedAt = now;
             withdrawPendingOffers(d, order.id, now, offer.id);
             order.captainId = captainId;
-            snapshotCommission(d, order); // snapshot only, no hold: nothing is reserved; debited once on delivery
             transition(order, 'accepted', captainActor(captain), now);
             // Trip-start event for tracking is open; the demo starts at acceptance.
             if (captain.lastLocation) {
@@ -889,7 +880,6 @@ export const createApplicationStore = (createSeedData: () => AppData, repository
             transition(order, next, captainActor(captain), now);
             if (next === 'delivered') {
               order.deliveredAt = now;
-              settleDeliveredCommission(d, order, now);
               // Tracking ends: the position becomes a last-known location.
               if (captain.lastLocation) captain.lastLocation = { ...captain.lastLocation, activeOrderId: undefined, recordedAt: now };
               pushAlert(d, 'delivered', `تم تسليم الطلب ${order.reference} بواسطة ${captain.fullName}`, now, order.id);

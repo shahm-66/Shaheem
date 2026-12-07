@@ -3,6 +3,7 @@ import { Outlet } from 'react-router-dom';
 import {
   Bell,
   LayoutDashboard,
+  List,
   Map,
   Radio,
   RadioTower,
@@ -26,14 +27,25 @@ import { AppShell, type ShellNavItem } from '@/shared/components/layout/AppShell
 import { cn } from '@/shared/lib/cn';
 import { formatRelative } from '@/shared/lib/format';
 
-const NAV: Array<Extract<ShellNavItem, { to: string }>> = [
+/**
+ * Admin navigation. «الكباتن» is a group (owner, 2026-12-06 §15): the existing Captains page and the
+ * existing registration review, each once, on their existing routes.
+ */
+const NAV: ShellNavItem[] = [
   { to: '/admin', label: 'لوحة التحكم', icon: LayoutDashboard, end: true },
   { to: '/admin/dispatch', label: 'مركز التوزيع', icon: Send },
   { to: '/admin/map', label: 'الخريطة الحية', icon: Map },
   { to: '/admin/orders', label: 'الطلبات', icon: ReceiptText },
   { to: '/admin/merchants', label: 'التجار', icon: Store },
-  { to: '/admin/captains', label: 'الكباتن', icon: Users },
-  { to: '/admin/captain-registrations', label: 'طلبات تسجيل الكباتن', icon: UserCheck },
+  {
+    kind: 'group',
+    label: 'الكباتن',
+    icon: Users,
+    children: [
+      { to: '/admin/captains', label: 'قائمة الكباتن', icon: List },
+      { to: '/admin/captain-registrations', label: 'طلبات تسجيل الكباتن', icon: UserCheck },
+    ],
+  },
   { to: '/admin/areas', label: 'مناطق التوصيل', icon: Shapes },
   { to: '/admin/pricing', label: 'أسعار التجار', icon: Tags },
   { to: '/admin/wallets', label: 'محافظ الكباتن', icon: Wallet },
@@ -48,7 +60,7 @@ export function AdminLayout() {
   // Orders in the Admin queue (the shared QUEUE_STATUSES rule): waiting, needs Admin, and scheduled ones awaiting coordination.
   const queueCount = useAppStore((s) => s.orders.filter((o) => isInQueue(o.status)).length);
   const nav = NAV.map((item) =>
-    item.to === '/admin/dispatch' && queueCount > 0
+    item.kind !== 'group' && item.kind !== 'action' && item.to === '/admin/dispatch' && queueCount > 0
       ? { ...item, badge: <span className="rounded-full bg-amber-400 px-2 text-xs font-extrabold text-ink" aria-label={`${queueCount} بانتظار الإدارة`}>{queueCount}</span> }
       : item,
   );

@@ -4,7 +4,7 @@ There is **one approvals register**: [`mobile_frontend/docs/decisions/ARCHITECTU
 
 | Need | Go to |
 |---|---|
-| Is a rule approved, pending or rejected? | Register §1 (Approved, latest first: §1.8 = 2026-12-06, §1.7/§1.6 = 2026-12-02), §2 (Rejected), §3 (resolution ledger) |
+| Is a rule approved, pending or rejected? | Register §1 (Approved, latest first: §1.9/§1.8 = 2026-12-06, §1.7/§1.6 = 2026-12-02), §2 (Rejected), §3 (resolution ledger) |
 | What the 2026-12-02 and 2026-12-06 decisions changed in code | [`IMPLEMENTATION_ALIGNMENT.md`](IMPLEMENTATION_ALIGNMENT.md) |
 | What is still undecided and what it blocks | [`OPEN_QUESTIONS.md`](OPEN_QUESTIONS.md) |
 | Current business rules in prose | [`mobile_frontend/docs/project/PRODUCT_OVERVIEW.md`](../../mobile_frontend/docs/project/PRODUCT_OVERVIEW.md) |
@@ -14,7 +14,7 @@ There is **one approvals register**: [`mobile_frontend/docs/decisions/ARCHITECTU
 
 ## Precedence
 
-1. The latest explicit owner decision, within its stated scope (currently the 2026-12-06 Captain self-registration decision → register §1.8, then the 2026-12-02 assignments → §1.7, §1.6).
+1. The latest explicit owner decision, within its stated scope (currently the 2026-12-06 wallet, live-map and web-Captain decisions → register §1.9, then the 2026-12-06 Captain self-registration decision → §1.8, then the 2026-12-02 assignments → §1.7, §1.6).
 2. Earlier approvals that it did not supersede (register §1.5 back to §1).
 3. Code and screenshots show what exists; they never cancel a newer decision.
 4. Proposals, prototype assumptions and R2 technical details are not approvals.
@@ -28,6 +28,9 @@ A file's modification date alone never decides precedence. Superseded rows keep 
 | Login «ليس لديك حساب؟ — تواصل مع الإدارة» popup; no public registration (D-A39) | «ليس لدي حساب» → four-field Captain registration form → waiting screen; no access until Admin approval (D-A103) |
 | Admin creates Captain accounts; no public sign-up (D-A53, D-A65, D-A97 clauses) | Captain self-registration + Admin review «طلبات تسجيل الكباتن»; approval creates the Captain once (D-A103). Merchants stay Admin-created |
 | Web Admin «إضافة كابتن» / `CaptainFormDialog` create mode | Removed; edit, detail, status, reset and rating kept (D-A103) |
+| Recharge limit = resulting balance ≤ 5,000 fils (D-A84 clause); web demo wallet ledger | ≤ 5,000 fils **per recharge**; Admin manual debit ≤ balance (not revenue); all money server-side only (D-A104) |
+| Web live map: Available + delivering Captains from browser-simulated reports | Available Captains without an active order, server positions only; Google Maps when a key is set (D-A105) |
+| Web Captain simulator `/captain` | Removed; Captains use the Flutter app (D-A106) |
 
 ## Main supersessions of 2026-12-02
 

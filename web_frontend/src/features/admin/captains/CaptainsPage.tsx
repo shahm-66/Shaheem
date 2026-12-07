@@ -10,7 +10,6 @@ import { Badge, Button, Card, DataTable, Dialog, EmptyState, IconAction, PageHea
 import { CaptainStatusBadge, FreshnessBadge } from '@/shared/components/StatusBadge';
 import { formatRelative } from '@/shared/lib/format';
 import { cn } from '@/shared/lib/cn';
-import { RechargeDialog } from '../wallets/RechargeDialog';
 import { CaptainFormDialog } from './CaptainFormDialog';
 import { CaptainDetailDrawer } from './CaptainDetailDrawer';
 import { CaptainRatingForm } from './CaptainRatingForm';
@@ -24,13 +23,12 @@ type AvailabilityFilter = '' | 'available' | 'busy' | 'offline';
 const availabilityOf = (v: CaptainView): Exclude<AvailabilityFilter, ''> => (v.activeOrderId ? 'busy' : v.captain.availability === 'available' ? 'available' : 'offline');
 const AVAILABILITY_LABEL = { available: 'متاح', busy: 'في توصيل', offline: 'غير متاح' } as const;
 
-const HEADERS = ['الكابتن', 'الحساب', 'التوفر', 'الأهلية للعروض', 'آخر موقع', 'المحفظة', 'التقييم', 'المكتملة'];
+const HEADERS = ['الكابتن', 'الحساب', 'التوفر', 'الأهلية للعروض', 'آخر موقع', 'التقييم', 'المكتملة'];
 const LEGEND = [
   { icon: <Eye />, label: 'عرض التفاصيل', description: 'ملف الكابتن وسجل توصيلاته.' },
   { icon: <Pencil />, label: 'تعديل البيانات', description: 'الاسم والهاتف وبيانات الدخول.' },
-  { icon: <Wallet />, label: 'شحن المحفظة', description: 'إضافة رصيد لمحفظة الكابتن.' },
+  { icon: <Wallet />, label: 'محفظة الكباتن', description: 'الرصيد والشحن والخصم من خادم شهم في صفحة «محافظ الكباتن».' },
   { icon: <Star />, label: 'تقييم الكابتن', description: 'تقييم من 1 إلى 5 نجوم.' },
-  { icon: <MapPin />, label: 'فتح الموقع على الخريطة', description: 'يظهر على الخريطة الحية. غير متاح إن لم يُسجَّل للكابتن موقع بعد.' },
   { icon: <Power />, label: 'تفعيل / إيقاف الحساب', description: 'يطلب تأكيداً أولاً. الكابتن الموقوف لا يستلم عروض الطلبات.' },
 ];
 
@@ -43,7 +41,6 @@ export function CaptainsPage() {
   const [availability, setAvailability] = useState<AvailabilityFilter>('');
   const [editing, setEditing] = useState<Captain | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
-  const [recharging, setRecharging] = useState<CaptainView | null>(null);
   const [rating, setRating] = useState<Captain | null>(null);
   const [toggling, setToggling] = useState<Captain | null>(null);
 
@@ -120,7 +117,6 @@ export function CaptainsPage() {
                     <FreshnessBadge freshness={v.freshness} />
                     {c.lastLocation && <p className="mt-0.5 text-[11px] text-ink-muted">{formatRelative(c.lastLocation.recordedAt, now)}</p>}
                   </td>
-                  <td className={cn('whitespace-nowrap px-4 py-3 font-bold', v.balance < 0 && 'text-red-700')}>{formatMoney(v.balance)}</td>
                   <td className="whitespace-nowrap px-4 py-3 text-xs">{c.rating !== undefined ? (
                       // 0 is a real rating (owner 2026-12-02): show the number beside the stars.
                       <span aria-label={`التقييم ${c.rating} من 5`}>
@@ -132,9 +128,8 @@ export function CaptainsPage() {
                   <RowActions>
                     <IconAction icon={<Eye />} label="عرض التفاصيل" onClick={() => setDetailId(c.id)} />
                     <IconAction icon={<Pencil />} label="تعديل البيانات" onClick={() => setEditing(c)} />
-                    <IconAction icon={<Wallet />} label="شحن المحفظة" tone="secondary" onClick={() => setRecharging(v)} />
+                    <IconAction icon={<Wallet />} label="محفظة الكباتن" tone="secondary" to="/admin/wallets" />
                     <IconAction icon={<Star />} label="تقييم الكابتن" onClick={() => setRating(c)} />
-                    <IconAction icon={<MapPin />} label="فتح الموقع على الخريطة" to={`/admin/map?captain=${c.id}`} disabled={v.presence === 'hidden'} disabledReason="لا يظهر على الخريطة الحية: غير متاح أو لا يوجد موقع محدَّث" />
                     <IconAction icon={<Power />} label={c.status === 'active' ? 'إيقاف الحساب' : 'تفعيل الحساب'} tone={c.status === 'active' ? 'danger' : 'secondary'} onClick={() => setToggling(c)} />
                   </RowActions>
                 </tr>
@@ -149,9 +144,7 @@ export function CaptainsPage() {
         captainId={detailId}
         onClose={() => setDetailId(null)}
         onEdit={(c) => { setDetailId(null); setEditing(c); }}
-        onRecharge={(view) => setRecharging(view)}
       />
-      <RechargeDialog view={recharging} onClose={() => setRecharging(null)} />
       <CaptainStatusDialog captain={toggling} onClose={() => setToggling(null)} />
       <Dialog open={!!rating} onClose={() => setRating(null)} size="sm" title={`تقييم ${rating?.fullName ?? ''}`}>
         {rating && <CaptainRatingForm key={rating.id} captain={rating} onSaved={() => setRating(null)} />}

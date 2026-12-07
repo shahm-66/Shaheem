@@ -6,11 +6,18 @@ import { createCaptainRegistrationsApi } from '@/infrastructure/data/api/modules
 import { createBackendAdminSession, type BackendAdmin, type BackendAdminSession, type SignInFailure } from '@/infrastructure/data/api/session';
 import { createApiTransport } from '@/infrastructure/data/api/transport';
 import { createCaptainRegistrationReviewRepository } from '@/infrastructure/data/repositories/captainRegistrationReviewRepository';
+import type { CaptainWalletPort } from '@/application/captainWallets';
+import { createCaptainWalletsApi } from '@/infrastructure/data/api/modules/wallets/captainWalletsApi';
+import { createCaptainWalletRepository } from '@/infrastructure/data/repositories/captainWalletRepository';
+import type { CaptainLocationsPort } from '@/application/captainLocations';
+import { createTrackingApi } from '@/infrastructure/data/api/modules/tracking/trackingApi';
+import { createCaptainLocationsRepository } from '@/infrastructure/data/repositories/captainLocationsRepository';
 
 /**
  * Composition root for the real SHAHM API. One configuration source, one transport and one
- * backend Admin session for every screen that is connected; today that is only the Captain
- * registration review (D-A103) — every other web screen stays on the localStorage prototype.
+ * backend Admin session for every screen that is connected: the Captain registration review
+ * (D-A103) and Captain wallets (balances, recharge, debit — money is server-side only, owner
+ * 2026-12-06). Other web screens stay on the localStorage prototype.
  *
  * Configuration: `VITE_SHAHM_API_BASE_URL` = the API **origin** (for example
  * `http://localhost:5147`; `/api/v1` is added in code). The API's `Auth:Browser:AllowedOrigins`
@@ -24,13 +31,26 @@ export interface BackendWiring {
   /** The backend Admin session (sign-in, restore, sign-out, authorized calls). */
   client: BackendAdminSession;
   registrations: CaptainRegistrationReviewPort;
+  /**
+   * Captain wallets: balances, recharges and debits — server-side only (owner, 2026-12-06).
+   * Optional so wirings built for other screens (and their tests) stay valid; the wallet screen
+   * treats a missing port as "not connected".
+   */
+  wallets?: CaptainWalletPort;
+  /** Real Captain positions for the Admin live map (server snapshot; no simulated data). Optional like `wallets`. */
+  locations?: CaptainLocationsPort;
 }
 
 /** Builds the wiring over one transport. Exported for the live acceptance test. */
 export const createBackendWiring = (apiOrigin: string, fetchImpl?: typeof fetch): BackendWiring => {
   const transport = createApiTransport(apiOrigin, { fetchImpl });
   const client = createBackendAdminSession(transport, createAuthApi(transport));
-  return { client, registrations: createCaptainRegistrationReviewRepository(createCaptainRegistrationsApi(client)) };
+  return {
+    client,
+    registrations: createCaptainRegistrationReviewRepository(createCaptainRegistrationsApi(client)),
+    wallets: createCaptainWalletRepository(createCaptainWalletsApi(client)),
+    locations: createCaptainLocationsRepository(createTrackingApi(client)),
+  };
 };
 
 let wiring: BackendWiring | null = origin ? createBackendWiring(origin) : null;

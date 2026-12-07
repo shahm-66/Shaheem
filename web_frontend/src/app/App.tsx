@@ -25,7 +25,6 @@ import { MerchantLayout } from '@/features/merchant/MerchantLayout';
 import { MerchantSettingsPage } from '@/features/merchant/MerchantSettingsPage';
 import { MerchantAreasPage } from '@/features/merchant/areas/MerchantAreasPage';
 import { MerchantOrdersPage } from '@/features/merchant/orders/MerchantOrdersPage';
-import { CaptainApp } from '@/features/captain/CaptainApp';
 
 export function App() {
   useSimulationClock();
@@ -73,14 +72,7 @@ export function App() {
           <Route path="areas" element={<MerchantAreasPage />} />
           <Route path="settings" element={<MerchantSettingsPage />} />
         </Route>
-        <Route
-          path="/captain"
-          element={
-            <RequireSession role="captain">
-              <CaptainApp />
-            </RequireSession>
-          }
-        />
+        {/* No Captain web portal (owner, 2026-12-06): Captains use the SHAHM Captain app. Old /captain links fall to the catch-all. */}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <Toaster />

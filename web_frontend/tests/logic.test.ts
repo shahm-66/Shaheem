@@ -265,14 +265,13 @@ for (const raw of ['abc', '-5', '+5', '.', '1.2.3', '50 د.أ', 'NaN', '1e3', ''
 check(filsOf('50.1234') === null && filsOf('1,500') === null, 'a fourth decimal and the ambiguous "1,500" are refused, never guessed');
 check(parseJodInput('0') === 0 && parseJodInput('2') === 2000 && parseJodInput('١٫٥') === 1500, 'parser still serves the Admin money fields');
 
-section('Commission ledger (owner 2026-11-25): one debit per delivered order');
+section('No money in the browser (owner 2026-12-06): commission and wallets are server-side only');
 const txBefore = S().walletTx.length;
-const legacyOrder = S().orders.find((x) => x.status === 'on_the_way' && x.commissionFils === undefined)!;
+const legacyOrder = S().orders.find((x) => x.status === 'on_the_way')!;
 S().advanceDelivery(legacyOrder.id, legacyOrder.captainId!);
-check(S().walletTx.length === txBefore, 'an order accepted before commission existed is never charged');
+check(S().walletTx.length === txBefore, 'a delivery records no wallet entry in the browser');
 const charged = S().orders.find((x) => x.id === o.id)!;
-const debits = S().walletTx.filter((t) => t.type === 'commission_debit' && t.orderId === o.id);
-check(charged.commissionBp === 2000 && debits.length === 1 && debits[0].amount === -commissionFils(charged.deliveryPrice, 2000), 'the order delivered above has exactly one 20% debit of its fee snapshot');
+check(charged.commissionBp === undefined && charged.commissionFils === undefined && !S().walletTx.some((t) => t.orderId === o.id), 'accepting and delivering an order fixes no commission and posts no debit in the browser');
 
 section('Sub-areas (CR v1.4 §1.2)');
 const parentRes = S().createZone({ governorateId: 'amman', name: 'ضاحية الاختبار', aliases: [] });

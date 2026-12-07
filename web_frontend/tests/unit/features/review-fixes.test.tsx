@@ -14,7 +14,6 @@ import { LoginPage } from '@/features/auth/LoginPage';
 import { PASSWORD_REQUIRED, USERNAME_REQUIRED } from '@/features/auth/components/LoginForm';
 import { SupportContactList } from '@/features/support/SupportContacts';
 import { OrderStatusBadge } from '@/shared/components/StatusBadge';
-import { MapLegend } from '@/shared/components/map/MapLegend';
 import { IconAction } from '@/shared/components/ui';
 
 beforeEach(() => {
@@ -85,11 +84,6 @@ describe('phase 4 — merchant wording', () => {
 });
 
 describe('phase 5 — admin polish', () => {
-  it('#20 the map legend starts collapsed', () => {
-    const { container } = render(<MapLegend />);
-    expect(container.querySelector('details')).not.toHaveAttribute('open');
-  });
-
   it('#22 icon actions show their label as a hover tooltip', () => {
     render(<IconAction icon={<svg />} label="شحن المحفظة" onClick={() => {}} />);
     expect(screen.getByRole('button', { name: 'شحن المحفظة' })).toHaveAttribute('title', 'شحن المحفظة');

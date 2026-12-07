@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Pencil, Wallet } from 'lucide-react';
 import { useAppStore } from '@/app/state';
-import { useCaptainViews, useNow, type CaptainView } from '@/shared/hooks/application';
+import { useCaptainViews, useNow } from '@/shared/hooks/application';
 import type { Captain } from '@/domain/types';
-import { formatMoney } from '@/domain/money';
 import { describeReasons } from '@/domain/eligibility';
 import { Button, Card, DetailRow, Drawer, Toggle } from '@/shared/components/ui';
 import { CaptainStatusBadge, FreshnessBadge, OrderStatusBadge } from '@/shared/components/StatusBadge';
@@ -12,17 +12,15 @@ import { CaptainTripHistory } from './CaptainTripHistory';
 import { CaptainRatingForm } from './CaptainRatingForm';
 import { CaptainStatusDialog } from './CaptainStatusDialog';
 
-/** Captain details: account, wallet, eligibility, 3-day trips, rating and deliveries. */
+/** Captain details: account, eligibility, 3-day trips, rating and deliveries. The wallet lives on the server («محافظ الكباتن»). */
 export function CaptainDetailDrawer({
   captainId,
   onClose,
   onEdit,
-  onRecharge,
 }: {
   captainId: string | null;
   onClose: () => void;
   onEdit: (c: Captain) => void;
-  onRecharge: (v: CaptainView) => void;
 }) {
   const now = useNow(2000);
   const views = useCaptainViews(now);
@@ -42,7 +40,9 @@ export function CaptainDetailDrawer({
       subtitle={<div className="flex flex-wrap gap-2"><CaptainStatusBadge status={view.opStatus} /><FreshnessBadge freshness={view.freshness} /></div>}
       footer={
         <>
-          <Button variant="outline" icon={<Wallet className="h-4 w-4" />} onClick={() => onRecharge(view)}>شحن المحفظة</Button>
+          <Link to="/admin/wallets" className="inline-flex h-10 items-center gap-2 rounded-xl border border-cream-deep bg-white px-4 text-sm font-bold hover:bg-cream focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary-300">
+            <Wallet className="h-4 w-4" aria-hidden /> محفظة الكباتن
+          </Link>
           <Button variant="outline" icon={<Pencil className="h-4 w-4" />} onClick={() => onEdit(c)}>تعديل</Button>
         </>
       }
@@ -53,7 +53,6 @@ export function CaptainDetailDrawer({
       <Card className="px-4 py-2">
         <dl className="divide-y divide-cream-dark">
           <DetailRow label="الهاتف"><span dir="ltr">{c.phone}</span></DetailRow>
-          <DetailRow label="رصيد المحفظة">{formatMoney(view.balance)}</DetailRow>
           <DetailRow label="الأهلية">{view.eligibility.eligible ? 'مؤهل لاستقبال العروض' : describeReasons(view.eligibility.reasons)}</DetailRow>
           <DetailRow label="آخر موقع">{c.lastLocation ? `${formatRelative(c.lastLocation.recordedAt, now)} (محاكاة)` : '—'}</DetailRow>
           <DetailRow label="تاريخ التسجيل">{formatDate(c.createdAt)}</DetailRow>

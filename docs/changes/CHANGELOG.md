@@ -2,11 +2,21 @@
 
 Every change records: what changed, the decision (if any), the owning document, implementation status and verification. Database changes also update [`../database/EVOLUTION.md`](../database/EVOLUTION.md).
 
-<<<<<<< HEAD
-## 2026-12-02 — local web startup restored
+## 2026-12-06 — wallet recharge/debit server-only, live map from the server, web Captain portal removed (D-A104–D-A106)
 
-Resolved committed merge conflicts that prevented Vite from loading the web app. Confirmed the Admin areas page in Chrome at `http://localhost:5173/`. [Task record](2026-12-02-local-web-startup.md) · [Web status](../frontend/web/IMPLEMENTATION_STATUS.md).
-=======
+Task record: **[`2026-12-06-wallet-debit-live-map-web.md`](2026-12-06-wallet-debit-live-map-web.md)**. New owner decisions D-A104–D-A106 ([register §1.9](../../mobile_frontend/docs/decisions/ARCHITECTURAL_DECISIONS.md)); D-A84 is partly superseded (the recharge limit is now ≤ 5 JOD per transaction). Not committed, not pushed and not deployed. **No backend file was edited:** the routes are a [proposal](../backend/proposals/2026-12-06-wallet-location-contracts.md).
+
+- **Web:**
+  - «محافظ الكباتن» has (+) recharge and (−) debit on the server API, with an expected-balance preview, confirmation and an idempotency key. The browser ledger and commission were removed.
+  - «أرباح شهم» and the commission rate show «بانتظار ربط الخدمة».
+  - The live map shows Available Captains without an order at server positions; Google Maps is used when `VITE_GOOGLE_MAPS_API_KEY` is set, OpenStreetMap otherwise.
+  - The `/captain` portal was removed and Captain web sign-in is refused.
+  - The «إضافة تاجر» pickup map uses Google Maps + Places search + reverse geocoding when a key is set; the current map is kept and labelled otherwise.
+  - The Admin sidebar «الكباتن» is now an expandable group: «قائمة الكباتن» + «طلبات تسجيل الكباتن», with no separate top-level item.
+- **Architecture audit:** [`../quality/ARCHITECTURE_AUDIT_2026-12-06.md`](../quality/ARCHITECTURE_AUDIT_2026-12-06.md). The web layers are compliant. Backend gaps were reported to its owner and not changed.
+- **Open:** the customer-location map conflicts with D-A88 and D-A94 and awaits an owner decision.
+- **Verification:** typecheck clean; 781 passed, 2 skipped; coverage 94.59% statements; build passes; backend `dotnet build` passes (integration tests not run: no test database).
+
 ## 2026-12-06 — frontend API integration and Swagger UI
 
 Task record: **[`2026-12-06-frontend-api-integration-and-swagger.md`](2026-12-06-frontend-api-integration-and-swagger.md)**. No decision changed. Not committed, not pushed and not deployed; no Render service exists.
@@ -50,7 +60,10 @@ Task record: **[`2026-12-06-captain-registration-review.md`](2026-12-06-captain-
 ## 2026-12-05 — hosted Staging database prepared
 
 GitHub branch `staging` was verified at `4cf748c`. Applied R1 and R2 to the isolated Neon database `shahm_staging`. Render deployment is pending access to the private repository. [2026-12-05-hosted-staging-progress.md](2026-12-05-hosted-staging-progress.md).
->>>>>>> origin/merge/yousef-omar
+
+## 2026-12-02 — local web startup restored
+
+Resolved committed merge conflicts that prevented Vite from loading the web app. Confirmed the Admin areas page in Chrome at `http://localhost:5173/`. [Task record](2026-12-02-local-web-startup.md) · [Web status](../frontend/web/IMPLEMENTATION_STATUS.md).
 
 ## 2026-12-05 — backend R2: Catalogue, Merchants, coverage/pricing, Captain administration
 

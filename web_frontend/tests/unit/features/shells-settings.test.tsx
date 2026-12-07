@@ -39,6 +39,8 @@ function renderAdmin(path: string) {
         <Route path="/admin" element={<AdminLayout />}>
           <Route index element={<p>لوحة</p>} />
           <Route path="settings" element={<AdminSettingsPage />} />
+          <Route path="captains" element={<p>صفحة الكباتن</p>} />
+          <Route path="captain-registrations" element={<p>صفحة طلبات التسجيل</p>} />
         </Route>
       </Routes>
     </MemoryRouter>,
@@ -115,11 +117,46 @@ describe('Merchant settings', () => {
 describe('Admin shell and settings', () => {
   beforeEach(() => useSession.getState().signIn({ role: 'admin', id: 'admin' }));
 
+  it('«الكباتن» is one expandable group holding the Captains list and the registration requests, each once', async () => {
+    renderAdmin('/admin');
+    const nav = within(screen.getByTestId('shell-sidebar')).getByRole('navigation', { name: 'التنقل الرئيسي للإدارة' });
+    const toggle = within(nav).getByRole('button', { name: 'الكباتن' });
+    expect(within(nav).getAllByRole('button', { name: 'الكباتن' })).toHaveLength(1);
+    expect(within(nav).queryByRole('link', { name: 'طلبات تسجيل الكباتن' })).toBeNull();
+    expect(document.getElementById(toggle.getAttribute('aria-controls')!)).not.toBeVisible();
+
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const group = within(nav).getByRole('list', { name: 'الكباتن' });
+    expect(within(group).getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+      ['قائمة الكباتن', '/admin/captains'],
+      ['طلبات تسجيل الكباتن', '/admin/captain-registrations'],
+    ]);
+    expect(within(nav).getAllByRole('link', { name: 'طلبات تسجيل الكباتن' })).toHaveLength(1);
+
+    await userEvent.click(within(group).getByRole('link', { name: 'طلبات تسجيل الكباتن' }));
+    expect(screen.getByText('صفحة طلبات التسجيل')).toBeInTheDocument();
+    expect(within(group).getByRole('link', { name: 'طلبات تسجيل الكباتن' })).toHaveAttribute('aria-current', 'page');
+
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('opening a Captains page directly keeps the group expanded with that child active', () => {
+    renderAdmin('/admin/captains');
+    const nav = within(screen.getByTestId('shell-sidebar')).getByRole('navigation', { name: 'التنقل الرئيسي للإدارة' });
+    expect(within(nav).getByRole('button', { name: 'الكباتن' })).toHaveAttribute('aria-expanded', 'true');
+    expect(within(nav).getByRole('link', { name: 'قائمة الكباتن' })).toHaveAttribute('aria-current', 'page');
+    expect(within(nav).getByRole('link', { name: 'طلبات تسجيل الكباتن' })).not.toHaveAttribute('aria-current');
+  });
+
   it('keeps every Admin destination, the broadcast pill and notifications, without a header «خروج»', () => {
     renderAdmin('/admin');
     const nav = within(screen.getByTestId('shell-sidebar')).getByRole('navigation', { name: 'التنقل الرئيسي للإدارة' });
     const labels = within(nav).getAllByRole('link').map((a) => a.textContent?.replace(/\d+$/, ''));
-    expect(labels).toEqual(['لوحة التحكم', 'مركز التوزيع', 'الخريطة الحية', 'الطلبات', 'التجار', 'الكباتن', 'طلبات تسجيل الكباتن', 'مناطق التوصيل', 'أسعار التجار', 'محافظ الكباتن', 'الإعدادات']);
+    // «الكباتن» is a collapsed group here; its two links are inside it (owner 2026-12-06 §15).
+    expect(labels).toEqual(['لوحة التحكم', 'مركز التوزيع', 'الخريطة الحية', 'الطلبات', 'التجار', 'مناطق التوصيل', 'أسعار التجار', 'محافظ الكباتن', 'الإعدادات']);
+    expect(within(nav).getByRole('button', { name: 'الكباتن' })).toHaveAttribute('aria-expanded', 'false');
     const header = screen.getByRole('banner');
     expect(within(header).getByRole('button', { name: /البث العام للطلبات/ })).toBeInTheDocument();
     expect(within(header).getByRole('button', { name: /التنبيهات التشغيلية/ })).toBeInTheDocument();
