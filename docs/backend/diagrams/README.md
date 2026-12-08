@@ -11,6 +11,12 @@ Reviewed 2026-12-05 against the [project conversation](https://chatgpt.com/s/cx_
 
 Open the .drawio files in draw.io. The diagram contents pages link to the relevant views.
 
+## Live Admin Merchant management (2026-12-08)
+
+Open both editable files at **00 START** and follow the **Admin Merchants** links. The ERD has 15 pages. Its focused R4 view shows the tables and query projections used by the live directory, branch orders and price-copy history. The Class Diagram has 129 pages. Its implemented commands and reads views show the current React wiring, C# endpoints, DTOs, Orders read port and pricing contracts. Earlier R1, R2, R3 and R4.1 pages describe their dated baselines or proposed designs.
+
+Use the [implementation and review record](../../changes/2026-12-08-admin-merchant-management.md) for current behaviour and the [screenshot study](../../changes/2026-12-08-admin-merchant-design-review.md) for the original plan. The [catalog-generated implemented R4 ERD](../../database/erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-06_R4-orders.drawio) remains the physical baseline.
+
 ## Target design and implemented scope
 
 - R4.1 ERD describes 32 proposed storage tables, six derived read models, 305 fields including read-model fields, and 63 target foreign-key relationships. Use the [R4.1 schema and data reference](../../../backend/shahm/docs/01_ERD_R4_1.md) for structures and constraints. The embedded Auth R1 page reproduces the [implemented R1 ERD](../../database/erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-04_R1-auth.drawio) generated from the migrated database catalog. The current implemented schema (R1 + R2) is the separate [R2 diagram](../../database/erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-05_R2-catalogue.drawio); see [`SCHEMA.md`](../../database/SCHEMA.md#implemented-subset--migration-cataloguemerchantspricingr2-2026-12-05-localtest).

@@ -1,6 +1,41 @@
 # Changelog
 
+## 2026-12-08 — Admin Merchant management design review
+
+- Compared the five Admin Merchant screenshots with the prototype, active contracts, R4 database schema and design documentation. Existing provisioning, editing, catalogue and pricing endpoints were confirmed in local Swagger; real Admin web integration, branch-order reads, counters and copy-history behavior are mapped for implementation.
+- Added one focused editable ERD page and two Class Diagram views. See the [design review and verification record](2026-12-08-admin-merchant-design-review.md).
+
 Every change records: what changed, the decision (if any), the owning document, implementation status and verification. Database changes also update [`../database/EVOLUTION.md`](../database/EVOLUTION.md).
+
+## 2026-12-08 — Live Admin Merchant management
+
+Task record: **[`2026-12-08-admin-merchant-management.md`](2026-12-08-admin-merchant-management.md)** (design review [`2026-12-08-admin-merchant-design-review.md`](2026-12-08-admin-merchant-design-review.md)). Backend and web. No migration. Not committed.
+
+- **API:**
+  - New: a paged Merchant directory, a Merchant username change (gated like creation), Admin branch order reads, and price-copy history.
+  - `AdminMerchantDto` gains labels and order totals.
+  - The profile edit takes an optional stale-save guard.
+  - The pickup edit creates a missing pickup.
+  - Price copy takes a `mode` (`overwrite` default, `fill_missing`). [Contract](../backend/API_CONTRACTS.md#implemented--admin-merchant-management-2026-12-08).
+- **Web:**
+  - New real Admin pages: «التجار» (`/admin/merchants`), branch orders and per-branch areas and prices.
+  - Write behaviour: create, separate business and pickup saves, separate commercial and sign-in statuses, rename, password reset, coverage, price and copy, all with same-key retries.
+- **Conflicts recorded:** the Captain rename vs the D-P45 gate; the "open orders" definition; the audit index not added.
+- **Verification:**
+  - Backend 138/138.
+  - Web: `npm test` 878 passed, 1 failed (pre-existing brand test), 5 skipped; typecheck and build pass; coverage 96.08 / 93.77 / 96.58 / 98.07.
+  - Swagger UI and browser runs on an isolated database passed.
+
+## 2026-12-08 — Live Merchant «دعم شهم» no longer shows demo contacts
+
+Task record: **[`2026-12-08-live-merchant-support.md`](2026-12-08-live-merchant-support.md)**. Web only. Not committed.
+
+- The live portal's «تواصل مع شهم» dialog shows the neutral «قنوات التواصل مع شهم غير متاحة بعد» state until the API serves verified contacts (`SupportContactsUnavailable`).
+- The demo portal still shows the demo's configured contacts.
+- **Verification:**
+  - Related suites: 77 passed.
+  - `npm test`: 838 passed, 1 failed (pre-existing brand test), 5 skipped.
+  - Typecheck passes.
 
 ## 2026-12-07 — Admin login follow-up: restore outcome, demo boundary, cleanup
 

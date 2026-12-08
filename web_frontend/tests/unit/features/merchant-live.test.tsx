@@ -21,6 +21,7 @@ import { LiveMerchantAreasPage } from '@/features/merchant/live/LiveMerchantArea
 import { LiveMerchantSettingsPage } from '@/features/merchant/live/LiveMerchantSettingsPage';
 import { DISPATCH_NOT_CONNECTED, NO_ACTIVE_DELIVERIES, ORDER_OUTCOME_UNKNOWN, ORDER_OUTCOME_UNKNOWN_NOTICE } from '@/features/merchant/live/messages';
 import { toast } from '@/shared/components/toast';
+import { useAppStore } from '@/app/state';
 import { ADMIN_USER, fakeSession, MERCHANT_USER, wiring } from './backendFakes';
 
 vi.mock('@/shared/components/map/BaseMap', () => ({
@@ -343,6 +344,18 @@ describe('«طلب كابتن» on the server', () => {
     expect(screen.queryByLabelText(/منطقة التوصيل/)).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'إعادة المحاولة' }));
     expect(await screen.findByLabelText(/منطقة التوصيل/)).toBeEnabled();
+  });
+});
+
+describe('«دعم شهم» in the live portal (2026-12-08)', () => {
+  it('shows the unavailable state even when the demo has support contacts configured', async () => {
+    useAppStore.setState({ supportContacts: [{ id: 's1', channel: 'whatsapp', label: 'واتساب الدعم التجريبي', value: '0791234567', enabled: true, order: 1 }] } as never);
+    mount('/merchant/live', { client: fakeSession(MERCHANT_USER), merchant: fakeMerchantPort() });
+    await userEvent.click(within(await screen.findByTestId('shell-sidebar')).getByRole('button', { name: 'دعم شهم' }));
+    const dialog = screen.getByRole('dialog', { name: 'تواصل مع شهم' });
+    expect(dialog).toHaveTextContent('قنوات التواصل مع شهم غير متاحة بعد');
+    expect(dialog).not.toHaveTextContent('واتساب الدعم التجريبي');
+    expect(within(dialog).queryByRole('link')).not.toBeInTheDocument();
   });
 });
 

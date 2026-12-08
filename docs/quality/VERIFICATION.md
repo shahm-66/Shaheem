@@ -2,6 +2,77 @@
 
 Record actual runs only, with the date, the command and the result. Planned checks are labelled as planned.
 
+## 2026-12-08 — Live Admin Merchant management (task [`../changes/2026-12-08-admin-merchant-management.md`](../changes/2026-12-08-admin-merchant-management.md))
+
+**Environment:**
+- macOS, .NET SDK 10.0.403, Node 24.14, PostGIS container `shahm-pg-postgis-test` (PostgreSQL 18.6) on `127.0.0.1:55433`. Docker Desktop was started for this run.
+- Isolated API on 5149, Vite on 5199, Chrome 158 headless with a throwaway profile.
+- The API on 5147 was not touched. It now runs as PID 38618 rather than the 58300 seen earlier, a restart outside this session.
+- Synthetic passwords came from session-scratch files (mode 600) and were deleted afterwards.
+
+**Nothing was committed, pushed or deployed.**
+
+| Scope | Command / method | Result |
+|---|---|---|
+| Backend baseline | From `backend/`: `SHAHM_TEST_POSTGRES="Host=127.0.0.1;Port=55433;Username=shahm_test;Database=postgres" dotnet test --project tests/Integration/Shahm.IntegrationTests.csproj` | First attempt: 126 failed because Docker was not running. After `docker start shahm-pg-postgis-test`: **127 passed** |
+| New backend tests | Same command with `-- --filter-class "*AdminMerchantManagementTests"` | **11 passed** (after fixing four test-side mistakes: category label «مطاعم», the browser `Origin` on Merchant logins, lower-case normalized names, a non-selectable category) |
+| Full backend suite | Same command | **138 passed, 0 failed, 0 skipped**; `dotnet build` 0 warnings, 0 errors |
+| Web focused | From `web_frontend/`: `npx vitest run tests/unit/features/admin-merchants.test.tsx tests/unit/infrastructure/data/api/admin-merchants-api.test.ts tests/unit/infrastructure/data/api/admin-merchants-repository.test.ts` | 15 + 4 + 24 passed |
+| Typecheck | `npx tsc --noEmit` | exit 0 |
+| Full web tests | `npm test` | **878 passed, 1 failed** (pre-existing `login-dashboard-brand` brand-copy test, unchanged), 5 skipped |
+| Coverage | `npx vitest run --coverage --exclude tests/unit/features/login-dashboard-brand.test.tsx` | 96.08 / 93.77 / 96.58 / 98.07 (thresholds met). An earlier run failed the 90% functions floor at 88.03% until adapter tests were added |
+| Build | `npm run build` | Succeeded |
+| Scratch database | `CREATE DATABASE shahm_merchant_e2e`; `dotnet ef database update --connection "…Database=shahm_merchant_e2e"`; `bootstrap-admin --username e2e_admin --database shahm_merchant_e2e --password-stdin < <file>` | Migrated to R4, no new migration; Admin created |
+| Local API | From `backend/`: `ConnectionStrings__Shahm="…Database=shahm_merchant_e2e" ASPNETCORE_ENVIRONMENT=Development dotnet run --project shahm/shahm.csproj --no-launch-profile --urls http://localhost:5149` | `/health/live` 200 |
+| Swagger UI | `http://localhost:5149/swagger`. CDP script: authorize via Swagger UI's `preauthorizeApiKey('bearer', …)` (not persisted), then for each operation open it, type its parameters and body, press Execute, and read Swagger's own response table | See «Swagger UI results» below this table |
+| Browser | `VITE_SHAHM_API_BASE_URL=http://localhost:5149 npx vite --port 5199 --strictPort`. CDP script on the real screens | See «Browser results» below |
+| Logs | Keyword and fixed-string search for each synthetic password in the API log, the Vite log and both script outputs | 0 matches |
+| Cleanup | Stopped the API, Vite and Chrome; `DROP DATABASE shahm_merchant_e2e WITH (FORCE)`; deleted the password files, API log and Chrome profile | Done |
+
+**Swagger UI results:**
+- **Catalogue:** `CreateGovernorate` 201, `CreateArea` 201.
+- **Create:** `CreateMerchant` 201, and the generated request carried `Idempotency-Key` and `Authorization: Bearer`; no password in the answer. The same key resent → 201 with the same `merchantId`.
+- **Reads:** `ListMerchantDirectory` 200 (found, with label); `GetMerchant` 200 (governorate name, `orderCount` 0).
+- **Status edits:** `UpdateMerchant` commercial off 200 (`loginActive` still true). The stale `expectedUpdatedAt` → 409 `concurrent_update` / `merchant_changed`. `SetAccountStatus` off and on, 200 each.
+- **Pricing:** `SetMerchantCoverage` 200; `SetMerchantPrice` 2500 → 200, orderable; 2250 → 400 `delivery_fee_step`; `GetMerchantPricing` 200.
+- **Other reads:** `ListMerchantOrders` 200; `ListPricingCopyHistory` 200.
+- **Rename:** `RenameMerchantAccount` 200 (same `userId`).
+
+The missing-key case was not repeatable in Swagger UI (it keeps the last typed key). The integration tests cover the full error matrix.
+
+**Browser results:**
+- **Directory:** the Admin signs in, and «التجار» is in the sidebar.
+- **Create:** filled the form (governorate, area, map tap and place point, username, password) → banner «تم إنشاء …». No password in local or session storage.
+- **Reload:** after a reload, the search finds the row (label, governorate, phone and status from PostgreSQL). The «الطلبات موقوفة» filter hides it.
+- **Drawer:** map marker, username, server counters, both switches.
+- **Statuses:** commercial off (confirmed) → «الطلبات موقوفة»; login off (confirmed) → «الدخول موقوف», and a sign-in then got 401; both re-enabled.
+- **Edit:** the business save and the pickup save each confirmed separately.
+- **Before pricing:** the new branch signed in and `orderingAvailable` was false (`no_orderable_destination`).
+- **Pricing:** covered one area; 2.250 refused locally; 2.500 saved; the row shows «2.50 د.أ متاحة».
+- **Order:** the branch then ordered `SH-10001`, and the Admin orders page showed «SH-10001 بانتظار التوزيع … 2.50 د.أ».
+- **Copy:** fill-missing preview «جديد: 1 …», confirmed; the history shows «إكمال الناقص»; coverage unchanged.
+- **Separation:** `/admin/orders` showed the real-area notice; at 375 px there was no horizontal overflow; the branch signed in at `/merchant/connect` and opened `/merchant/live`.
+- **Storage:** no token or password in storage.
+- **Console:** no errors in the final run. One earlier run logged a single bare «Uncaught» with no details, which did not reproduce.
+
+**Not run:**
+- Flutter (unchanged).
+- Hosted environments.
+- A browser `5xx` or Staging gate (covered by unit tests).
+
+## 2026-12-08 — Live Merchant «دعم شهم» without demo contacts (task [`../changes/2026-12-08-live-merchant-support.md`](../changes/2026-12-08-live-merchant-support.md))
+
+**Nothing was committed, pushed or deployed. Web only; no API or database used.**
+
+| Scope | Command / method | Result |
+|---|---|---|
+| Related suites | From `web_frontend/`: `npx vitest run tests/unit/features/merchant-live.test.tsx tests/unit/features/shells-settings.test.tsx tests/unit/features/review-fixes.test.tsx tests/unit/features/admin-login.test.tsx` | **77 passed**. New tests:<br>- live dialog with a demo contact configured → «قنوات التواصل مع شهم غير متاحة بعد», no link;<br>- demo dialog → the demo contact as a `https://wa.me/…` link |
+| Mutation check | Live dialog temporarily back on `SupportContactList` | The live test failed (1), as expected; restored |
+| Typecheck | `npx tsc --noEmit` | exit 0 |
+| Full tests | `npm test` | **838 passed, 1 failed** (pre-existing `login-dashboard-brand` brand-copy test, unchanged), 5 skipped |
+
+**Not run:** browser check and live API tests (component swap only, no API call).
+
 ## 2026-12-07 — Admin login follow-up: restore outcome, demo boundary, cleanup (task [`../changes/2026-12-07-web-admin-login.md`](../changes/2026-12-07-web-admin-login.md))
 
 **Environment:**

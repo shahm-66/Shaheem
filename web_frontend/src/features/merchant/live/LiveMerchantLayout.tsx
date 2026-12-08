@@ -8,7 +8,7 @@ import { Button, Card, Dialog } from '@/shared/components/ui';
 import { AppShell, type ShellNavItem } from '@/shared/components/layout/AppShell';
 import { FullPageStatus } from '@/shared/components/layout/FullPageStatus';
 import { SessionCheckUnavailable } from '@/shared/components/layout/SessionCheckUnavailable';
-import { SupportContactList } from '@/features/support/SupportContacts';
+import { SupportContactsUnavailable } from '@/features/support/SupportContactsUnavailable';
 import type { LiveMerchantContext } from './LiveMerchantContext';
 import { merchantReadMessage } from './messages';
 import { useMerchantRead } from './useMerchantRead';
@@ -80,7 +80,8 @@ function SignedInShell({ context }: { context: Omit<LiveMerchantContext, 'accoun
     <AppShell brand={<Identity account={account} />} mobileBrand={<Identity account={account} compact />} nav={nav} navLabel="تنقل بوابة التاجر">
       <Outlet context={{ ...context, account } satisfies LiveMerchantContext} />
       <Dialog open={supportOpen} onClose={() => setSupportOpen(false)} title="تواصل مع شهم" description="قنوات الدعم الرسمية">
-        <SupportContactList />
+        {/* No verified live support source yet: never the prototype's contacts (2026-12-08). */}
+        <SupportContactsUnavailable />
       </Dialog>
     </AppShell>
   );

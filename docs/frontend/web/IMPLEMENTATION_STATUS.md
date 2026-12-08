@@ -1,6 +1,14 @@
-# Web implementation status (2026-12-07)
+# Web implementation status (2026-12-08)
 
-Branch `merge/yousef-omar` (fast-forwarded from `feat/area-bundles-2026-12-02`). Latest verification (2026-12-07, Admin login follow-up): `npx tsc --noEmit` passed; `npm test` → **836 passed, 1 failed** (the pre-existing brand-copy test), 5 skipped (the opt-in live tests); `npm run build` passed; coverage without the brand test 95.97 / 93.46 / 96.07 / 98.00; live API 5/5; browser checks, including an API outage and recovery, passed against an isolated local API. Log: [`../../quality/VERIFICATION.md`](../../quality/VERIFICATION.md).
+Branch `merge/yousef-omar`. Latest verification (2026-12-08, live Admin Merchant management): `npx tsc --noEmit` passed; `npm test` → **878 passed, 1 failed** (the pre-existing brand-copy test), 5 skipped (opt-in live tests); `npm run build` passed; coverage without the brand test 96.08 / 93.77 / 96.58 / 98.07; browser run against an isolated local API passed. Log: [`../../quality/VERIFICATION.md`](../../quality/VERIFICATION.md).
+
+## Changed on 2026-12-08 — Live Admin Merchant management ([task](../../changes/2026-12-08-admin-merchant-management.md))
+
+- **Screens:** the real Admin area gains «التجار» (`/admin/merchants`), the branch orders page and the per-branch areas and prices page (`features/admin/live/merchants/`).
+- **Layers:** `application/adminMerchants.ts`, `modules/adminMerchants/adminMerchantsApi.ts`, `repositories/adminMerchantsRepository.ts`, wired as `BackendWiring.adminMerchants`.
+- **Writes:** every write keeps its key and exact body until the outcome is known (`useWriteAttempt`).
+- **Tests:** `admin-merchants.test.tsx` (15), `admin-merchants-api.test.ts` (4), `admin-merchants-repository.test.ts` (24). `admin-login.test.tsx` expects the new nav item.
+- **Demo:** `/demo/admin/merchants` is unchanged.
 
 ## Changed on 2026-12-07 — Admin login follow-up ([task](../../changes/2026-12-07-web-admin-login.md#follow-up-2026-12-07-shahm_web_admin_login_follow_up_for_claudemd))
 

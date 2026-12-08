@@ -25,4 +25,9 @@ This portal sits alongside the demo portal above and never shares data with it. 
 | `/merchant/live/areas` | `LiveMerchantAreasPage.tsx` | The server's orderable destinations (search, print). Failed, empty and blocked states are distinct |
 | `/merchant/live/settings` | `LiveMerchantSettingsPage.tsx` | Read-only account, including «رقم المستخدم» (`U-…`, D-A106). The pickup area name is not sent by the server yet, so the row says so. Map only for a real point. Sign-out behind «تأكيد تسجيل الخروج» |
 
+**«دعم شهم» (2026-12-08, [task](../../changes/2026-12-08-live-merchant-support.md)).** The live portal keeps its «دعم شهم» entry and the «تواصل مع شهم» dialog.
+- The dialog shows the neutral «قنوات التواصل مع شهم غير متاحة بعد» state (`features/support/SupportContactsUnavailable.tsx`). The API serves no verified support contacts yet.
+- It never reads the prototype store, so contacts configured in the demo never appear here.
+- The demo portal (`MerchantLayout`, `SupportContactList`) still shows the demo's configured contacts, and shows the same unavailable state when it has none.
+
 One backend session per browser: signing in here replaces an Admin backend session in the same browser (shared refresh cookie). Open items (a stopped pickup area does not block, no pickup label, quote lifetime, goods amount shown with 2 decimals, dispatch and transitions for Slice C): see the task records.

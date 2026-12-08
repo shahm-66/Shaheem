@@ -73,7 +73,7 @@ These were raised in the first pass. The owner's follow-up brief settled items 1
 3. **Done: demo-to-real links removed** from the demo dashboard and the demo «الكباتن» page.
 4. **Done: real "Forgot password?"** now shows the generic instruction only. Demo contacts appear only on `/demo/login`.
 5. **Stale bookmarks.** Demo paths under `/admin/…` stay in the real area. Signed out, they go to `/login`; signed in, they show «هذه الصفحة غير موجودة في لوحة الإدارة الحية». They never redirect into the demo, which is at `/demo/admin/…`.
-6. **New, out of scope: the live Merchant portal's «دعم شهم» dialog** (`LiveMerchantLayout`) still lists support contacts from the demo store, through `SupportContactList`. It is outside this brief, which covered only the login's "Forgot password?". The same rule should apply there: no demo contacts in a real area until the API serves verified ones.
+6. **Fixed 2026-12-08 ([record](2026-12-08-live-merchant-support.md)): the live Merchant portal's «دعم شهم» dialog** (`LiveMerchantLayout`) still lists support contacts from the demo store, through `SupportContactList`. It is outside this brief, which covered only the login's "Forgot password?". The same rule should apply there: no demo contacts in a real area until the API serves verified ones.
 
 ## Follow-up (2026-12-07): `SHAHM_WEB_ADMIN_LOGIN_FOLLOW_UP_FOR_CLAUDE.md`
 

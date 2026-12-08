@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Shahm.Modules.Accounts.Domain;
 using Shahm.Modules.Catalogue.Domain;
@@ -35,20 +36,51 @@ public sealed record MerchantPricingView(Guid MerchantId, PricingCounters Counte
 /// <summary>Result of a coverage change.</summary>
 public sealed record CoverageReceipt(Guid MerchantId, int Added, int Removed, int CoveredCount);
 
-/// <summary>Price copy preview input: the source Merchant (must differ from the target).</summary>
-public sealed record PricingCopyDraft(Guid? SourceMerchantId);
+/// <summary>
+/// Price copy modes (2026-12-08; the prototype's «إكمال الناقص» and «استبدال»). Both add the source's
+/// prices for destinations the target has no price for. <see cref="Overwrite"/> also replaces target
+/// prices that differ from the source; <see cref="FillMissing"/> keeps them. Neither enables coverage
+/// nor removes a target-only price (D-A95). An omitted mode is <see cref="Overwrite"/>, the behaviour
+/// of every copy before modes existed.
+/// </summary>
+public static class PricingCopyModes
+{
+    /// <summary>Replace differing target prices with the source's.</summary>
+    public const string Overwrite = "overwrite";
+    /// <summary>Add missing prices only; existing target prices are kept.</summary>
+    public const string FillMissing = "fill_missing";
+}
 
-/// <summary>Price copy confirm input: the source plus the plan version returned by the preview.</summary>
-public sealed record CommitPricingCopyRequest(Guid? SourceMerchantId, string? PlanVersion);
+/// <summary>Price copy preview input: the source Merchant (must differ from the target) and the optional mode.</summary>
+public sealed record PricingCopyDraft(Guid? SourceMerchantId, string? Mode = null);
 
-/// <summary>One planned copy row: <c>new</c>, <c>update</c> or <c>same</c>.</summary>
+/// <summary>Price copy confirm input: the source, the plan version returned by the preview, and the same mode.</summary>
+public sealed record CommitPricingCopyRequest(Guid? SourceMerchantId, string? PlanVersion, string? Mode = null);
+
+/// <summary>
+/// One planned copy row: <c>new</c>, <c>update</c>, <c>same</c>, or <c>kept</c> (fill-missing mode:
+/// the target's different price stays).
+/// </summary>
 public sealed record PricingCopyRow(Guid AreaId, string Label, long SourceFeeFils, bool SourceActive, long? TargetFeeFils, bool? TargetActive, string Change);
 
-/// <summary>Preview of a price copy. Coverage is listed for information only and is never changed.</summary>
-public sealed record PricingCopyPlan(Guid SourceMerchantId, Guid TargetMerchantId, int New, int Updated, int Unchanged, IReadOnlyList<PricingCopyRow> Rows, string PlanVersion);
+/// <summary>
+/// Preview of a price copy. Coverage is listed for information only and is never changed.
+/// <see cref="Mode"/> and <see cref="Kept"/> were added 2026-12-08; the plan version covers the mode.
+/// </summary>
+public sealed record PricingCopyPlan(Guid SourceMerchantId, Guid TargetMerchantId, int New, int Updated, int Unchanged, IReadOnlyList<PricingCopyRow> Rows, string PlanVersion,
+    string Mode, int Kept);
 
 /// <summary>Result of a confirmed copy.</summary>
-public sealed record PricingCopyReceipt(Guid SourceMerchantId, Guid TargetMerchantId, int New, int Updated, int Unchanged);
+public sealed record PricingCopyReceipt(Guid SourceMerchantId, Guid TargetMerchantId, int New, int Updated, int Unchanged, string Mode, int Kept);
+
+/// <summary>
+/// One confirmed price copy into this Merchant, read from the audit trail (2026-12-08). Only the
+/// counts, mode, source and actor are exposed, never raw audit data. <see cref="Mode"/> and
+/// <see cref="Kept"/> are null for copies made before modes existed (they behaved as overwrite).
+/// <see cref="SourceStoreName"/> is the source branch's current name.
+/// </summary>
+public sealed record PricingCopyHistoryEntry(
+    DateTimeOffset CopiedAt, Guid? SourceMerchantId, string? SourceStoreName, string? ActorUsername, int New, int Updated, int Unchanged, string? Mode, int? Kept);
 
 /// <summary>An orderable destination as the Merchant sees it (no Admin data).</summary>
 public sealed record DestinationDto(Guid AreaId, string Label, long DeliveryFeeFils);
@@ -91,7 +123,13 @@ public static class PricingEndpoints
             .Produces<PricingCopyPlan>().WithProblems(ApiProblems.InvalidRequest, ApiProblems.ValidationFailed, ApiProblems.AuthenticationRequired, ApiProblems.InvalidSession, ApiProblems.Forbidden, ApiProblems.NotFound, ApiProblems.PayloadTooLarge, ApiProblems.UnsupportedMediaType, ApiProblems.ServiceUnavailable);
         pricing.MapPost("/pricing/copy", CommitCopyAsync).WithName("CommitPricingCopy").WithBodyLimit()
             .Produces<PricingCopyReceipt>().WithProblems([.. WriteProblems, ApiProblems.PreviewOutdated]);
+        pricing.MapGet("/pricing/copy-history", CopyHistoryAsync).WithName("ListPricingCopyHistory")
+            .WithSummary("The latest confirmed price copies into this Merchant (limit, default 20, at most 50)")
+            .Produces<PricingCopyHistoryEntry[]>().WithProblems(ReadProblems);
     }
+
+    /// <summary>Largest copy history read.</summary>
+    public const int MaxHistory = 50;
 
     /// <summary>Maps the Merchant destinations read.</summary>
     public static void MapMerchant(RouteGroupBuilder merchant) =>
@@ -290,10 +328,12 @@ public static class PricingEndpoints
     {
         if (RequestHelpers.ParseId(merchantId, "merchantId", http, out var target) is { } invalid) return invalid;
         if (body is null) return ApiProblems.Result(ApiProblems.InvalidRequest, http);
-        if (CopySourceError(body.SourceMerchantId, target) is { } error) return ApiProblems.Result(ApiProblems.ValidationFailed, http, error);
+        var errors = CopySourceError(body.SourceMerchantId, target) ?? [];
+        var mode = CopyMode(body.Mode, errors);
+        if (errors.Count > 0) return ApiProblems.Result(ApiProblems.ValidationFailed, http, errors);
         var source = body.SourceMerchantId!.Value;
         if (await db.Set<Merchant>().CountAsync(m => m.Id == source || m.Id == target, ct) != 2) return ApiProblems.Result(ApiProblems.NotFound, http);
-        return TypedResults.Ok(await CopyPlanAsync(db, source, target, ct));
+        return TypedResults.Ok(await CopyPlanAsync(db, source, target, mode, ct));
     }
 
     private static async Task<IResult> CommitCopyAsync(string merchantId, CommitPricingCopyRequest? body, HttpContext http,
@@ -303,21 +343,24 @@ public static class PricingEndpoints
         if (body is null) return ApiProblems.Result(ApiProblems.InvalidRequest, http);
         var errors = CopySourceError(body.SourceMerchantId, target) ?? [];
         if (string.IsNullOrWhiteSpace(body.PlanVersion)) errors["planVersion"] = ["plan_version_required"];
+        var mode = CopyMode(body.Mode, errors);
         if (errors.Count > 0) return ApiProblems.Result(ApiProblems.ValidationFailed, http, errors);
 
         var source = body.SourceMerchantId!.Value;
         var actor = http.Current();
-        return await runner.RunAsync(http, actor.UserId, "admin.pricing.copy", new { source, target, body.PlanVersion }, async ct =>
+        // The mode is fingerprinted only when sent, so a pre-mode caller keeps its exact fingerprint.
+        object fingerprint = body.Mode is null ? new { source, target, body.PlanVersion } : new { source, target, body.PlanVersion, mode };
+        return await runner.RunAsync(http, actor.UserId, "admin.pricing.copy", fingerprint, async ct =>
         {
             // Lock both Merchants in a fixed order so concurrent copies cannot deadlock.
             foreach (var id in new[] { source, target }.Order())
                 if (await LockMerchantAsync(db, id, ct) is null) return new ApiFailure(ApiProblems.NotFound);
-            var plan = await CopyPlanAsync(db, source, target, ct);
+            var plan = await CopyPlanAsync(db, source, target, mode, ct);
             if (!string.Equals(plan.PlanVersion, body.PlanVersion, StringComparison.Ordinal)) return new ApiFailure(ApiProblems.PreviewOutdated);
 
             var now = clock.GetUtcNow();
             var targetPrices = await db.Set<MerchantAreaPrice>().Where(p => p.MerchantId == target).ToDictionaryAsync(p => p.AreaId, ct);
-            foreach (var row in plan.Rows.Where(r => r.Change != "same"))
+            foreach (var row in plan.Rows.Where(r => r.Change is "new" or "update"))
             {
                 // An independent snapshot: the target row is its own record, later source edits do not follow it.
                 if (!targetPrices.TryGetValue(row.AreaId, out var price))
@@ -331,9 +374,9 @@ public static class PricingEndpoints
                 price.UpdatedByUserId = actor.UserId;
             }
             audit.Add(AuditTypes.PricesCopied, AuditTypes.Success, actor: actor.UserId, session: actor.SessionId, resourceType: "merchant",
-                resourceId: target.ToString("D"), changes: new { sourceMerchantId = source, plan.New, plan.Updated, plan.Unchanged });
+                resourceId: target.ToString("D"), changes: new { sourceMerchantId = source, plan.New, plan.Updated, plan.Unchanged, plan.Mode, plan.Kept });
             await db.SaveChangesAsync(ct);
-            return new CommandSuccess(StatusCodes.Status200OK, new PricingCopyReceipt(source, target, plan.New, plan.Updated, plan.Unchanged));
+            return new CommandSuccess(StatusCodes.Status200OK, new PricingCopyReceipt(source, target, plan.New, plan.Updated, plan.Unchanged, plan.Mode, plan.Kept));
         });
     }
 
@@ -342,11 +385,22 @@ public static class PricingEndpoints
         : source == target ? new() { ["sourceMerchantId"] = ["source_same_as_target"] }
         : null;
 
+    /// <summary>Reads the copy mode; null means <see cref="PricingCopyModes.Overwrite"/> (the original behaviour).</summary>
+    private static string CopyMode(string? raw, Dictionary<string, string[]> errors)
+    {
+        var mode = RequestHelpers.Clean(raw);
+        if (mode is null) return PricingCopyModes.Overwrite;
+        if (mode is PricingCopyModes.Overwrite or PricingCopyModes.FillMissing) return mode;
+        errors["mode"] = ["mode_invalid"];
+        return PricingCopyModes.Overwrite;
+    }
+
     /// <summary>
-    /// Plans copying every source price row onto the target. Target rows without a source row stay
-    /// as they are, and coverage is never touched (D-A95).
+    /// Plans copying the source's price rows onto the target under <paramref name="mode"/>. Target rows
+    /// without a source row stay as they are, and coverage is never touched (D-A95). The plan version
+    /// covers both price tables and the mode, so a preview made for one mode cannot confirm another.
     /// </summary>
-    private static async Task<PricingCopyPlan> CopyPlanAsync(ShahmDbContext db, Guid source, Guid target, CancellationToken ct)
+    private static async Task<PricingCopyPlan> CopyPlanAsync(ShahmDbContext db, Guid source, Guid target, string mode, CancellationToken ct)
     {
         var labels = await Destinations(db).ToDictionaryAsync(d => d.AreaId, d => d.Label, ct);
         var prices = await db.Set<MerchantAreaPrice>().AsNoTracking().Where(p => p.MerchantId == source || p.MerchantId == target).ToListAsync(ct);
@@ -354,12 +408,59 @@ public static class PricingEndpoints
         var rows = prices.Where(p => p.MerchantId == source).Select(s =>
         {
             targetByArea.TryGetValue(s.AreaId, out var t);
-            var change = t is null ? "new" : t.DeliveryFeeFils == s.DeliveryFeeFils && t.IsActive == s.IsActive ? "same" : "update";
+            var change = t is null ? "new"
+                : t.DeliveryFeeFils == s.DeliveryFeeFils && t.IsActive == s.IsActive ? "same"
+                : mode == PricingCopyModes.FillMissing ? "kept" : "update";
             return new PricingCopyRow(s.AreaId, labels.GetValueOrDefault(s.AreaId, ""), s.DeliveryFeeFils, s.IsActive, t?.DeliveryFeeFils, t?.IsActive, change);
         }).OrderBy(r => r.Label, StringComparer.Ordinal).ToList();
-        var version = PlanVersion.Compute(prices.Select(p => $"{p.MerchantId:N}|{p.AreaId:N}|{p.DeliveryFeeFils}|{p.IsActive}"));
+        var lines = prices.Select(p => $"{p.MerchantId:N}|{p.AreaId:N}|{p.DeliveryFeeFils}|{p.IsActive}");
+        // The original version string is kept for overwrite, so a pre-mode preview still confirms.
+        var version = PlanVersion.Compute(mode == PricingCopyModes.Overwrite ? lines : lines.Append("mode|" + mode));
         return new PricingCopyPlan(source, target, rows.Count(r => r.Change == "new"), rows.Count(r => r.Change == "update"),
-            rows.Count(r => r.Change == "same"), rows, version);
+            rows.Count(r => r.Change == "same"), rows, version, mode, rows.Count(r => r.Change == "kept"));
+    }
+
+    private static async Task<IResult> CopyHistoryAsync(string merchantId, HttpContext http, ShahmDbContext db, CancellationToken ct, string? limit = null)
+    {
+        if (RequestHelpers.ParseId(merchantId, "merchantId", http, out var id) is { } invalid) return invalid;
+        var take = 20;
+        if (!string.IsNullOrWhiteSpace(limit) && (!int.TryParse(limit, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out take) || take < 1 || take > MaxHistory))
+            return ApiProblems.Result(ApiProblems.ValidationFailed, http, new Dictionary<string, string[]> { ["limit"] = ["limit_invalid"] });
+        if (!await db.Set<Merchant>().AnyAsync(m => m.Id == id, ct)) return ApiProblems.Result(ApiProblems.NotFound, http);
+
+        var resourceId = id.ToString("D");
+        var events = await (from e in db.Set<AuditEvent>().AsNoTracking()
+                            where e.EventType == AuditTypes.PricesCopied && e.Outcome == AuditTypes.Success
+                                && e.ResourceType == "merchant" && e.ResourceId == resourceId
+                            orderby e.OccurredAt descending, e.Id
+                            select new { e.OccurredAt, e.ActorUserId, e.Changes }).Take(take).ToListAsync(ct);
+
+        var parsed = events.Select(e => (e.OccurredAt, e.ActorUserId, Copy: CopyChanges.Read(e.Changes))).ToList();
+        var sourceIds = parsed.Select(p => p.Copy.SourceMerchantId).OfType<Guid>().Distinct().ToArray();
+        var actorIds = parsed.Select(p => p.ActorUserId).OfType<Guid>().Distinct().ToArray();
+        var names = await db.Set<Merchant>().AsNoTracking().Where(m => sourceIds.Contains(m.Id)).ToDictionaryAsync(m => m.Id, m => m.StoreName, ct);
+        var actors = await db.Users.AsNoTracking().Where(u => actorIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.UserName, ct);
+        return TypedResults.Ok(parsed.Select(p => new PricingCopyHistoryEntry(
+            p.OccurredAt, p.Copy.SourceMerchantId,
+            p.Copy.SourceMerchantId is { } sid ? names.GetValueOrDefault(sid) : null,
+            p.ActorUserId is { } aid ? actors.GetValueOrDefault(aid) : null,
+            p.Copy.New, p.Copy.Updated, p.Copy.Unchanged, p.Copy.Mode, p.Copy.Kept)).ToArray());
+    }
+
+    /// <summary>
+    /// Reads the allowed fields of a <c>pricing.prices_copied</c> audit row. Older rows were written
+    /// with PascalCase count names and no mode; property names are matched case-insensitively.
+    /// </summary>
+    private sealed record CopyChanges(Guid? SourceMerchantId, int New, int Updated, int Unchanged, string? Mode, int? Kept)
+    {
+        private static readonly JsonSerializerOptions Options = new() { PropertyNameCaseInsensitive = true };
+
+        public static CopyChanges Read(string? json)
+        {
+            if (string.IsNullOrEmpty(json)) return new(null, 0, 0, 0, null, null);
+            try { return JsonSerializer.Deserialize<CopyChanges>(json, Options) ?? new(null, 0, 0, 0, null, null); }
+            catch (JsonException) { return new(null, 0, 0, 0, null, null); }
+        }
     }
 
     /// <summary>Row-locks the Merchant for the rest of the transaction; null when it does not exist.</summary>

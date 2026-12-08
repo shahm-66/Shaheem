@@ -81,6 +81,15 @@ describe('Merchant navigation (right sidebar)', () => {
     await userEvent.click(within(screen.getByTestId('shell-sidebar')).getByRole('button', { name: 'دعم شهم' }));
     expect(screen.getByRole('dialog', { name: 'تواصل مع شهم' })).toBeInTheDocument();
   });
+
+  it('the demo portal keeps showing the demo\'s configured contacts (the live portal does not, 2026-12-08)', async () => {
+    useAppStore.setState({ supportContacts: [{ id: 's1', channel: 'whatsapp', label: 'واتساب الدعم التجريبي', value: '0791234567', enabled: true, order: 1 }] } as never);
+    renderMerchant('/merchant');
+    await userEvent.click(within(screen.getByTestId('shell-sidebar')).getByRole('button', { name: 'دعم شهم' }));
+    const dialog = screen.getByRole('dialog', { name: 'تواصل مع شهم' });
+    expect(within(dialog).getByRole('link', { name: /واتساب الدعم التجريبي/ })).toHaveAttribute('href', 'https://wa.me/0791234567');
+    expect(dialog).not.toHaveTextContent('قنوات التواصل مع شهم غير متاحة بعد');
+  });
 });
 
 describe('Merchant settings', () => {

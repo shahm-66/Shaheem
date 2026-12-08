@@ -84,6 +84,7 @@ public static class ShahmApplication
         services.AddScoped<ICaptainWalletProvisioner, CaptainWalletProvisioner>();
         services.AddScoped<ICaptainAvailabilityProvisioner, CaptainAvailabilityProvisioner>();
         services.AddScoped<ICaptainActiveDeliveryReader, AssignmentActiveDeliveryReader>();
+        services.AddScoped<IMerchantOrderReader, MerchantOrderReader>();
         services.AddOptions<OrderOptions>().Bind(configuration.GetSection(OrderOptions.Section)).ValidateOnStart();
         services.AddSingleton<IValidateOptions<OrderOptions>, OrderOptionsValidator>();
         services.AddScoped<AuditWriter>();
@@ -217,6 +218,7 @@ public static class ShahmApplication
         AreaBundleEndpoints.Map(admin);
         AdminMerchantEndpoints.Map(admin, authOptions.MerchantProvisioningEnabled);
         PricingEndpoints.MapAdmin(admin);
+        AdminMerchantOrderEndpoints.Map(admin);
 
         var merchant = api.MapGroup("/merchant").RequireAuthorization(ShahmRoles.Merchant);
         MerchantAccountEndpoint.Map(merchant);

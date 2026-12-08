@@ -142,7 +142,7 @@ describe('the real Admin area (/admin)', () => {
     const user = await signIn();
     await waitFor(() => expect(where()).toBe('/admin'));
     const nav = within(screen.getByTestId('shell-sidebar')).getByRole('navigation', { name: 'التنقل الرئيسي للإدارة' });
-    expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(['لوحة التحكم', 'طلبات تسجيل الكباتن', 'الإعدادات']);
+    expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(['لوحة التحكم', 'التجار', 'طلبات تسجيل الكباتن', 'الإعدادات']); // «التجار» added 2026-12-08 (live Merchant management)
     await user.click(within(nav).getByRole('link', { name: 'طلبات تسجيل الكباتن' }));
     expect(where()).toBe('/admin/captain-registrations');
     expect(await screen.findByText('متقدم r-1')).toBeInTheDocument();

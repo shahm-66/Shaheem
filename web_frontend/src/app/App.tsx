@@ -13,6 +13,9 @@ import { LiveAdminLayout } from '@/features/admin/live/LiveAdminLayout';
 import { LiveAdminDashboard } from '@/features/admin/live/LiveAdminDashboard';
 import { LiveAdminSettingsPage } from '@/features/admin/live/LiveAdminSettingsPage';
 import { LiveAdminNotFound } from '@/features/admin/live/LiveAdminNotFound';
+import { LiveMerchantsPage } from '@/features/admin/live/merchants/LiveMerchantsPage';
+import { AdminMerchantOrdersPage } from '@/features/admin/live/merchants/AdminMerchantOrdersPage';
+import { LiveMerchantPricingPage } from '@/features/admin/live/merchants/LiveMerchantPricingPage';
 import { DEMO_ADMIN, DEMO_LOGIN, REAL_LOGIN } from '@/app/routes';
 import { AdminLayout } from '@/features/admin/AdminLayout';
 import { DashboardPage } from '@/features/admin/dashboard/DashboardPage';
@@ -75,6 +78,9 @@ export function AppRoutes() {
         }
       >
         <Route index element={<LiveAdminDashboard />} />
+        <Route path="merchants" element={<LiveMerchantsPage />} />
+        <Route path="merchants/:merchantId/orders" element={<AdminMerchantOrdersPage />} />
+        <Route path="merchants/:merchantId/pricing" element={<LiveMerchantPricingPage />} />
         <Route path="captain-registrations" element={<CaptainRegistrationsPage />} />
         <Route path="settings" element={<LiveAdminSettingsPage />} />
         {/* Stale paths (e.g. old demo bookmarks): a notice, never an automatic move into the demo. */}
