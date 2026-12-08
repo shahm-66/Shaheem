@@ -2,6 +2,16 @@
 
 Every change records: what changed, the decision (if any), the owning document, implementation status and verification. Database changes also update [`../database/EVOLUTION.md`](../database/EVOLUTION.md).
 
+## 2026-12-08 — Admin Distribution Center: three-column layout, no KPI cards or explanations (D-A109)
+
+Task record: **[`2026-12-08-distribution-center-layout.md`](2026-12-08-distribution-center-layout.md)**. New owner decision D-A109 ([register §1.10](../../mobile_frontend/docs/decisions/ARCHITECTURAL_DECISIONS.md)). Presentation only; not committed, pushed or deployed. **No backend, Flutter or dispatch-logic change.**
+
+- **Web:**
+  - Removed the five KPI cards (`DispatchSummary.tsx` deleted), the rounds banner and all descriptions.
+  - Three equal columns «العروض القائمة» · «الطلبات المؤجلة» · «بحاجة لتدخل الإدارة» (2 on tablets, 1 on phones), through the new `DispatchSection`: count badge and a one-line empty state.
+  - Not-yet-offered orders are listed in the last column after the expired ones.
+- **Verification:** typecheck clean; 816 passed, 2 skipped (53 files); coverage 94.48% statements, 91.33% branches; build passes.
+
 ## 2026-12-08 — Admin external delivery: Google Maps destination, one Merchant selector, honest money (D-A108)
 
 Task record: **[`2026-12-08-external-delivery-google-maps.md`](2026-12-08-external-delivery-google-maps.md)**. New owner decision D-A108 ([register §1.10](../../mobile_frontend/docs/decisions/ARCHITECTURAL_DECISIONS.md)). Not committed, not pushed and not deployed. **No backend or Flutter file changed:** API, migration, Dispatch handoff and the Captain payload are a [proposal for Yousef](../backend/proposals/2026-12-08-admin-external-order-contract.md).
