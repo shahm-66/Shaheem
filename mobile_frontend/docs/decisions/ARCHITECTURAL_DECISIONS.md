@@ -281,6 +281,14 @@ Task record: [`../../../docs/changes/2026-12-06-wallet-debit-live-map-web.md`](.
 
 Open: the customer-location map in the Merchant request form conflicts with D-A88 (pin removed 2026-12-02) and D-A94 (no area boundaries to validate against) — **not implemented**, awaiting an owner decision.
 
+### 1.10 Admin external delivery (owner-approved, 2026-12-07, Asia/Amman; source: "SHAHM_Admin_External_Delivery_Models_and_Admin_Web_UI_Only_EN")
+
+Task record: [`../../../docs/changes/2026-12-07-admin-external-delivery-ui.md`](../../../docs/changes/2026-12-07-admin-external-delivery-ui.md).
+
+| ID | Area | Previous rule | Approved rule | Supersedes | Status (2026-12-07) |
+|---|---|---|---|---|---|
+| D-A107 | Admin-created external delivery | Orders are created by the Merchant in its portal only; the Merchant chooses an orderable destination | An Admin may create a delivery **on behalf of a registered Merchant** who asked over WhatsApp or another channel: the Merchant and its branch (one pickup point, D-A94) are chosen from existing records, never typed; the customer destination is entered as text; the customer name is not required and the phone is optional; no customer account and no chat content are stored. **The Admin alone reviews and confirms the delivery area** for these orders — the Merchant does not validate it; the server is the final authority on area and price (D-A95 fixed fee, never route distance). Same order lifecycle and statuses; the origin is recorded (`MerchantPortal` / `AdminExternal`) with the creating Admin and the reviewing Admin + UTC time | None (adds a creation channel) | Backend domain model only (`Modules/Orders/Domain`, not mapped, no migration); web Admin form shown with creation disabled until a server route exists |
+
 ## 2. Rejected
 
 | ID | Decision | Status | Reason | Source |

@@ -1,8 +1,8 @@
 import { destinationParts } from '@/domain/destination';
 import type { DeliveryOrder } from '@/domain/types';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { Eye, ReceiptText, RotateCcw, SlidersHorizontal } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Eye, PackagePlus, ReceiptText, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import { useAppStore } from '@/app/state';
 import { useNow } from '@/shared/hooks/application';
 import { formatMoney } from '@/domain/money';
@@ -86,7 +86,20 @@ export function OrdersPage() {
 
   return (
     <>
-      <PageHeader title="الطلبات" description="البحث في طلبات التوصيل ومتابعتها. اضغط على رقم الطلب لعرض التفاصيل والسجل ومحاولات التوزيع." />
+      <PageHeader
+        title="الطلبات"
+        description="البحث في طلبات التوصيل ومتابعتها. اضغط على رقم الطلب لعرض التفاصيل والسجل ومحاولات التوزيع."
+        actions={
+          <Link
+            to="/admin/orders/external/new"
+            className="inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-bold text-white hover:bg-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary-300"
+            title="إنشاء طلب توصيل نيابةً عن تاجر مسجّل"
+          >
+            <PackagePlus className="h-4 w-4" aria-hidden />
+            إنشاء توصيل خارجي
+          </Link>
+        }
+      />
 
       <Card className="mb-4 space-y-3 p-4">
         <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-6">

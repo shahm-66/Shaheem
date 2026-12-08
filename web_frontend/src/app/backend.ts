@@ -12,6 +12,9 @@ import { createCaptainWalletRepository } from '@/infrastructure/data/repositorie
 import type { CaptainLocationsPort } from '@/application/captainLocations';
 import { createTrackingApi } from '@/infrastructure/data/api/modules/tracking/trackingApi';
 import { createCaptainLocationsRepository } from '@/infrastructure/data/repositories/captainLocationsRepository';
+import type { ExternalDeliveryDirectoryPort } from '@/application/externalDelivery';
+import { createAdminMerchantsApi } from '@/infrastructure/data/api/modules/merchants/adminMerchantsApi';
+import { createExternalDeliveryDirectoryRepository } from '@/infrastructure/data/repositories/externalDeliveryDirectoryRepository';
 
 /**
  * Composition root for the real SHAHM API. One configuration source, one transport and one
@@ -39,6 +42,11 @@ export interface BackendWiring {
   wallets?: CaptainWalletPort;
   /** Real Captain positions for the Admin live map (server snapshot; no simulated data). Optional like `wallets`. */
   locations?: CaptainLocationsPort;
+  /**
+   * Real Merchants and their configured destinations for «إنشاء توصيل خارجي» (existing reads
+   * `GET /admin/merchants` and `/admin/merchants/{id}/pricing`). Read-only; optional like `wallets`.
+   */
+  merchantDirectory?: ExternalDeliveryDirectoryPort;
 }
 
 /** Builds the wiring over one transport. Exported for the live acceptance test. */
@@ -50,6 +58,7 @@ export const createBackendWiring = (apiOrigin: string, fetchImpl?: typeof fetch)
     registrations: createCaptainRegistrationReviewRepository(createCaptainRegistrationsApi(client)),
     wallets: createCaptainWalletRepository(createCaptainWalletsApi(client)),
     locations: createCaptainLocationsRepository(createTrackingApi(client)),
+    merchantDirectory: createExternalDeliveryDirectoryRepository(createAdminMerchantsApi(client)),
   };
 };
 

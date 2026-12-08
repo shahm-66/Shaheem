@@ -12,6 +12,7 @@ import { DashboardPage } from '@/features/admin/dashboard/DashboardPage';
 import { DispatchPage } from '@/features/admin/dispatch/DispatchPage';
 import { LiveMapPage } from '@/features/admin/live-map/LiveMapPage';
 import { OrdersPage } from '@/features/admin/OrdersPage';
+import { ExternalDeliveryPage } from '@/features/admin/external-delivery/ExternalDeliveryPage';
 import { MerchantsPage } from '@/features/admin/MerchantsPage';
 import { CaptainsPage } from '@/features/admin/captains/CaptainsPage';
 import { CaptainRegistrationsPage } from '@/features/admin/captain-registrations/CaptainRegistrationsPage';
@@ -49,6 +50,7 @@ export function App() {
           <Route path="dispatch" element={<DispatchPage />} />
           <Route path="map" element={<LiveMapPage />} />
           <Route path="orders" element={<OrdersPage />} />
+          <Route path="orders/external/new" element={<ExternalDeliveryPage />} />
           <Route path="merchants" element={<MerchantsPage />} />
           <Route path="merchants/:merchantId/zones" element={<MerchantPricingDetails backTo={{ path: '/admin/merchants', label: 'التجار' }} />} />
           <Route path="captains" element={<CaptainsPage />} />

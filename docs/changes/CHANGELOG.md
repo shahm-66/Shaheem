@@ -2,6 +2,14 @@
 
 Every change records: what changed, the decision (if any), the owning document, implementation status and verification. Database changes also update [`../database/EVOLUTION.md`](../database/EVOLUTION.md).
 
+## 2026-12-07 — Admin external delivery: domain model + Admin web screen (D-A107)
+
+Task record: **[`2026-12-07-admin-external-delivery-ui.md`](2026-12-07-admin-external-delivery-ui.md)**. New owner decision D-A107 ([register §1.10](../../mobile_frontend/docs/decisions/ARCHITECTURAL_DECISIONS.md)). Not committed, not pushed and not deployed.
+
+- **Backend (domain model only):** new `Modules/Orders/Domain/Order.cs` (`Order`, `OrderOrigin`, `OrderStatuses` from the documented status set) and `AdminExternalOrderRules.cs`. Not mapped by EF Core; no migration, endpoint or service. No existing backend file changed.
+- **Web:** «إنشاء توصيل خارجي» at `/admin/orders/external/new` (button in the Orders header). Real Merchants and per-area prices from the existing `GET /admin/merchants` and `/admin/merchants/{id}/pricing`; text destination (no map); Admin-only zone review shown as a manual choice, never as validated; «إنشاء الطلب» disabled until a creation route exists.
+- **Verification:** typecheck clean; 802 passed, 2 skipped; coverage 94.42% statements; build passes; backend `dotnet build` passes.
+
 ## 2026-12-06 — wallet recharge/debit server-only, live map from the server, web Captain portal removed (D-A104–D-A106)
 
 Task record: **[`2026-12-06-wallet-debit-live-map-web.md`](2026-12-06-wallet-debit-live-map-web.md)**. New owner decisions D-A104–D-A106 ([register §1.9](../../mobile_frontend/docs/decisions/ARCHITECTURAL_DECISIONS.md)); D-A84 is partly superseded (the recharge limit is now ≤ 5 JOD per transaction). Not committed, not pushed and not deployed. **No backend file was edited:** the routes are a [proposal](../backend/proposals/2026-12-06-wallet-location-contracts.md).
