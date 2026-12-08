@@ -71,6 +71,15 @@ Task record: [`../../../docs/changes/2026-12-02-areas-and-captains.md`](../../..
 
 **Verification (2026-12-02, this task):** no Flutter code changed; `flutter analyze` → No issues found; `flutter test` → **1,069 passed**. Runtime: the demo build launches on the iOS Simulator (`docs/quality/evidence/2026-12-02/flutter/01-launch.png`); interactive device checks were not possible from the session.
 
+### 0.7 Admin external delivery — mobile impact (2026-12-08, D-A107/D-A108) — not started
+
+No Flutter change in this task. Admin external orders will carry an exact customer destination (coordinates, address, building details). Once the backend contract exists ([proposal](../../../docs/backend/proposals/2026-12-08-admin-external-order-contract.md) §5):
+- `ActiveOrder` / `CaptainOrderOffer` need destination coordinates (today only `pickupLocation`; D-A88 removed the customer point);
+- the existing Google map (`current_order_screen/widget/google_pickup_map.dart`) shows pickup and drop-off distinctly;
+- navigation goes to pickup first, then to the destination after «تم الاستلام».
+
+The Captain payout is shown only from the server's commission snapshot.
+
 ### 0.6 Captain self-registration and waiting screen (2026-12-06, D-A103) — current
 
 Task record: [`../../../docs/changes/2026-12-06-captain-registration-review.md`](../../../docs/changes/2026-12-06-captain-registration-review.md). Register §1.8. Flow doc: [`../architecture/CAPTAIN_REGISTRATION_FLOW.md`](../architecture/CAPTAIN_REGISTRATION_FLOW.md).

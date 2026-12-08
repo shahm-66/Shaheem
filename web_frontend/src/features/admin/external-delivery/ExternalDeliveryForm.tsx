@@ -3,12 +3,14 @@ import { Link } from 'react-router-dom';
 import { ClipboardCheck, PlugZap } from 'lucide-react';
 import {
   EMPTY_EXTERNAL_DRAFT,
+  isListedMerchant,
+  merchantBlocker,
   validateExternalDraft,
   type ExternalDeliveryDirectoryPort,
   type ExternalDeliveryDraft,
   type ExternalDraftField,
 } from '@/application/externalDelivery';
-import { Badge, Button, Card } from '@/shared/components/ui';
+import { Button, Card } from '@/shared/components/ui';
 import { CustomerSection } from './CustomerSection';
 import { DestinationSection } from './DestinationSection';
 import { MerchantSection } from './MerchantSection';
@@ -21,10 +23,11 @@ const SECONDARY_LINK =
   'inline-flex h-10 items-center justify-center rounded-xl border border-cream-deep bg-white px-4 text-sm font-bold text-ink hover:bg-cream focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary-300';
 
 /**
- * «إنشاء توصيل خارجي» form. Local state and required-field/format checks only; reads come from the
- * real server through `port` (null = not connected → empty states, never sample data). No server
- * route creates an Admin external order yet, so «إنشاء الطلب» stays disabled with the reason
- * visible, and nothing ever reports an order as saved, validated or dispatched.
+ * «إنشاء توصيل خارجي» form (D-A107, revised 2026-12-08 / D-A108). Local state and required-field
+ * checks only; Merchants and areas come from the real server through `port` (null = not connected:
+ * clear state, never sample data). No server route creates or dispatches an Admin external order
+ * yet, so «إنشاء الطلب وإرساله للتوزيع» stays disabled with the reason visible, and nothing ever
+ * reports a saved, validated or dispatched order.
  */
 export function ExternalDeliveryForm({ port }: { port: ExternalDeliveryDirectoryPort | null }) {
   const [draft, setDraft] = useState<ExternalDeliveryDraft>(EMPTY_EXTERNAL_DRAFT);
@@ -36,26 +39,26 @@ export function ExternalDeliveryForm({ port }: { port: ExternalDeliveryDirectory
   const formRef = useRef<HTMLFormElement>(null);
   const { merchants, destinations, reloadMerchants, reloadDestinations } = useExternalDeliveryDirectory(port, draft.merchantId);
 
-  const allErrors = useMemo(() => validateExternalDraft(draft), [draft]);
+  const merchant = merchants.status === 'ready' ? merchants.value.find((m) => m.merchantId === draft.merchantId && isListedMerchant(m)) ?? null : null;
+  const rows = destinations.status === 'ready' ? destinations.value : [];
+  const destination = rows.find((d) => d.areaId === draft.areaId) ?? null;
+  const pickupAreaLabel = merchant?.pickup ? rows.find((d) => d.areaId === merchant.pickup?.areaId)?.label ?? null : null;
+
+  const allErrors = useMemo(() => validateExternalDraft(draft, merchant ? merchantBlocker(merchant) : null), [draft, merchant]);
   const errors = useMemo(
     () => Object.fromEntries(Object.entries(allErrors).filter(([k]) => showAll || touched.has(k as ExternalDraftField))),
     [allErrors, showAll, touched],
   );
 
-  const merchant = merchants.status === 'ready' ? merchants.value.find((m) => m.merchantId === draft.merchantId) ?? null : null;
-  const rows = destinations.status === 'ready' ? destinations.value : [];
-  const destination = rows.find((d) => d.areaId === draft.areaId) ?? null;
-  const pickupAreaLabel = merchant?.pickup ? rows.find((d) => d.areaId === merchant.pickup?.areaId)?.label ?? null : null;
+  useEffect(() => {
+    if (focusRequest > 0) formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [focusRequest]);
 
   const update = (patch: Partial<ExternalDeliveryDraft>) => {
     setDraft((d) => ({ ...d, ...patch }));
     setComplete(false);
   };
   const blur = (field: ExternalDraftField) => setTouched((t) => (t.has(field) ? t : new Set([...t, field])));
-
-  useEffect(() => {
-    if (focusRequest > 0) formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
-  }, [focusRequest]);
 
   const check = () => {
     setShowAll(true);
@@ -67,13 +70,10 @@ export function ExternalDeliveryForm({ port }: { port: ExternalDeliveryDirectory
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <Card className="p-5">
-        <div className="mb-5 flex flex-wrap items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          <PlugZap className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-          <p className="min-w-0 flex-1">
-            <Badge tone="warning" className="me-2">بانتظار ربط الخادم</Badge>
-            شاشة للمراجعة: لا يُنشأ أي طلب ولا يُرسل لأي كابتن حتى تُربط خدمة إنشاء الطلب في خادم شهم.
-          </p>
-        </div>
+        <p role="note" className="mb-5 flex items-center gap-2 text-xs text-ink-muted">
+          <PlugZap className="h-4 w-4 shrink-0 text-amber-700" aria-hidden />
+          إنشاء الطلب وإرساله للتوزيع غير متاح بعد: لا توجد في خادم شهم خدمة لإنشاء الطلب الخارجي ولا خدمة توزيع.
+        </p>
         <form ref={formRef} noValidate onSubmit={(e) => e.preventDefault()} className="space-y-6" aria-label="إنشاء توصيل خارجي">
           <MerchantSection
             merchants={merchants}
@@ -85,14 +85,19 @@ export function ExternalDeliveryForm({ port }: { port: ExternalDeliveryDirectory
             onRetry={() => void reloadMerchants()}
           />
           <DestinationSection
-            draft={draft}
+            destination={draft.destination}
+            buildingDetails={draft.buildingDetails}
             errors={errors}
-            onChange={(field, value) => update({ [field]: value })}
+            onDestination={(next) => { update({ destination: next, zoneConfirmed: false }); blur('destination'); }}
+            onAddress={(position, address) =>
+              setDraft((d) => (d.destination?.position === position ? { ...d, destination: { ...d.destination, address } } : d))
+            }
+            onBuilding={(buildingDetails) => update({ buildingDetails })}
             onBlur={blur}
           />
           <ZoneReviewSection
             destinations={destinations}
-            merchantChosen={!!draft.merchantId}
+            merchantChosen={!!merchant}
             areaId={draft.areaId}
             confirmed={draft.zoneConfirmed}
             errors={errors}
@@ -113,16 +118,18 @@ export function ExternalDeliveryForm({ port }: { port: ExternalDeliveryDirectory
           <div className="space-y-3 border-t border-cream-dark pt-5">
             {complete && (
               <p role="status" className="rounded-xl bg-sky-50 px-4 py-3 text-sm text-sky-900">
-                المدخلات مكتملة. لم يُنشأ أي طلب: إنشاء الطلب بانتظار ربط الخادم.
+                المدخلات مكتملة. لم يُنشأ أي طلب ولم يُرسل لأي كابتن: الخدمة غير موجودة في الخادم بعد.
               </p>
             )}
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              <Link to="/admin/orders" className={SECONDARY_LINK}>إلغاء</Link>
-              <Button variant="outline" icon={<ClipboardCheck className="h-4 w-4" />} onClick={check}>التحقق من المدخلات</Button>
-              <Button type="submit" disabled aria-describedby={CREATE_PENDING_ID}>إنشاء الطلب</Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="ghost" size="sm" icon={<ClipboardCheck className="h-4 w-4" />} onClick={check}>التحقق من المدخلات</Button>
+              <div className="ms-auto flex flex-wrap items-center gap-2">
+                <Link to="/admin/orders" className={SECONDARY_LINK}>إلغاء</Link>
+                <Button type="submit" disabled aria-describedby={CREATE_PENDING_ID}>إنشاء الطلب وإرساله للتوزيع</Button>
+              </div>
             </div>
             <p id={CREATE_PENDING_ID} className="text-end text-xs text-ink-muted">
-              «إنشاء الطلب» غير متاح بعد: لا توجد خدمة في الخادم تنشئ التوصيل الخارجي وتتحقق من المنطقة.
+              معطّل حتى يوفّر الخادم إنشاء الطلب الخارجي وتسليمه لخدمة التوزيع.
             </p>
           </div>
         </form>

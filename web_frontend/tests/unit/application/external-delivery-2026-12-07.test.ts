@@ -5,11 +5,14 @@ import {
 } from '@/domain/phone';
 import {
   DESTINATION_ADDRESS_MAX,
+  DESTINATION_DESCRIPTION_REQUIRED,
+  DESTINATION_REQUIRED,
   EMPTY_EXTERNAL_DRAFT,
   destinationBlocker,
   destinationText,
   filterMerchants,
   isEligibleMerchant,
+  isListedMerchant,
   merchantBlocker,
   validateExternalDraft,
   type ExternalDestinationOption,
@@ -29,13 +32,30 @@ const merchant = (over: Partial<ExternalMerchantOption> = {}): ExternalMerchantO
 const dest = (over: Partial<ExternalDestinationOption> = {}): ExternalDestinationOption => ({
   areaId: 'a2', label: 'خلدا', orderable: true, covered: true, areaActive: true, deliveryFeeFils: 1_500, ...over,
 });
-const complete = { ...EMPTY_EXTERNAL_DRAFT, merchantId: 'm1', locality: 'خلدا', building: 'عمارة 12', areaId: 'a2', zoneConfirmed: true };
+const POINT = { lat: 31.98, lng: 35.87 };
+const complete = { ...EMPTY_EXTERNAL_DRAFT, merchantId: 'm1', destination: { position: POINT, address: 'خلدا، شارع وصفي التل', placeId: 'gp1' }, areaId: 'a2', zoneConfirmed: true };
 
-describe('external delivery form rules', () => {
-  it('requires merchant, locality, building, area and the Admin zone confirmation', () => {
-    expect(Object.keys(validateExternalDraft(EMPTY_EXTERNAL_DRAFT)).sort()).toEqual(['areaId', 'building', 'locality', 'merchantId']);
-    expect(validateExternalDraft({ ...complete, zoneConfirmed: false })).toEqual({ zoneConfirmed: 'أكّد أنك راجعت منطقة التوصيل.' });
+describe('external delivery form rules (map destination, owner 2026-12-08)', () => {
+  it('requires merchant, a map destination, area and the Admin zone confirmation', () => {
+    expect(Object.keys(validateExternalDraft(EMPTY_EXTERNAL_DRAFT)).sort()).toEqual(['areaId', 'destination', 'merchantId']);
+    expect(validateExternalDraft({ ...complete, zoneConfirmed: false })).toEqual({ zoneConfirmed: 'أكّد مراجعة المنطقة من الإدارة.' });
     expect(validateExternalDraft(complete)).toEqual({});
+  });
+
+  it('never accepts a destination without valid coordinates, including (0,0)', () => {
+    expect(validateExternalDraft({ ...complete, destination: null }).destination).toBe(DESTINATION_REQUIRED);
+    expect(validateExternalDraft({ ...complete, destination: { position: { lat: 0, lng: 0 }, address: 'x', placeId: null } }).destination).toBe(DESTINATION_REQUIRED);
+    expect(validateExternalDraft({ ...complete, destination: { position: { lat: 95, lng: 35 }, address: 'x', placeId: null } }).destination).toBe(DESTINATION_REQUIRED);
+  });
+
+  it('a map tap without a Google address needs building details', () => {
+    const tapped = { ...complete, destination: { position: POINT, address: '', placeId: null } };
+    expect(validateExternalDraft(tapped).buildingDetails).toBe(DESTINATION_DESCRIPTION_REQUIRED);
+    expect(validateExternalDraft({ ...tapped, buildingDetails: 'عمارة 12' })).toEqual({});
+  });
+
+  it('a merchant whose pickup point is unusable blocks the order', () => {
+    expect(validateExternalDraft(complete, 'لا توجد نقطة استلام').merchantId).toMatch(/^لا توجد نقطة استلام: لا يمكن إنشاء الطلب/);
   });
 
   it('keeps the customer phone optional but checks a supplied one', () => {
@@ -45,13 +65,19 @@ describe('external delivery form rules', () => {
   });
 
   it('joins the destination as one provider-neutral line and bounds its length', () => {
-    expect(destinationText({ locality: ' خلدا ', street: '', building: 'عمارة 12' })).toBe('خلدا، عمارة 12');
-    const long = 'x'.repeat(DESTINATION_ADDRESS_MAX);
-    expect(validateExternalDraft({ ...complete, building: long }).destination).toBeDefined();
+    expect(destinationText({ destination: { position: POINT, address: ' خلدا ', placeId: null }, buildingDetails: 'عمارة 12' })).toBe('خلدا، عمارة 12');
+    expect(validateExternalDraft({ ...complete, buildingDetails: 'x'.repeat(DESTINATION_ADDRESS_MAX) }).buildingDetails).toBeDefined();
   });
 
   it('bounds the notes', () => {
     expect(validateExternalDraft({ ...complete, notes: 'n'.repeat(1001) }).notes).toBeDefined();
+  });
+
+  it('lists only active merchants with an active login', () => {
+    expect(isListedMerchant(merchant())).toBe(true);
+    expect(isListedMerchant(merchant({ pickup: null }))).toBe(true);
+    expect(isListedMerchant(merchant({ merchantActive: false }))).toBe(false);
+    expect(isListedMerchant(merchant({ loginActive: false }))).toBe(false);
   });
 
   it('only eligible merchants (active, login active, active pickup) can be chosen, with a reason otherwise', () => {

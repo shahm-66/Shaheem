@@ -1,4 +1,6 @@
+import { isValidLatLng } from '@/domain/geo';
 import { CUSTOMER_PHONE_ERROR, isValidOptionalPhone } from '@/domain/phone';
+import type { LatLng } from '@/domain/types';
 
 /**
  * Admin external delivery (owner, 2026-12-07): an Admin opens a delivery on behalf of a registered
@@ -59,6 +61,12 @@ export interface ExternalDeliveryDirectoryPort {
   destinations(merchantId: string): Promise<DirectoryOutcome<ExternalDestinationOption[]>>;
 }
 
+/**
+ * Listed in the selector: commercially active with an active login. Suspended Merchants are not
+ * offered at all; a listed Merchant whose pickup is missing or stopped is shown with that blocker.
+ */
+export const isListedMerchant = (m: ExternalMerchantOption): boolean => m.merchantActive && m.loginActive;
+
 /** A Merchant can receive a new order only when the branch, its login and its pickup point are active. */
 export const isEligibleMerchant = (m: ExternalMerchantOption): boolean =>
   m.merchantActive && m.loginActive && !!m.pickup?.isActive;
@@ -92,16 +100,24 @@ export function filterMerchants(merchants: readonly ExternalMerchantOption[], qu
 export const DESTINATION_ADDRESS_MAX = 500;
 export const DELIVERY_NOTES_MAX = 1000;
 
+/** The customer's destination as chosen on Google Maps (provider-neutral fields only). */
+export interface DestinationPoint {
+  position: LatLng;
+  /** Google's formatted address, or '' when none was returned (a map tap whose lookup failed). */
+  address: string;
+  /** Google Place ID when the point came from a search result; null for a map tap. */
+  placeId: string | null;
+}
+
 export interface ExternalDeliveryDraft {
   merchantId: string;
-  /** Customer area or locality as the Merchant said it (free text). */
-  locality: string;
-  street: string;
-  /** Building name/number or a descriptive address. */
-  building: string;
+  /** Exact point chosen from a search result or by tapping the map; never derived from text. */
+  destination: DestinationPoint | null;
+  /** Optional building / floor / apartment details typed by the Admin. */
+  buildingDetails: string;
   /** The configured destination the Admin chose while reviewing the zone. */
   areaId: string;
-  /** The Admin confirms they reviewed the destination against the chosen area. */
+  /** The Admin confirms they reviewed the location against the chosen area. */
   zoneConfirmed: boolean;
   customerPhone: string;
   notes: string;
@@ -109,34 +125,42 @@ export interface ExternalDeliveryDraft {
 
 export const EMPTY_EXTERNAL_DRAFT: ExternalDeliveryDraft = {
   merchantId: '',
-  locality: '',
-  street: '',
-  building: '',
+  destination: null,
+  buildingDetails: '',
   areaId: '',
   zoneConfirmed: false,
   customerPhone: '',
   notes: '',
 };
 
-export type ExternalDraftField = 'merchantId' | 'locality' | 'building' | 'destination' | 'areaId' | 'zoneConfirmed' | 'customerPhone' | 'notes';
+export type ExternalDraftField = 'merchantId' | 'destination' | 'buildingDetails' | 'areaId' | 'zoneConfirmed' | 'customerPhone' | 'notes';
 export type ExternalDraftErrors = Partial<Record<ExternalDraftField, string>>;
 
-/** The destination as one provider-neutral line (what the backend stores as `DestinationAddressText`). */
-export const destinationText = (d: Pick<ExternalDeliveryDraft, 'locality' | 'street' | 'building'>): string =>
-  [d.locality, d.street, d.building].map((p) => p.trim()).filter(Boolean).join('، ');
+/**
+ * The destination as one provider-neutral line (the backend's `DestinationAddressText`): the
+ * chosen address, then the Admin's building details.
+ */
+export const destinationText = (d: Pick<ExternalDeliveryDraft, 'destination' | 'buildingDetails'>): string =>
+  [d.destination?.address ?? '', d.buildingDetails].map((p) => p.trim()).filter(Boolean).join('، ');
+
+export const DESTINATION_REQUIRED = 'حدّد موقع العميل: اختر نتيجة بحث أو اضغط على الخريطة.';
+export const DESTINATION_DESCRIPTION_REQUIRED = 'لم يُرجع Google عنواناً لهذا الموقع؛ أضف وصفاً في تفاصيل البناية.';
 
 /**
  * Local required-field and format checks only. Passing them means the form is complete — not that
- * the zone, price or order is valid: the server decides those.
+ * the zone, price or order is valid: the server decides those. `pickupBlocker` is the selected
+ * Merchant's pickup problem (`merchantBlocker`), which blocks the order.
  */
-export function validateExternalDraft(d: ExternalDeliveryDraft): ExternalDraftErrors {
+export function validateExternalDraft(d: ExternalDeliveryDraft, pickupBlocker: string | null = null): ExternalDraftErrors {
   const errors: ExternalDraftErrors = {};
   if (!d.merchantId) errors.merchantId = 'اختر التاجر.';
-  if (!d.locality.trim()) errors.locality = 'أدخل منطقة العميل أو الحي.';
-  if (!d.building.trim()) errors.building = 'أدخل اسم أو رقم البناية أو وصفاً للعنوان.';
-  if (destinationText(d).length > DESTINATION_ADDRESS_MAX) errors.destination = `العنوان أطول من ${DESTINATION_ADDRESS_MAX} حرف.`;
+  else if (pickupBlocker) errors.merchantId = `${pickupBlocker}: لا يمكن إنشاء الطلب قبل ضبط نقطة استلام صالحة.`;
+  const point = d.destination?.position;
+  if (!point || !isValidLatLng(point) || (point.lat === 0 && point.lng === 0)) errors.destination = DESTINATION_REQUIRED;
+  else if (!destinationText(d)) errors.buildingDetails = DESTINATION_DESCRIPTION_REQUIRED;
+  if (destinationText(d).length > DESTINATION_ADDRESS_MAX) errors.buildingDetails = `العنوان أطول من ${DESTINATION_ADDRESS_MAX} حرف.`;
   if (!d.areaId) errors.areaId = 'اختر منطقة التوصيل المضبوطة لهذا التاجر.';
-  else if (!d.zoneConfirmed) errors.zoneConfirmed = 'أكّد أنك راجعت منطقة التوصيل.';
+  else if (!d.zoneConfirmed) errors.zoneConfirmed = 'أكّد مراجعة المنطقة من الإدارة.';
   if (!isValidOptionalPhone(d.customerPhone)) errors.customerPhone = CUSTOMER_PHONE_ERROR;
   if (d.notes.length > DELIVERY_NOTES_MAX) errors.notes = `الملاحظات أطول من ${DELIVERY_NOTES_MAX} حرف.`;
   return errors;

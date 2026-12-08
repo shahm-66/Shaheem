@@ -2,6 +2,19 @@
 
 Every change records: what changed, the decision (if any), the owning document, implementation status and verification. Database changes also update [`../database/EVOLUTION.md`](../database/EVOLUTION.md).
 
+## 2026-12-08 — Admin external delivery: Google Maps destination, one Merchant selector, honest money (D-A108)
+
+Task record: **[`2026-12-08-external-delivery-google-maps.md`](2026-12-08-external-delivery-google-maps.md)**. New owner decision D-A108 ([register §1.10](../../mobile_frontend/docs/decisions/ARCHITECTURAL_DECISIONS.md)). Not committed, not pushed and not deployed. **No backend or Flutter file changed:** API, migration, Dispatch handoff and the Captain payload are a [proposal for Yousef](../backend/proposals/2026-12-08-admin-external-order-contract.md).
+
+- **Web:**
+  - Dashboard «طلب كابتن خارجي» plus the Orders «إنشاء توصيل خارجي» open the same screen.
+  - One searchable Merchant combobox; suspended Merchants are not offered. The single branch and its pickup are auto-selected (D-A94 kept).
+  - The destination is an exact Google Maps point (Places search or map tap + address), Google only.
+  - The area review says «لا يوجد تحقق جغرافي آلي».
+  - The fee comes from the server; the Captain payout and SHAHM commission show «بانتظار ربط خدمة العمولة».
+  - «إنشاء الطلب وإرساله للتوزيع» stays disabled.
+- **Verification:** typecheck clean; 810 passed, 2 skipped; coverage 94.44% statements; build passes.
+
 ## 2026-12-07 — Admin external delivery: domain model + Admin web screen (D-A107)
 
 Task record: **[`2026-12-07-admin-external-delivery-ui.md`](2026-12-07-admin-external-delivery-ui.md)**. New owner decision D-A107 ([register §1.10](../../mobile_frontend/docs/decisions/ARCHITECTURAL_DECISIONS.md)). Not committed, not pushed and not deployed.

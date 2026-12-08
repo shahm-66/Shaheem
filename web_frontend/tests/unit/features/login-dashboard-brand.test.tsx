@@ -75,7 +75,9 @@ describe('Admin dashboard «الطلبات المؤجلة اليوم»', () => {
     render(<MemoryRouter><DashboardPage /></MemoryRouter>);
     for (const gone of [/آخر 7 أيام/, /التنبيهات التشغيلية/, /توفر الكباتن/]) expect(screen.queryByText(gone)).not.toBeInTheDocument();
     // D-A103: the Captain quick action opens the registration review; there is no direct «إضافة كابتن».
-    for (const action of ['إضافة تاجر', 'طلبات تسجيل الكباتن', 'توزيع يدوي']) expect(screen.getByRole('link', { name: action })).toBeInTheDocument();
+    for (const action of ['طلب كابتن خارجي', 'إضافة تاجر', 'طلبات تسجيل الكباتن']) expect(screen.getByRole('link', { name: action })).toBeInTheDocument();
+    // Owner 2026-12-08: «توزيع يدوي» is no longer a Dashboard quick action.
+    expect(screen.queryByRole('link', { name: 'توزيع يدوي' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'طلبات تسجيل الكباتن' })).toHaveAttribute('href', '/admin/captain-registrations');
     expect(screen.queryByRole('link', { name: 'إضافة كابتن' })).not.toBeInTheDocument();
   });

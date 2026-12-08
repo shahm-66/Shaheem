@@ -32,6 +32,7 @@ A file's modification date alone never decides precedence. Superseded rows keep 
 | Web live map: Available + delivering Captains from browser-simulated reports | Available Captains without an active order, server positions only; Google Maps when a key is set (D-A105) |
 | Web Captain simulator `/captain` | Removed; Captains use the Flutter app (D-A106) |
 | Orders created only by the Merchant portal | Admin may also create a delivery on behalf of a registered Merchant; the Admin alone reviews the delivery area (D-A107, 2026-12-07) |
+| External delivery destination as text (D-A107); no customer pin (D-A88); OSM fallback (D-A105) | Admin external orders: exact Google Maps point, Google only, no fallback (D-A108, 2026-12-08). Merchant form and other maps unchanged |
 
 ## Main supersessions of 2026-12-02
 

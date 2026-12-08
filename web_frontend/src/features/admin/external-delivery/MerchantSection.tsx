@@ -1,7 +1,9 @@
-import { useMemo, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
-import { directoryFailureMessage, filterMerchants, isEligibleMerchant, merchantBlocker, type ExternalDestinationOption, type ExternalMerchantOption } from '@/application/externalDelivery';
-import { Button, Field, FormRow, FormSection, SearchField, Select } from '@/shared/components/ui';
+import { useId } from 'react';
+import { Link } from 'react-router-dom';
+import { MapPin, RefreshCw, TriangleAlert } from 'lucide-react';
+import { directoryFailureMessage, isListedMerchant, merchantBlocker, type ExternalDestinationOption, type ExternalMerchantOption } from '@/application/externalDelivery';
+import { Button, FormSection } from '@/shared/components/ui';
+import { MerchantCombobox } from './MerchantCombobox';
 import type { DirectoryLoad } from './useExternalDeliveryDirectory';
 
 interface Props {
@@ -15,96 +17,88 @@ interface Props {
 }
 
 /**
- * Section A: a registered Merchant from the server and its pickup branch. A Merchant is one branch
- * with one pickup point (D-A94), so the branch follows from the Merchant and can never belong to
- * another one. Without a server answer the selects stay empty — no sample Merchants.
+ * Section A: a registered, active Merchant from the server and its pickup branch. A Merchant is one
+ * branch with one pickup point (D-A94, kept by the owner 2026-12-08), so the branch is selected
+ * automatically and shown read-only; it can never belong to another Merchant. Suspended Merchants
+ * are not offered; a Merchant without a usable pickup point blocks the order with a way to fix it.
  */
 export function MerchantSection({ merchants, destinations, merchantId, error, onSelect, onBlur, onRetry }: Props) {
-  const [query, setQuery] = useState('');
-  const all = merchants.status === 'ready' ? merchants.value : [];
-  const selected = all.find((m) => m.merchantId === merchantId) ?? null;
-  const shown = useMemo(() => {
-    const list = filterMerchants(all, query);
-    // The chosen Merchant stays an option even when the search no longer matches it.
-    return selected && !list.includes(selected) ? [selected, ...list] : list;
-  }, [all, query, selected]);
-  const ready = merchants.status === 'ready' && all.length > 0;
+  const controlId = useId();
+  const listed = merchants.status === 'ready' ? merchants.value.filter(isListedMerchant) : [];
+  const selected = listed.find((m) => m.merchantId === merchantId) ?? null;
 
   return (
-    <FormSection title="أ. التاجر والفرع">
-      <DirectoryNotice merchants={merchants} onRetry={onRetry} />
-      <FormRow>
-        <Field label="بحث عن تاجر" optional>
-          <SearchField label="بحث عن تاجر" placeholder="اسم المتجر" value={query} onChange={(e) => setQuery(e.target.value)} disabled={!ready} />
-        </Field>
-        <Field label="التاجر" required error={error} hint={ready ? 'التجار المسجّلون على خادم شهم فقط. التاجر الموقوف أو دون نقطة استلام لا يُختار.' : undefined}>
-          <Select value={merchantId} onChange={(e) => onSelect(e.target.value)} onBlur={onBlur} disabled={!ready} aria-invalid={!!error}>
-            <option value="">{ready ? 'اختر التاجر' : '—'}</option>
-            {shown.map((m) => {
-              const blocker = merchantBlocker(m);
-              return (
-                <option key={m.merchantId} value={m.merchantId} disabled={!isEligibleMerchant(m)}>
-                  {blocker ? `${m.storeName} — ${blocker}` : m.storeName}
-                </option>
-              );
-            })}
-          </Select>
-        </Field>
-      </FormRow>
-      <FormRow>
-        <Field label="الفرع (نقطة الاستلام)" hint="كل تاجر في شهم فرع مستقل بنقطة استلام واحدة؛ لا يمكن اختيار فرع تاجر آخر.">
-          <Select value={selected ? selected.merchantId : ''} disabled onChange={() => {}}>
-            {selected
-              ? <option value={selected.merchantId}>{`${selected.storeName} — نقطة الاستلام`}</option>
-              : <option value="">يُحدَّد بعد اختيار التاجر</option>}
-          </Select>
-        </Field>
-        <PickupAddress merchant={selected} destinations={destinations} />
-      </FormRow>
+    <FormSection title="أ. التاجر ونقطة الاستلام">
+      {merchants.status === 'ready' && listed.length > 0 ? (
+        <div className="space-y-1.5">
+          <label htmlFor={controlId} className="flex items-center gap-2 text-sm font-bold text-ink">
+            التاجر
+            <span className="rounded-full bg-primary-50 px-2 py-0.5 text-[11px] font-bold text-primary">مطلوب</span>
+          </label>
+          <MerchantCombobox id={controlId} merchants={listed} value={merchantId} onChange={onSelect} onBlur={onBlur} invalid={!!error} describedBy={error ? `${controlId}-msg` : undefined} />
+          {error && <p id={`${controlId}-msg`} role="alert" className="text-[13px] font-medium text-red-700">{error}</p>}
+        </div>
+      ) : (
+        <DirectoryState merchants={merchants} onRetry={onRetry} />
+      )}
+      {selected && <PickupSummary merchant={selected} destinations={destinations} />}
     </FormSection>
   );
 }
 
-/** Read-only pickup address: the pickup area's server label and the stored coordinates. */
-function PickupAddress({ merchant, destinations }: { merchant: ExternalMerchantOption | null; destinations: DirectoryLoad<ExternalDestinationOption[]> }) {
-  const pickup = merchant?.pickup ?? null;
-  const area = pickup && destinations.status === 'ready' ? destinations.value.find((d) => d.areaId === pickup.areaId)?.label : undefined;
+/** The auto-selected branch: its name, pickup area (server label) and, secondarily, its coordinates. */
+function PickupSummary({ merchant, destinations }: { merchant: ExternalMerchantOption; destinations: DirectoryLoad<ExternalDestinationOption[]> }) {
+  const blocker = merchantBlocker(merchant);
+  if (blocker) {
+    return (
+      <div role="alert" className="flex flex-wrap items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+        <p className="min-w-0 flex-1">
+          {blocker}. لا يمكن إنشاء الطلب قبل ضبط نقطة استلام صالحة لهذا التاجر.{' '}
+          <Link to="/admin/merchants" className="font-bold underline underline-offset-2">فتح صفحة التجار</Link>
+        </p>
+      </div>
+    );
+  }
+  const pickup = merchant.pickup!;
+  const area = destinations.status === 'ready' ? destinations.value.find((d) => d.areaId === pickup.areaId)?.label : undefined;
   return (
-    <div className="grid min-w-0 content-start gap-y-1.5 md:row-span-3 md:grid-rows-subgrid">
-      <p className="self-end text-sm font-bold text-ink" id="pickup-address-label">عنوان الاستلام</p>
-      <p aria-labelledby="pickup-address-label" className="flex min-h-10 items-center rounded-xl border border-cream-dark bg-cream/60 px-3 text-sm text-ink-soft">
-        {!pickup ? '—' : (
-          <span>
-            {area ?? (destinations.status === 'loading' ? 'جارٍ قراءة المنطقة…' : 'منطقة نقطة الاستلام')}
-            <span className="text-ink-muted"> · </span>
-            <span dir="ltr">{pickup.latitude.toFixed(5)}, {pickup.longitude.toFixed(5)}</span>
-          </span>
-        )}
-      </p>
-      <p className="text-xs text-ink-muted">من نقطة الاستلام المحفوظة للتاجر على الخادم؛ للقراءة فقط.</p>
+    <div className="flex items-start gap-3 rounded-xl border border-cream-dark bg-cream/50 px-4 py-3 text-sm" aria-label="نقطة الاستلام">
+      <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
+      <div className="min-w-0">
+        <p className="font-bold text-ink">{merchant.storeName} — الفرع الوحيد</p>
+        <p className="text-ink-soft">{area ?? (destinations.status === 'loading' ? 'جارٍ قراءة منطقة الاستلام…' : 'نقطة الاستلام المحفوظة')}</p>
+        <p className="text-xs text-ink-muted">
+          <span dir="ltr">{pickup.latitude.toFixed(5)}, {pickup.longitude.toFixed(5)}</span> · من بيانات التاجر على الخادم
+        </p>
+      </div>
     </div>
   );
 }
 
-function DirectoryNotice({ merchants, onRetry }: { merchants: DirectoryLoad<ExternalMerchantOption[]>; onRetry: () => void }) {
+/** Distinct, compact states: not configured, loading, failed (retry) and genuinely empty. */
+function DirectoryState({ merchants, onRetry }: { merchants: DirectoryLoad<ExternalMerchantOption[]>; onRetry: () => void }) {
+  const box = 'rounded-xl border px-4 py-3 text-sm';
   if (merchants.status === 'unconnected') {
     return (
-      <p role="status" className="rounded-xl border border-cream-deep bg-cream/60 px-4 py-3 text-sm text-ink-soft">
-        قائمة التجار تُقرأ من خادم شهم فقط، والربط بالخادم غير مهيأ هنا (<span dir="ltr">VITE_SHAHM_API_BASE_URL</span>). لا تُعرض بيانات تجريبية.
+      <p role="status" className={`${box} border-cream-deep bg-cream/60 text-ink-soft`}>
+        خادم شهم غير مربوط هنا (<span dir="ltr">VITE_SHAHM_API_BASE_URL</span> غير مضبوط)، لذلك لا تُعرض قائمة التجار. لا تُستخدم بيانات تجريبية.
       </p>
     );
   }
-  if (merchants.status === 'loading') return <p role="status" className="text-sm text-ink-muted">جارٍ تحميل التجار من الخادم…</p>;
+  if (merchants.status === 'loading' || merchants.status === 'idle') return <p role="status" className="text-sm text-ink-muted">جارٍ تحميل التجار من الخادم…</p>;
   if (merchants.status === 'failed') {
     return (
-      <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+      <div role="alert" className={`${box} flex flex-wrap items-center justify-between gap-2 border-red-200 bg-red-50 text-red-800`}>
         <span>تعذّر تحميل التجار: {directoryFailureMessage(merchants.failure)}</span>
         <Button variant="ghost" size="sm" icon={<RefreshCw className="h-4 w-4" />} onClick={onRetry}>إعادة المحاولة</Button>
       </div>
     );
   }
-  if (merchants.status === 'ready' && merchants.value.length === 0) {
-    return <p role="status" className="rounded-xl border border-cream-deep bg-cream/60 px-4 py-3 text-sm text-ink-soft">لا يوجد تجار مسجّلون على الخادم بعد. أضف التاجر أولاً من صفحة التجار.</p>;
-  }
-  return null;
+  return (
+    <p role="status" className={`${box} border-cream-deep bg-cream/60 text-ink-soft`}>
+      لا يوجد تاجر مفعّل على الخادم بعد. أضف التاجر أو فعّله من{' '}
+      <Link to="/admin/merchants" className="font-bold text-primary underline underline-offset-2">صفحة التجار</Link>.
+    </p>
+  );
 }

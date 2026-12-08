@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { Send, Store, UserCheck } from 'lucide-react';
+import { PackagePlus, Store, UserCheck } from 'lucide-react';
 import { useAppStore } from '@/app/state';
 import { useNow } from '@/shared/hooks/application';
 import { operationalKpis, platformKpis } from '@/application/dashboard';
@@ -34,15 +34,17 @@ export function DashboardPage() {
         description="ملخص العمليات وحالة التوصيل، محسوب من البيانات المُدخلة في النظام."
         actions={
           <>
+            {/* Same route as «إنشاء توصيل خارجي» on the Orders page (owner 2026-12-08). */}
+            <Link to="/admin/orders/external/new" className="inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-bold text-white hover:bg-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary-300">
+              <PackagePlus className="h-4 w-4" aria-hidden /> طلب كابتن خارجي
+            </Link>
             <Link to="/admin/merchants?new=1" className={LINK_OUTLINE}>
               <Store className="h-4 w-4" aria-hidden /> إضافة تاجر
             </Link>
             <Link to="/admin/captain-registrations" className={LINK_OUTLINE}>
               <UserCheck className="h-4 w-4" aria-hidden /> طلبات تسجيل الكباتن
             </Link>
-            <Link to="/admin/dispatch" className="inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-bold text-white hover:bg-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary-300">
-              <Send className="h-4 w-4" aria-hidden /> توزيع يدوي
-            </Link>
+            {/* «توزيع يدوي» removed from the overview (owner 2026-12-08); the Distribution Center stays in the sidebar. */}
           </>
         }
       />
