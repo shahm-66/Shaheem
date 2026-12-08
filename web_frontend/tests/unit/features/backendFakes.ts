@@ -1,7 +1,7 @@
 // Shared fakes for screens on the real API: a backend session the test controls, and ports that
 // fail loudly when a screen reads something it should not.
 import { vi } from 'vitest';
-import type { BackendRole, BackendSession, BackendUser, BackendWiring } from '@/app/backend';
+import type { BackendRole, BackendSession, BackendUser, BackendWiring, RestoreOutcome } from '@/app/backend';
 import type { CaptainRegistrationReviewPort } from '@/application/captainRegistrations';
 import type { MerchantPortalPort } from '@/application/merchantPortal';
 
@@ -23,7 +23,8 @@ export function fakeSession(initial: BackendUser | null, accounts: BackendUser[]
       set(match);
       return { ok: true as const, user: match };
     }),
-    restore: vi.fn(async () => user),
+    // Like the real session: the current user is `restored`; with none, the cookie restores nothing.
+    restore: vi.fn(async (): Promise<RestoreOutcome> => (user ? { status: 'restored', user } : { status: 'absent' })),
     signOut: vi.fn(async () => set(null)),
     request: vi.fn(),
     currentUser: () => user,

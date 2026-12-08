@@ -19,7 +19,7 @@ function renderMerchant(path: string) {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
-        <Route path="/login" element={<p>صفحة الدخول</p>} />
+        <Route path="/demo/login" element={<p>صفحة الدخول</p>} />
         <Route path="/merchant" element={<MerchantLayout />}>
           <Route index element={<p>نموذج الطلب</p>} />
           <Route path="orders" element={<p>سجل الطلبات</p>} />
@@ -35,8 +35,8 @@ function renderAdmin(path: string) {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
-        <Route path="/login" element={<p>صفحة الدخول</p>} />
-        <Route path="/admin" element={<AdminLayout />}>
+        <Route path="/demo/login" element={<p>صفحة الدخول</p>} />
+        <Route path="/demo/admin" element={<AdminLayout />}>
           <Route index element={<p>لوحة</p>} />
           <Route path="settings" element={<AdminSettingsPage />} />
         </Route>
@@ -112,14 +112,16 @@ describe('Merchant settings', () => {
   });
 });
 
-describe('Admin shell and settings', () => {
+describe('Admin shell and settings (demo, /demo/admin)', () => {
   beforeEach(() => useSession.getState().signIn({ role: 'admin', id: 'admin' }));
 
   it('keeps every Admin destination, the broadcast pill and notifications, without a header «خروج»', () => {
-    renderAdmin('/admin');
+    renderAdmin('/demo/admin');
     const nav = within(screen.getByTestId('shell-sidebar')).getByRole('navigation', { name: 'التنقل الرئيسي للإدارة' });
     const labels = within(nav).getAllByRole('link').map((a) => a.textContent?.replace(/\d+$/, ''));
-    expect(labels).toEqual(['لوحة التحكم', 'مركز التوزيع', 'الخريطة الحية', 'الطلبات', 'التجار', 'الكباتن', 'طلبات تسجيل الكباتن', 'مناطق التوصيل', 'أسعار التجار', 'محافظ الكباتن', 'الإعدادات']);
+    // «طلبات تسجيل الكباتن» is a real-API page: it lives in the real Admin shell (`/admin`), not in the demo one (2026-12-07).
+    expect(labels).toEqual(['لوحة التحكم', 'مركز التوزيع', 'الخريطة الحية', 'الطلبات', 'التجار', 'الكباتن', 'مناطق التوصيل', 'أسعار التجار', 'محافظ الكباتن', 'الإعدادات']);
+    expect(within(nav).getAllByRole('link').every((a) => a.getAttribute('href')?.startsWith('/demo/admin'))).toBe(true);
     const header = screen.getByRole('banner');
     expect(within(header).getByRole('button', { name: /البث العام للطلبات/ })).toBeInTheDocument();
     expect(within(header).getByRole('button', { name: /التنبيهات التشغيلية/ })).toBeInTheDocument();
@@ -127,7 +129,7 @@ describe('Admin shell and settings', () => {
   });
 
   it('settings: operation, commission, account, password reset and sign-out only; the toggle is the same single setting', async () => {
-    renderAdmin('/admin/settings');
+    renderAdmin('/demo/admin/settings');
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['إعدادات التشغيل', 'إعدادات العمولة', 'الحساب والأمان', 'إعادة تعيين كلمة المرور', 'تسجيل الخروج']);
     await userEvent.click(screen.getByRole('switch', { name: 'البث العام للطلبات' }));
     await userEvent.click(within(screen.getByRole('dialog', { name: 'إيقاف البث العام؟' })).getByRole('button', { name: 'تأكيد الإيقاف' }));
@@ -136,7 +138,7 @@ describe('Admin shell and settings', () => {
   });
 
   it('admin sign-out from settings asks first', async () => {
-    renderAdmin('/admin/settings');
+    renderAdmin('/demo/admin/settings');
     await userEvent.click(screen.getByRole('button', { name: 'تسجيل الخروج' }));
     await userEvent.click(within(screen.getByRole('dialog', { name: 'تأكيد تسجيل الخروج' })).getByRole('button', { name: 'تسجيل الخروج' }));
     expect(useSession.getState().session).toBeNull();

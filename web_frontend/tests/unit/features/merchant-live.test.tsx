@@ -19,7 +19,8 @@ import { LiveMerchantHome } from '@/features/merchant/live/LiveMerchantHome';
 import { LiveMerchantOrdersPage } from '@/features/merchant/live/LiveMerchantOrdersPage';
 import { LiveMerchantAreasPage } from '@/features/merchant/live/LiveMerchantAreasPage';
 import { LiveMerchantSettingsPage } from '@/features/merchant/live/LiveMerchantSettingsPage';
-import { DISPATCH_NOT_CONNECTED, NO_ACTIVE_DELIVERIES } from '@/features/merchant/live/messages';
+import { DISPATCH_NOT_CONNECTED, NO_ACTIVE_DELIVERIES, ORDER_OUTCOME_UNKNOWN, ORDER_OUTCOME_UNKNOWN_NOTICE } from '@/features/merchant/live/messages';
+import { toast } from '@/shared/components/toast';
 import { ADMIN_USER, fakeSession, MERCHANT_USER, wiring } from './backendFakes';
 
 vi.mock('@/shared/components/map/BaseMap', () => ({
@@ -78,7 +79,10 @@ function mount(path: string, parts: Parameters<typeof wiring>[0] | null) {
   );
 }
 
-afterEach(() => setBackendForTests(null));
+afterEach(() => {
+  setBackendForTests(null);
+  vi.restoreAllMocks();
+});
 
 describe('entry and session guard', () => {
   it('unconfigured API: the connect page explains it and the portal never shows demo data', async () => {
@@ -120,7 +124,7 @@ describe('entry and session guard', () => {
     const client = fakeSession(null);
     vi.mocked(client.restore).mockImplementation(async () => {
       await client.signIn('branch.one', 'x', 'merchant'); // the fake: the cookie belongs to this Merchant
-      return client.currentUser();
+      return { status: 'restored', user: client.currentUser()! };
     });
     mount('/merchant/live/settings', { client, merchant: fakeMerchantPort() });
     expect(await screen.findByText('branch.one', { selector: 'span' })).toBeInTheDocument();
@@ -197,12 +201,80 @@ describe('«طلب كابتن» on the server', () => {
     await user.click(screen.getByRole('button', { name: /^تأكيد طلب كابتن/ }));
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: 'إرسال الطلب' }));
-    expect(await within(dialog).findByText(/لم يُنشأ الطلب: تعذّر الاتصال بخادم شهم/)).toBeInTheDocument();
-    await user.click(within(dialog).getByRole('button', { name: 'إرسال الطلب' }));
+    // A lost answer is "could not confirm", never "not created": the order may already be saved.
+    const unknown = await screen.findByRole('dialog', { name: 'تعذّر التأكد من حفظ الطلب' });
+    expect(within(unknown).getByText(ORDER_OUTCOME_UNKNOWN)).toBeInTheDocument();
+    expect(within(unknown).queryByText(/لم يُنشأ الطلب/)).not.toBeInTheDocument();
+    await user.click(within(unknown).getByRole('button', { name: 'إعادة المحاولة' }));
     await waitFor(() => expect(port.createOrder).toHaveBeenCalledTimes(2));
     const [first, second] = vi.mocked(port.createOrder).mock.calls;
     expect(second[1]).toBe(first[1]);
     expect(second[0]).toEqual(first[0]);
+  });
+
+  it('regression: saved on the server, answer lost, review closed and reopened — the retry replays the same key and payload and gets the original order', async () => {
+    const success = vi.spyOn(toast, 'success');
+    // The server saved SH-10042 but the answer never arrived; the replay returns that same order.
+    const port = fakeMerchantPort([], [], { creates: [{ ok: false, failure: { kind: 'network' } }, ok(order({ orderId: 'o-42', orderNumber: 'SH-10042' }))] });
+    mount('/merchant/live', { client: fakeSession(MERCHANT_USER), merchant: port });
+    const user = userEvent.setup();
+    await user.selectOptions(await screen.findByLabelText(/منطقة التوصيل/), 'a-3');
+    await screen.findByText('رسوم التوصيل إلى عبدون');
+    await user.type(screen.getByLabelText(/اسم العميل/), 'سارة');
+    await user.type(screen.getByLabelText(/مجموع الطلب/), '12.350');
+    await user.click(screen.getByRole('button', { name: /^تأكيد طلب كابتن/ }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'إرسال الطلب' }));
+    const unknown = await screen.findByRole('dialog', { name: 'تعذّر التأكد من حفظ الطلب' });
+    await user.click(within(unknown).getByRole('button', { name: 'رجوع إلى النموذج' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    // The form says the last order is unconfirmed. Draft edits are separate from the sent attempt.
+    expect(screen.getByText(ORDER_OUTCOME_UNKNOWN_NOTICE)).toBeInTheDocument();
+    await user.clear(screen.getByLabelText(/اسم العميل/));
+    await user.type(screen.getByLabelText(/اسم العميل/), 'اسم معدّل');
+    await user.click(screen.getByRole('button', { name: /^تأكيد طلب كابتن/ }));
+    const reopened = await screen.findByRole('dialog', { name: 'تعذّر التأكد من حفظ الطلب' });
+    expect(within(reopened).getByText('سارة')).toBeInTheDocument();
+    expect(within(reopened).queryByText('اسم معدّل')).not.toBeInTheDocument();
+    await user.click(within(reopened).getByRole('button', { name: 'إعادة المحاولة' }));
+    await waitFor(() => expect(port.createOrder).toHaveBeenCalledTimes(2));
+    const [first, second] = vi.mocked(port.createOrder).mock.calls;
+    expect(second[1]).toBe(first[1]);
+    expect(second[0]).toEqual(first[0]);
+    expect(second[0]).toEqual({ quoteId: 'q-a-3-3000', areaId: 'a-3', customerName: 'سارة', customerPhone: undefined, deliveryNotes: undefined, goodsAmount: 12350 });
+    // Recovery never asks for a fresh quote.
+    expect(port.quote).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(success).toHaveBeenCalledWith('تم إنشاء الطلب SH-10042', expect.anything()));
+    await waitFor(() => expect(screen.queryByText(ORDER_OUTCOME_UNKNOWN_NOTICE)).not.toBeInTheDocument());
+  });
+
+  it('an unconfirmed attempt is replayed even after its quote expiry time; only a definitive refusal starts a new quote and a new key', async () => {
+    // Quote already past its expiry time when the retry happens: the client still replays as sent.
+    const expired = { ...quoteFor('a-3', 3000, 'q-old'), expiresAt: Date.now() - 1 };
+    const port = fakeMerchantPort([], [], {
+      quotes: [ok(expired), ok(quoteFor('a-3', 3500, 'q-new'))],
+      creates: [{ ok: false, failure: { kind: 'unavailable' } }, { ok: false, failure: { kind: 'quote_expired' } }, ok(order({ fee: 3500 }))],
+    });
+    mount('/merchant/live', { client: fakeSession(MERCHANT_USER), merchant: port });
+    const user = userEvent.setup();
+    await user.selectOptions(await screen.findByLabelText(/منطقة التوصيل/), 'a-3');
+    await screen.findByText('رسوم التوصيل إلى عبدون');
+    await user.click(screen.getByRole('button', { name: /^تأكيد طلب كابتن/ }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'إرسال الطلب' }));
+    await user.click(within(await screen.findByRole('dialog', { name: 'تعذّر التأكد من حفظ الطلب' })).getByRole('button', { name: 'رجوع إلى النموذج' }));
+    await user.click(screen.getByRole('button', { name: 'التحقق من الطلب السابق' }));
+    await user.click(within(await screen.findByRole('dialog', { name: 'تعذّر التأكد من حفظ الطلب' })).getByRole('button', { name: 'إعادة المحاولة' }));
+    // The server says the original attempt made no order (quote expired): new quote, explicit confirmation.
+    const updated = await screen.findByRole('dialog', { name: 'تم تحديث رسوم التوصيل' });
+    expect(port.createOrder).toHaveBeenCalledTimes(2);
+    const [first, replay] = vi.mocked(port.createOrder).mock.calls;
+    expect(replay[1]).toBe(first[1]);
+    expect(replay[0]).toEqual(first[0]);
+    expect(replay[0].quoteId).toBe('q-old');
+    await user.click(within(updated).getByRole('button', { name: 'تأكيد بالرسوم الجديدة' }));
+    await waitFor(() => expect(port.createOrder).toHaveBeenCalledTimes(3));
+    const fresh = vi.mocked(port.createOrder).mock.calls[2];
+    expect(fresh[0].quoteId).toBe('q-new');
+    expect(fresh[1]).not.toBe(first[1]);
   });
 
   it('an expired quote is replaced: the new fee is shown with the old one and nothing is sent until confirmed again', async () => {

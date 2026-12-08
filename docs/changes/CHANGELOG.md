@@ -2,6 +2,53 @@
 
 Every change records: what changed, the decision (if any), the owning document, implementation status and verification. Database changes also update [`../database/EVOLUTION.md`](../database/EVOLUTION.md).
 
+## 2026-12-07 — Admin login follow-up: restore outcome, demo boundary, cleanup
+
+Task record: **[`2026-12-07-web-admin-login.md`](2026-12-07-web-admin-login.md)** (follow-up section). Owner brief `SHAHM_WEB_ADMIN_LOGIN_FOLLOW_UP_FOR_CLAUDE.md`. Web only. Not committed.
+
+- **Restore outcome:** session restore is `restored`, `absent` or `unavailable`, through the one refresh coordinator. On an outage, timeout or temporary gate during a reload, the real Admin and Merchant areas stay closed with a retry. Only an absent, expired or revoked session goes to sign-in.
+- **Removed:** `BackendAdminSignIn.tsx`, `signInFailureMessage`, and the demo dashboard and demo Captains links into the real registration queue.
+- **New and changed:**
+  - Unknown `/admin/…` paths show a real-area notice and never redirect into the demo.
+  - The real "Forgot password?" shows the generic instruction only; demo contacts are demo-only.
+- **Verification:**
+  - `admin-login.test.tsx`: 29 passed. `session.test.ts`: 34 passed.
+  - `npm test`: 836 passed, 1 failed (pre-existing brand test), 5 skipped.
+  - Typecheck and build pass.
+  - Live API: 5/5.
+  - Browser outage and recovery run passed.
+
+## 2026-12-07 — Main web login on the SHAHM API; demo moved to `/demo`
+
+Task record: **[`2026-12-07-web-admin-login.md`](2026-12-07-web-admin-login.md)**. Web only. No decision, backend, database or dependency change. Not committed.
+
+- **Login:** `/login` signs an Admin in with `POST /api/v1/auth/login` and `clientType: "admin_web"`, then goes to `/admin`. It never starts the demo session.
+  - Failures: one generic credential message, plus distinct messages for configuration, network, rate limit, outage and origin.
+  - Submit is disabled while pending.
+  - Links: «دخول التجار» → `/merchant/connect`; «النسخة التجريبية» → `/demo/login`.
+- **Real Admin area `/admin`:**
+  - `RequireBackendAdmin` restores the session on reload and refuses Merchant and demo sessions. It returns to `/login` on a deep link, after sign-out and when the session expires.
+  - Navigation: dashboard, «طلبات تسجيل الكباتن» (no second sign-in any more) and settings.
+  - The dashboard shows only the real pending count; sections with no API show no numbers.
+- **Demo:** `/demo/login` with the demo accounts panel, and `/demo/admin/*` with the old pages.
+- **Verification:**
+  - `admin-login.test.tsx`: 20 passed.
+  - `npm test`: 816 passed, 1 failed (pre-existing brand test), 5 skipped.
+  - Typecheck and build pass; coverage unchanged.
+  - Browser end-to-end check on an isolated local API passed.
+
+## 2026-12-07 — Merchant order retry fix; Slice C plan
+
+Task records: **[`2026-12-07-merchant-order-retry-fix.md`](2026-12-07-merchant-order-retry-fix.md)** and **[`2026-12-07-slice-c-plan.md`](2026-12-07-slice-c-plan.md)** (plan only, not implemented). Web only; no backend, database or decision change. Not committed, not pushed and not deployed.
+
+- **Defect fixed:** after a lost answer, closing and reopening the review made a new key, the server answered `quote_already_used`, and a re-quote could create a duplicate order. A sent attempt (key + exact payload) is now kept until its outcome is known and replayed unchanged, even after quote expiry; only a definitive refusal starts a fresh quote, explicit confirmation and a new key.
+- **Copy:** a lost answer now reads «تعذّر التأكد من حفظ الطلب…» with «إعادة المحاولة», never «لم يُنشأ الطلب».
+- **Verification:**
+  - `merchant-live.test.tsx` 24 passed (2 new)
+  - `npm test` 796 passed, 1 failed (pre-existing brand test), 5 skipped
+  - build passes; coverage unchanged
+  - live API on an isolated database 5/5, with one stored order after the dropped first answer
+
 ## 2026-12-06 — Merchant Slice B: honored quote, orders, goods amount, display numbers
 
 Task record: **[`2026-12-06-merchant-slice-b.md`](2026-12-06-merchant-slice-b.md)**. Owner decisions **D-A104–D-A106** (register §1.9; D-A98 goods-total clause amended; C6 reconfirm superseded for quoted orders). Backend, migration `OrdersR4`, live Merchant web. Not committed, not pushed and not deployed.

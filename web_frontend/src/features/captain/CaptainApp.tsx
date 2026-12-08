@@ -13,6 +13,7 @@ import { ActiveDeliveryTab } from './ActiveDeliveryTab';
 import { HistoryTab, WalletTab, ProfileTab } from './OtherTabs';
 import { GpsChip } from './GpsChip';
 import { DemoToolsButton } from '@/features/demo/DemoToolsButton';
+import { DEMO_LOGIN } from '@/app/routes';
 
 type Tab = 'offers' | 'active' | 'history' | 'wallet' | 'profile';
 
@@ -34,7 +35,7 @@ export function CaptainApp() {
   const activeOrder = useMemo(() => orders.find((o) => o.id === view?.activeOrderId), [orders, view?.activeOrderId]);
   const pendingOffers = offers.filter((o) => o.captainId === captainId && o.status === 'pending' && o.expiresAt > now);
 
-  if (!view) return <Navigate to="/login" replace />;
+  if (!view) return <Navigate to={DEMO_LOGIN} replace />;
   const c = view.captain;
   const effectiveTab: Tab = tab === 'offers' && activeOrder ? 'active' : tab;
 

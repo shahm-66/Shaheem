@@ -1,9 +1,9 @@
 import { useCallback, useRef, useState } from 'react';
-import type { DeliveryQuoteView, MerchantOrderView, MerchantPortalPort, MerchantWriteFailure } from '@/application/merchantPortal';
+import type { CreateOrderDraft, DeliveryQuoteView, MerchantOrderView, MerchantPortalPort, MerchantWriteFailure } from '@/application/merchantPortal';
 import type { Money } from '@/domain/types';
 import { parseOrderTotal } from '@/domain/orderTotal';
 import { CUSTOMER_PHONE_ERROR, isValidOptionalPhone, normalizePhone } from '@/domain/phone';
-import { merchantWriteMessage } from './messages';
+import { merchantWriteMessage, ORDER_OUTCOME_UNKNOWN } from './messages';
 
 export interface LiveOrderFields {
   areaId: string;
@@ -20,11 +20,28 @@ export type QuoteState =
   | { status: 'ok'; quote: DeliveryQuoteView }
   | { status: 'failed'; message: string };
 
+/** What the review dialog shows: exactly the payload a confirm will send, never the live draft. */
 export interface LiveOrderReview {
   quote: DeliveryQuoteView;
+  draft: CreateOrderDraft;
   /** Set when a new quote replaced an expired or used one with a different fee. */
   changedFrom?: Money;
-  goodsAmount?: Money;
+  /**
+   * True while this review shows a sent attempt whose outcome is unknown (the answer was lost).
+   * Confirming then replays the same key and payload; it never creates a second order.
+   */
+  outcomeUnknown?: boolean;
+}
+
+/**
+ * One sent order attempt: the Idempotency-Key and the exact payload, kept together until the server's
+ * answer is known. It survives closing and reopening the review during this visit to the form; draft
+ * edits never change it.
+ */
+interface SentAttempt {
+  key: string;
+  quote: DeliveryQuoteView;
+  draft: CreateOrderDraft;
 }
 
 type FieldErrors = Partial<Record<'areaId' | 'customerPhone' | 'goodsTotal', string>>;
@@ -33,12 +50,28 @@ const EMPTY: LiveOrderFields = { areaId: '', customerName: '', customerPhone: ''
 const newKey = () => crypto.randomUUID();
 
 /**
+ * Refusals that prove the attempt made no order: the server checked it and said no. Anything else
+ * (lost connection, outage, an answer this client cannot read, a session or rate limit, a concurrent
+ * same-key request) leaves the outcome unknown, so the attempt is kept and replayed as sent.
+ */
+const isDefinitiveRefusal = (f: MerchantWriteFailure) =>
+  f.kind === 'quote_expired' || f.kind === 'quote_used' || f.kind === 'ordering_unavailable' || f.kind === 'invalid';
+
+/** Failures where the request may have reached the server and been saved. */
+const mayHaveBeenSaved = (f: MerchantWriteFailure) => f.kind === 'network' || f.kind === 'unavailable' || f.kind === 'unexpected';
+
+/**
  * The live «طلب كابتن» form (Slice B). Selecting an area asks the server for a quote, and that quoted
  * fee is what the Merchant sees and is charged while the quote is valid (owner decision 2026-12-06).
- * Confirm opens a review; submit sends the quote, never a fee. One Idempotency-Key covers one review,
- * so retrying after a lost answer cannot create a second order. An expired or used quote is replaced
- * by a fresh one and the review is shown again, with the old fee when it changed; nothing is sent
- * until the Merchant confirms the new fee. A refused destination re-reads the destinations.
+ * Confirm opens a review; submit sends the quote, never a fee.
+ *
+ * Retries (fix 2026-12-07): the first confirm of a review creates one attempt (key + exact payload).
+ * Until the server's answer is known, every retry — inside the dialog, or after closing and reopening
+ * it — replays that attempt unchanged, even after the quote's expiry time (the server replays a saved
+ * order by key before it checks the quote). Only a definitive refusal ends the attempt: an expired or
+ * used quote is then replaced by a fresh one and the review is shown again, and the Merchant must
+ * confirm the new fee, which starts a new attempt with a new key. A refused destination re-reads the
+ * destinations; server field errors go back to the fields.
  */
 export function useLiveOrderForm(port: Pick<MerchantPortalPort, 'quote' | 'createOrder'>, events: { onCreated: (order: MerchantOrderView) => void; onDestinationsChanged: () => void }) {
   const [fields, setFields] = useState<LiveOrderFields>(EMPTY);
@@ -47,10 +80,17 @@ export function useLiveOrderForm(port: Pick<MerchantPortalPort, 'quote' | 'creat
   const [review, setReview] = useState<LiveOrderReview | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const key = useRef<string | null>(null);
+  /** Mirrors `attempt.current !== null` for rendering. */
+  const [unresolved, setUnresolved] = useState(false);
+  const attempt = useRef<SentAttempt | null>(null);
   const quoteGeneration = useRef(0);
   const eventsRef = useRef(events);
   eventsRef.current = events;
+
+  const setAttempt = (next: SentAttempt | null) => {
+    attempt.current = next;
+    setUnresolved(next !== null);
+  };
 
   const requestQuote = useCallback(async (areaId: string): Promise<DeliveryQuoteView | null> => {
     const mine = ++quoteGeneration.current;
@@ -89,8 +129,18 @@ export function useLiveOrderForm(port: Pick<MerchantPortalPort, 'quote' | 'creat
     setErrors((e) => ({ ...e, goodsTotal: parsed.ok ? undefined : parsed.error }));
   }, [fields.goodsTotal]);
 
-  /** Validates, then opens the review with the quoted fee. Returns the first invalid field id for focus. */
+  /**
+   * Opens the review. With an unresolved attempt it shows that attempt (not the draft), so the next
+   * confirm replays it. Otherwise it validates the draft and freezes it with the current quote.
+   * Returns the first invalid field id for focus.
+   */
   const openReview = useCallback((): keyof FieldErrors | null => {
+    const sent = attempt.current;
+    if (sent) {
+      setSubmitError(ORDER_OUTCOME_UNKNOWN);
+      setReview({ quote: sent.quote, draft: sent.draft, outcomeUnknown: true });
+      return null;
+    }
     const next: FieldErrors = {};
     if (!fields.areaId) next.areaId = 'اختر منطقة التوصيل.';
     if (!isValidOptionalPhone(fields.customerPhone)) next.customerPhone = CUSTOMER_PHONE_ERROR;
@@ -99,48 +149,54 @@ export function useLiveOrderForm(port: Pick<MerchantPortalPort, 'quote' | 'creat
     setErrors(next);
     const first = (['areaId', 'customerPhone', 'goodsTotal'] as const).find((f) => next[f]);
     if (first || quote.status !== 'ok' || !goods.ok) return first ?? null;
-    key.current = newKey();
     setSubmitError(null);
-    setReview({ quote: quote.quote, goodsAmount: goods.fils });
+    setReview({
+      quote: quote.quote,
+      draft: {
+        quoteId: quote.quote.quoteId,
+        areaId: quote.quote.areaId,
+        customerName: fields.customerName.trim() || undefined,
+        customerPhone: fields.customerPhone.trim() ? normalizePhone(fields.customerPhone) : undefined,
+        deliveryNotes: fields.deliveryNotes.trim() || undefined,
+        goodsAmount: goods.fils,
+      },
+    });
     return null;
   }, [fields, quote]);
 
+  /** Closes the dialog. An unresolved attempt is kept for the next confirm. */
   const closeReview = useCallback(() => {
     if (submitting) return;
     setReview(null);
     setSubmitError(null);
   }, [submitting]);
 
-  /** Replaces a refused quote and shows the review again; a new order attempt gets a new key. */
+  /** Replaces a definitively refused quote and shows the review again; the Merchant confirms the new fee. */
   const requote = useCallback(async (previous: LiveOrderReview, failure: MerchantWriteFailure) => {
     const fresh = await requestQuote(previous.quote.areaId);
     if (!fresh) {
       setReview(null);
       return;
     }
-    key.current = newKey();
     setSubmitError(merchantWriteMessage(failure));
-    setReview({ quote: fresh, goodsAmount: previous.goodsAmount, changedFrom: fresh.fee !== previous.quote.fee ? previous.quote.fee : undefined });
+    setReview({
+      quote: fresh,
+      draft: { ...previous.draft, quoteId: fresh.quoteId, areaId: fresh.areaId },
+      changedFrom: fresh.fee !== previous.quote.fee ? previous.quote.fee : undefined,
+    });
   }, [requestQuote]);
 
   const confirm = useCallback(async () => {
-    if (!review || submitting || !key.current) return;
+    if (!review || submitting) return;
+    // The first confirm of a review starts the attempt; every later confirm replays it unchanged.
+    const sent = attempt.current ?? { key: newKey(), quote: review.quote, draft: review.draft };
+    setAttempt(sent);
     setSubmitting(true);
     setSubmitError(null);
-    const out = await port.createOrder(
-      {
-        quoteId: review.quote.quoteId,
-        areaId: review.quote.areaId,
-        customerName: fields.customerName.trim() || undefined,
-        customerPhone: fields.customerPhone.trim() ? normalizePhone(fields.customerPhone) : undefined,
-        deliveryNotes: fields.deliveryNotes.trim() || undefined,
-        goodsAmount: review.goodsAmount,
-      },
-      key.current,
-    );
+    const out = await port.createOrder(sent.draft, sent.key);
     setSubmitting(false);
     if (out.ok) {
-      key.current = null;
+      setAttempt(null);
       setReview(null);
       setFields(EMPTY);
       setQuote({ status: 'none' });
@@ -148,7 +204,16 @@ export function useLiveOrderForm(port: Pick<MerchantPortalPort, 'quote' | 'creat
       return;
     }
     const failure = out.failure;
-    if (failure.kind === 'quote_expired' || failure.kind === 'quote_used') return requote(review, failure);
+    if (!isDefinitiveRefusal(failure)) {
+      // Unknown outcome: keep the attempt so a retry replays it and the server returns the original order.
+      setSubmitError(mayHaveBeenSaved(failure) ? ORDER_OUTCOME_UNKNOWN : merchantWriteMessage(failure));
+      setReview({ quote: sent.quote, draft: sent.draft, outcomeUnknown: true });
+      return;
+    }
+    // The server refused this attempt: it made no order, so a new attempt may follow.
+    setAttempt(null);
+    const refused: LiveOrderReview = { quote: sent.quote, draft: sent.draft };
+    if (failure.kind === 'quote_expired' || failure.kind === 'quote_used') return requote(refused, failure);
     if (failure.kind === 'ordering_unavailable') {
       setReview(null);
       setQuote({ status: 'failed', message: merchantWriteMessage(failure) });
@@ -165,9 +230,9 @@ export function useLiveOrderForm(port: Pick<MerchantPortalPort, 'quote' | 'creat
       });
       return;
     }
-    // Network, outage or an unexpected answer: keep the same key so a retry replays, never duplicates.
+    setReview(refused);
     setSubmitError(merchantWriteMessage(failure));
-  }, [fields, port, requote, review, submitting]);
+  }, [port, requote, review, submitting]);
 
-  return { fields, errors, quote, review, submitting, submitError, set, selectArea, validatePhone, validateGoods, openReview, closeReview, confirm };
+  return { fields, errors, quote, review, submitting, submitError, unresolved, set, selectArea, validatePhone, validateGoods, openReview, closeReview, confirm };
 }

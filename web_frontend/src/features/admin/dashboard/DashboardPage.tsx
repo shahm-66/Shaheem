@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { Send, Store, UserCheck } from 'lucide-react';
+import { Send, Store } from 'lucide-react';
 import { useAppStore } from '@/app/state';
 import { useNow } from '@/shared/hooks/application';
 import { operationalKpis, platformKpis } from '@/application/dashboard';
@@ -8,6 +8,7 @@ import { PageHeader } from '@/shared/components/ui';
 import { OperationalKpiSection, PlatformKpiSection } from './OverviewSection';
 import { LatestOrdersTable } from './LatestOrdersTable';
 import { RevenueCard } from './RevenueCard';
+import { DEMO_ADMIN } from '@/app/routes';
 
 const LINK_OUTLINE = 'inline-flex h-10 items-center gap-2 rounded-xl border border-cream-deep bg-white px-4 text-sm font-bold hover:bg-cream focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary-300';
 
@@ -34,13 +35,10 @@ export function DashboardPage() {
         description="ملخص العمليات وحالة التوصيل، محسوب من البيانات المُدخلة في النظام."
         actions={
           <>
-            <Link to="/admin/merchants?new=1" className={LINK_OUTLINE}>
+            <Link to={`${DEMO_ADMIN}/merchants?new=1`} className={LINK_OUTLINE}>
               <Store className="h-4 w-4" aria-hidden /> إضافة تاجر
             </Link>
-            <Link to="/admin/captain-registrations" className={LINK_OUTLINE}>
-              <UserCheck className="h-4 w-4" aria-hidden /> طلبات تسجيل الكباتن
-            </Link>
-            <Link to="/admin/dispatch" className="inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-bold text-white hover:bg-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary-300">
+            <Link to={`${DEMO_ADMIN}/dispatch`} className="inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-bold text-white hover:bg-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary-300">
               <Send className="h-4 w-4" aria-hidden /> توزيع يدوي
             </Link>
           </>

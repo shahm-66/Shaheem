@@ -89,13 +89,13 @@ describe.skipIf(!API)('live Merchant portal against a local API (opt-in)', () =>
 
     // Reload: a new wiring on the same cookie jar restores the Merchant (not an Admin).
     const reloaded = createBackendWiring(API!, tab1.impl);
-    expect(await reloaded.client.restore()).toMatchObject({ role: 'merchant', username: one.username });
+    expect(await reloaded.client.restore()).toMatchObject({ status: 'restored', user: { role: 'merchant', username: one.username } });
     expect(await reloaded.merchant.account()).toMatchObject({ ok: true, value: { merchantId: one.merchantId } });
 
     // Sign-out revokes the server session: the cookie no longer restores anything.
     await reloaded.client.signOut();
     expect(reloaded.client.currentUser()).toBeNull();
-    expect(await createBackendWiring(API!, tab1.impl).client.restore()).toBeNull();
+    expect(await createBackendWiring(API!, tab1.impl).client.restore()).toEqual({ status: 'absent' });
   });
 
   it('Slice B: the quoted fee survives an Admin price change, goods amounts are kept as entered, quotes stay with their branch', async () => {

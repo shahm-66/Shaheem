@@ -11,7 +11,8 @@ import type { ApiRequest, ApiResult, ApiTransport } from './transport';
  * (docs/backend/AUTHORIZATION_AND_SESSIONS.md §6–§7):
  *
  * - the access token lives **in memory only** — never localStorage, sessionStorage, URLs or logs;
- *   a page reload restores it with one cookie refresh (`restore`);
+ *   a page reload restores it with one cookie refresh (`restore`), whose outcome is typed: restored,
+ *   absent (no usable session) or unavailable (the server could not answer: try again);
  * - simultaneous refreshes share one request (each refresh credential is single-use);
  * - an authorized call answered `401` refreshes once and retries once with the **same** request,
  *   so an `Idempotency-Key` and payload are preserved; a refused refresh (`400`/`401`, or
@@ -37,11 +38,23 @@ export type BackendAdmin = BackendUser;
 export type SignInFailure = 'invalid_credentials' | 'rate_limited' | 'unavailable' | 'network' | 'forbidden_origin' | 'team_access' | 'unexpected';
 export type SignInOutcome = { ok: true; user: BackendUser } | { ok: false; failure: SignInFailure };
 
+/**
+ * The result of restoring a session from the refresh cookie (2026-12-07):
+ * - `restored`: the server confirmed the session.
+ * - `absent`: there is no usable session. The cookie is missing, expired or revoked, the refresh was
+ *   refused (`400`/`401`, `403 csrf_failed`), or the answer was unreadable or for a role this client
+ *   never keeps. Go to sign-in.
+ * - `unavailable`: the server could not answer (network, timeout, `5xx`, `429`, the Staging team
+ *   gate). The session may still exist. Keep protected screens closed and offer a retry; never
+ *   grant access and never treat this as signed out.
+ */
+export type RestoreOutcome = { status: 'restored'; user: BackendUser } | { status: 'absent' } | { status: 'unavailable' };
+
 export interface BackendSession {
   /** Signs in as `role` (default Admin). A token for any other role is refused and never kept. */
   signIn(username: string, password: string, role?: BackendRole): Promise<SignInOutcome>;
-  /** Restores a session from the refresh cookie (page reload). `null` = no usable session. */
-  restore(): Promise<BackendUser | null>;
+  /** Restores a session from the refresh cookie (page reload), sharing the one in-flight refresh. */
+  restore(): Promise<RestoreOutcome>;
   /** Clears locally first, then revokes on the server (best effort). */
   signOut(): Promise<void>;
   /** An authorized call. A `401` after the single refresh + retry ends the session. */
@@ -143,9 +156,12 @@ export function createBackendSession(transport: ApiTransport, auth: AuthApi): Ba
       return { ok: false, failure: 'invalid_credentials' };
     },
 
-    async restore() {
-      if (user) return user;
-      return (await refresh()) === null ? user : null;
+    async restore(): Promise<RestoreOutcome> {
+      if (user) return { status: 'restored', user };
+      const failure = await refresh();
+      if (failure === null) return user ? { status: 'restored', user } : { status: 'absent' };
+      // `refresh` has already cleared the session for a refusal; an outage leaves it untouched.
+      return endsSession(failure) ? { status: 'absent' } : { status: 'unavailable' };
     },
 
     async signOut() {

@@ -2,6 +2,128 @@
 
 Record actual runs only, with the date, the command and the result. Planned checks are labelled as planned.
 
+## 2026-12-07 — Admin login follow-up: restore outcome, demo boundary, cleanup (task [`../changes/2026-12-07-web-admin-login.md`](../changes/2026-12-07-web-admin-login.md))
+
+**Environment:**
+- As in the entry below.
+- Scratch database `shahm_login_e2e2` (synthetic Admin `e2e_admin`, one synthetic Merchant), API on 5149, Vite on 5199, Chrome 158 headless with a throwaway profile.
+- The user's API on 5147 was left running.
+- Passwords came from session-scratch files (mode 600) and were deleted afterwards.
+
+**Nothing was committed, pushed or deployed. Web only.**
+
+| Scope | Command / method | Result |
+|---|---|---|
+| Focused unit | From `web_frontend/`: `npx vitest run tests/unit/features/admin-login.test.tsx tests/unit/infrastructure/data/api/session.test.ts` | **29 + 34 passed** |
+| Mutation check | The restore hook temporarily mapped `unavailable` to settled (the old behaviour), then restored | Admin and Merchant outage tests failed (2), as expected |
+| Typecheck | `npx tsc --noEmit` | exit 0 |
+| Full tests | `npm test` | **836 passed, 1 failed** (pre-existing `login-dashboard-brand` brand-copy test, «شهم درايف» not found; unchanged), 5 skipped |
+| Coverage | `npx vitest run --coverage --exclude tests/unit/features/login-dashboard-brand.test.tsx` | 833 passed, 5 skipped; 95.97 / 93.46 / 96.07 / 98.00 (thresholds met) |
+| Build | `npm run build` | Succeeded (existing chunk-size warning) |
+| Scratch database and API | As below, with database `shahm_login_e2e2` | Migrated to R4; Admin created; `/health/live` 200 |
+| Live API | `SHAHM_LIVE_API=http://localhost:5149 SHAHM_LIVE_ADMIN_USER=e2e_admin SHAHM_LIVE_ADMIN_PASSWORD_FILE=<file> SHAHM_LIVE_MERCHANT_PASSWORD_FILE=<file> npx vitest run tests/live` | **5/5 passed** (restore now asserts `{ status: 'restored' }` and `{ status: 'absent' }` against the real server) |
+| Browser regression | The first-pass CDP script, run again | All checks passed as before. `clientType`: `admin_web`, `admin_web`, `merchant_web`. No token in storage; only the HttpOnly `__Host-shahm_refresh` cookie; console errors: none |
+| Browser outage (phased CDP script) | Signed in at `/login`, then stopped the 5149 API; reloaded `/admin/captain-registrations`; restarted the API; clicked «إعادة المحاولة» | See the phase results below this table |
+| Logs | Keyword search and a fixed-string search for each synthetic password in the API logs, the Vite log and the script outputs | 0 secrets (keyword hits only on result labels such as `passwordCleared`) |
+| Cleanup | Stopped the API, Vite and Chrome; `DROP DATABASE shahm_login_e2e2 WITH (FORCE)`; deleted the password files, API logs and Chrome profile | Done; 5147 untouched |
+
+**Outage phases:**
+- **API down:**
+  - «تعذّر التحقق من جلستك لأن خادم شهم لا يستجيب الآن…» was shown.
+  - The path stayed `/admin/captain-registrations`, with no sidebar and no table.
+  - A retry while still down stayed closed.
+- **API back:**
+  - The retry opened the registrations page at the same path.
+  - `/admin/orders` showed «هذه الصفحة غير موجودة في لوحة الإدارة الحية», with no demo content.
+- **After logout:**
+  - The real «نسيت كلمة المرور؟» dialog read only «لإعادة تعيين كلمة المرور، يُرجى التواصل مع إدارة شهم.».
+  - With a demo Admin session, `/demo/admin` and `/demo/admin/captains` had no links into `/admin`.
+  - That demo session opening `/admin` went to `/login`.
+
+**Not run:**
+- Backend and Flutter suites (unchanged).
+- A `5xx`, `429` or team-gate answer in the browser (covered by session unit tests; the browser used a stopped API).
+- Hosted environments (out of scope).
+
+## 2026-12-07 — Main web login on the SHAHM API (task [`../changes/2026-12-07-web-admin-login.md`](../changes/2026-12-07-web-admin-login.md))
+
+**Environment:**
+- As on 2026-12-06: macOS, Node 24.14, .NET SDK 10.0.403, PostGIS container on `127.0.0.1:55433`, Chrome 158 headless.
+- The user's API on port 5147 was left running; this run used 5149.
+- Synthetic passwords were read from session-scratch files (mode 600), never echoed or logged, and deleted afterwards.
+
+**Nothing was committed, pushed or deployed. Web only.**
+
+| Scope | Command / method | Result |
+|---|---|---|
+| Baseline | Before this task: from `web_frontend/`, `npm test` | 796 passed, 1 failed (`login-dashboard-brand`), 5 skipped |
+| New unit tests | From `web_frontend/`: `npx vitest run tests/unit/features/admin-login.test.tsx` | **20 passed** |
+| Changed suites | `npx vitest run tests/unit/features/captain-registrations.test.tsx tests/unit/features/shells-settings.test.tsx tests/unit/features/review-fixes.test.tsx tests/unit/infrastructure/adapters.test.ts` | All passed |
+| Typecheck | `npx tsc --noEmit` | exit 0 |
+| Full tests | `npm test` | **816 passed, 1 failed** (the same brand test, which cannot find «شهم درايف»), 5 skipped (opt-in live files) |
+| Coverage | `npx vitest run --coverage --exclude tests/unit/features/login-dashboard-brand.test.tsx` | 813 passed, 5 skipped; 95.96 / 93.5 / 96.06 / 97.99 (thresholds met) |
+| Build | `npm run build` | Succeeded (existing chunk-size warning) |
+| Scratch database | `docker exec shahm-pg-postgis-test psql -U shahm_test -d postgres -c 'CREATE DATABASE shahm_login_e2e;'`; then from `backend/`: `dotnet ef database update --project shahm/shahm.csproj --connection "Host=127.0.0.1;Port=55433;Username=shahm_test;Database=shahm_login_e2e"`; then `bootstrap-admin --username e2e_admin --database shahm_login_e2e --password-stdin < <file>` | Migrated to R4; Admin created |
+| Local API | From `backend/`: `ConnectionStrings__Shahm="Host=127.0.0.1;Port=55433;Username=shahm_test;Database=shahm_login_e2e" ASPNETCORE_ENVIRONMENT=Development dotnet run --project shahm/shahm.csproj --no-launch-profile --urls http://localhost:5149` | `/health/live` 200 |
+| Browser | `VITE_SHAHM_API_BASE_URL=http://localhost:5149 npx vite --port 5199 --strictPort`. Headless Chrome (`--remote-debugging-port=9333`, throwaway profile, cookies cleared). Session-scratch CDP script; one synthetic Merchant provisioned through the Admin API | See the results below this table |
+| API log | `grep -ciE "password\|refreshToken\|accessToken"`, and a fixed-string search for each synthetic password in the API log, the Vite log and the script output | 0 matches |
+| Cleanup | Stopped the 5149 API, Vite and Chrome; `DROP DATABASE shahm_login_e2e WITH (FORCE)`; deleted the password files, the API log and the Chrome profile | Done; 5147 untouched |
+
+**Browser results:**
+
+*Sign-in*
+- `/admin/captain-registrations` without a session → `/login`.
+- The login page links to `/merchant/connect` and `/demo/login`, with no demo panel.
+- Wrong password: the generic message, the password cleared, and the user stays on `/login`.
+- The valid Admin returned to `/admin/captain-registrations`, with no password field and no server session bar.
+- No demo session key was written.
+
+*Admin area*
+- Dashboard: «… بانتظار المراجعة: 0» (real, empty database) and the not-connected notice. No «مؤشرات التشغيل», «حسابات المنصة» or broadcast switch.
+- Navigation: لوحة التحكم / طلبات تسجيل الكباتن / الإعدادات, and the sidebar opens registrations.
+- A reload of `/admin` restored the session.
+- Storage: no token in local or session storage. The only cookie is `__Host-shahm_refresh` (HttpOnly, SameSite=Strict).
+- At 375 px there is no horizontal overflow.
+
+*Sign-out and other sessions*
+- Logout asked for confirmation, then went to `/login` showing «تم تسجيل خروجك.». A later visit to `/admin` went to `/login`.
+- Merchant sign-in at `/merchant/connect` → `/merchant/live`. That session opening `/admin` → `/login`, with the Merchant notice.
+- `/demo/login` shows the demo panel. Demo Admin → `/demo/admin` with demo KPIs, and that session opening `/admin` → `/login`.
+
+*Requests and console*
+- `POST /api/v1/auth/login` carried `clientType` `admin_web`, `admin_web` and `merchant_web`.
+- Console errors: none.
+
+The first browser run found that the logout notice appeared only after an unneeded cookie refresh. The login page now skips the restore when the guard reports that the session just ended. A unit assertion was added and the run was repeated green.
+
+**Not run:**
+- Backend and Flutter suites (unchanged).
+- A Captain registration in the browser (count 0; unit tests cover the count and the cap).
+- Hosted environments (out of scope).
+
+## 2026-12-07 — Merchant order retry fix (task [`../changes/2026-12-07-merchant-order-retry-fix.md`](../changes/2026-12-07-merchant-order-retry-fix.md))
+
+**Environment:** as on 2026-12-06 (macOS, Node 24.14, .NET SDK 10.0.403, PostGIS container on `127.0.0.1:55433`). The user's API on port 5147 was left running; this run used 5149. Synthetic passwords were generated into session-scratch files (mode 600), never echoed, and deleted afterwards.
+
+**Nothing was committed, pushed or deployed. Web only.**
+
+| Scope | Command / method | Result |
+|---|---|---|
+| Baseline | Slice B record: `npm test` | 794 passed, 1 failed (`login-dashboard-brand`), 4 skipped |
+| Focused | From `web_frontend/`: `npx vitest run tests/unit/features/merchant-live.test.tsx` | **24 passed** (2 new: close/reopen replay; replay after quote expiry then definitive refusal) |
+| Typecheck | `npx tsc --noEmit` | exit 0 |
+| Full tests | `npm test` | **796 passed, 1 failed** (the same brand test), 5 skipped (opt-in live files) |
+| Coverage | `npx vitest run --coverage --exclude tests/unit/features/login-dashboard-brand.test.tsx` | 793 passed, 5 skipped; 95.96 / 93.5 / 96.06 / 97.99 (thresholds met) |
+| Build | `npm run build` | Succeeded (existing chunk-size warning) |
+| Scratch database | `docker exec shahm-pg-postgis-test psql -U shahm_test -d postgres -c 'CREATE DATABASE shahm_retry_fix;'`; from `backend/`: `dotnet ef database update --project shahm/shahm.csproj --connection "Host=127.0.0.1;Port=55433;Username=shahm_test;Database=shahm_retry_fix"`; `bootstrap-admin --username e2e_admin --database shahm_retry_fix --password-stdin < <file>` | Migrated to R4; Admin created |
+| Local API | From `backend/`: `ConnectionStrings__Shahm="Host=127.0.0.1;Port=55433;Username=shahm_test;Database=shahm_retry_fix" ASPNETCORE_ENVIRONMENT=Development dotnet run --project shahm/shahm.csproj --no-launch-profile --urls http://localhost:5149` | `/health/live` 200 |
+| Live API | From `web_frontend/`: `SHAHM_LIVE_API=http://localhost:5149 SHAHM_LIVE_ADMIN_USER=e2e_admin SHAHM_LIVE_ADMIN_PASSWORD_FILE=<file> SHAHM_LIVE_MERCHANT_PASSWORD_FILE=<file> npx vitest run tests/live` | **5/5 passed** (3 files; new `merchant-retry-live`: first answer dropped after the server answered, close/reopen, retry with the same key and byte-identical body) |
+| Persisted rows | `psql … -d shahm_retry_fix -c "select u.username, count(o.id), string_agg(o.order_number::text, ','), max(o.goods_amount_fils), max(o.delivery_fee_fils) from auth.users u join accounts.merchants m on m.user_id=u.id left join orders.orders o on o.merchant_id=m.id where u.username like 'live_retry_%' group by 1"` | `live_retry_…|1|10001|12350|2500` — **one order** |
+| API log | `grep -ciE "password\|refreshToken\|accessToken\|<test customer name>"` | 0 matches |
+| Cleanup | Stopped the 5149 API; `DROP DATABASE shahm_retry_fix WITH (FORCE)`; deleted password files and log | Done; 5147 untouched |
+
+**Not run:** browser walk-through of the new dialog state; backend and Flutter suites (unchanged).
+
 ## 2026-12-06 — Merchant Slice B: honored quote, orders, goods amount, display numbers (task [`../changes/2026-12-06-merchant-slice-b.md`](../changes/2026-12-06-merchant-slice-b.md))
 
 **Environment:** macOS (Darwin 25.6), .NET SDK 10.0.403, Node 24.14, PostGIS test container `shahm-pg-postgis-test` on `127.0.0.1:55433`. The user's own API on port 5147 was left running and untouched; this run used port 5149. Passwords were read from session-scratch files, never echoed or logged, and deleted afterwards.

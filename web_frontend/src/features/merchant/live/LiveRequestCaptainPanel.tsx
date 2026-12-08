@@ -6,7 +6,7 @@ import { Button, Card, Field, Input, PhoneField, PHONE_HINT, Select, Textarea } 
 import { toast } from '@/shared/components/toast';
 import { OrderReviewDialog } from '../request-captain/OrderReviewDialog';
 import { useLiveMerchant } from './LiveMerchantContext';
-import { blockerMessage, DISPATCH_NOT_CONNECTED, merchantReadMessage } from './messages';
+import { blockerMessage, DISPATCH_NOT_CONNECTED, merchantReadMessage, ORDER_OUTCOME_UNKNOWN_NOTICE } from './messages';
 import { useLiveOrderForm } from './useLiveOrderForm';
 import { useMerchantRead } from './useMerchantRead';
 
@@ -18,6 +18,8 @@ const FIELD_ID = { areaId: 'live-delivery-area', customerPhone: 'live-customer-p
  * valid even if an Admin changes the price meanwhile (owner decision 2026-12-06). Immediate orders
  * only. The order is stored on the server and waits for distribution: dispatch is not connected, and
  * the success message never implies that a Captain accepted. No step falls back to demo data.
+ * While a sent order's outcome is unknown (lost answer) the form says so, and confirming reopens that
+ * order's review to retry it unchanged instead of starting a second order (fix 2026-12-07).
  */
 export function LiveRequestCaptainPanel({ onCreated }: { onCreated?: (order: MerchantOrderView) => void }) {
   const { backend, merchant, account } = useLiveMerchant();
@@ -120,6 +122,12 @@ export function LiveRequestCaptainPanel({ onCreated }: { onCreated?: (order: Mer
                 <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm font-bold text-ink-muted" aria-hidden>د.أ</span>
               </div>
             </Field>
+            {form.unresolved && !form.review && (
+              <div className="space-y-2">
+                <Notice tone="danger">{ORDER_OUTCOME_UNKNOWN_NOTICE}</Notice>
+                <Button type="button" variant="outline" icon={<RotateCcw className="h-4 w-4" />} onClick={() => form.openReview()}>التحقق من الطلب السابق</Button>
+              </div>
+            )}
             <Notice tone="info" id={dispatchNoteId}>{DISPATCH_NOT_CONNECTED}</Notice>
             <Button type="submit" size="lg" className="w-full" disabled={quote.status === 'loading'} aria-describedby={dispatchNoteId} icon={<Send className="h-4 w-4" />}>
               تأكيد طلب كابتن{fee !== null ? ` · ${formatMoney(fee)}` : ''}
@@ -129,14 +137,21 @@ export function LiveRequestCaptainPanel({ onCreated }: { onCreated?: (order: Mer
       )}
 
       <OrderReviewDialog
-        review={form.review && { fee: form.review.quote.fee, requestType: 'immediate', changedFrom: form.review.changedFrom, orderTotal: form.review.goodsAmount }}
+        review={form.review && {
+          fee: form.review.quote.fee,
+          requestType: 'immediate',
+          changedFrom: form.review.changedFrom,
+          orderTotal: form.review.draft.goodsAmount,
+          outcomeUnknown: form.review.outcomeUnknown,
+        }}
         details={{
           pickupName: account.storeName,
           pickupAddress: 'موقع الاستلام المسجّل لدى شهم',
           areaName: form.review?.quote.label ?? '',
-          customerName: fields.customerName.trim() || undefined,
-          customerPhone: fields.customerPhone.trim() || undefined,
-          deliveryNotes: fields.deliveryNotes.trim() || undefined,
+          // The review shows the frozen payload that a confirm sends, not the live draft.
+          customerName: form.review?.draft.customerName,
+          customerPhone: form.review?.draft.customerPhone,
+          deliveryNotes: form.review?.draft.deliveryNotes,
         }}
         submitting={form.submitting}
         error={form.submitError}

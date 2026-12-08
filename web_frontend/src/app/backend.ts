@@ -1,11 +1,11 @@
-import { useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import type { CaptainRegistrationReviewPort } from '@/application/captainRegistrations';
 import type { MerchantPortalPort } from '@/application/merchantPortal';
 import { parseApiBaseUrl } from '@/infrastructure/data/api/config';
 import { createAuthApi } from '@/infrastructure/data/api/modules/auth/authApi';
 import { createCaptainRegistrationsApi } from '@/infrastructure/data/api/modules/captainRegistrations/captainRegistrationsApi';
 import { createMerchantApi } from '@/infrastructure/data/api/modules/merchant/merchantApi';
-import { createBackendSession, type BackendAdmin, type BackendAdminSession, type BackendRole, type BackendSession, type BackendUser, type SignInFailure } from '@/infrastructure/data/api/session';
+import { createBackendSession, type BackendAdmin, type BackendAdminSession, type BackendRole, type BackendSession, type BackendUser, type RestoreOutcome, type SignInFailure } from '@/infrastructure/data/api/session';
 import { createApiTransport } from '@/infrastructure/data/api/transport';
 import { createCaptainRegistrationReviewRepository } from '@/infrastructure/data/repositories/captainRegistrationReviewRepository';
 import { createMerchantPortalRepository } from '@/infrastructure/data/repositories/merchantPortalRepository';
@@ -86,4 +86,44 @@ export function useBackendMerchant(backend: BackendWiring | null): BackendUser |
   );
 }
 
-export type { BackendAdmin, BackendAdminSession, BackendRole, BackendSession, BackendUser, SignInFailure };
+/**
+ * Where a page reload's cookie restore stands:
+ * - `checking`: the single coalesced refresh is in flight.
+ * - `settled`: there is a confirmed session, or there definitely is none.
+ * - `unavailable`: the server could not answer, so nothing is decided yet.
+ */
+export type BackendRestoreState = 'checking' | 'settled' | 'unavailable';
+
+/**
+ * Restores the browser session from the HttpOnly refresh cookie when nothing is signed in, for the
+ * real Admin guard, the Admin login, the Merchant guard and the Merchant entry (2026-12-07).
+ *
+ * Callers wait while `checking`. When `settled` they read the session: a user means confirmed, and
+ * none means sign in. When `unavailable` they keep protected content closed and offer `retry`,
+ * which runs one more restore through the same refresh coordinator. Access is never granted
+ * before the server confirms the session. With `enabled` false (the session is known to have just
+ * ended) no refresh is attempted.
+ */
+export function useBackendRestore(backend: BackendWiring | null, enabled = true): { state: BackendRestoreState; retry: () => void } {
+  const [state, setState] = useState<BackendRestoreState>(() => (enabled && backend && !backend.client.currentUser() ? 'checking' : 'settled'));
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!enabled || !backend || backend.client.currentUser()) {
+      setState('settled');
+      return;
+    }
+    let live = true;
+    setState('checking');
+    void backend.client
+      .restore()
+      .catch((): RestoreOutcome => ({ status: 'unavailable' }))
+      .then((out) => live && setState(out.status === 'unavailable' ? 'unavailable' : 'settled'));
+    return () => {
+      live = false;
+    };
+  }, [backend, enabled, attempt]);
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+  return { state, retry };
+}
+
+export type { BackendAdmin, BackendAdminSession, BackendRole, BackendSession, BackendUser, RestoreOutcome, SignInFailure };

@@ -63,6 +63,15 @@ export const DISPATCH_NOT_CONNECTED = 'يُحفظ الطلب في خادم شه�
 /** Active deliveries need an assigned Captain; dispatch is not connected, so there are none to show. */
 export const NO_ACTIVE_DELIVERIES = 'لا توجد توصيلات نشطة. توزيع الطلبات على الكباتن غير متصل بعد.';
 
+/**
+ * The order was sent but its answer was lost (connection, outage or an unreadable reply), so it may
+ * already be saved. Retrying sends the same request again and returns the original order if it was
+ * saved; it never creates a second one.
+ */
+export const ORDER_OUTCOME_UNKNOWN = 'تعذّر التأكد من حفظ الطلب في خادم شهم؛ قد يكون الطلب قد حُفظ. اضغط «إعادة المحاولة» للتحقق: يُرسل الطلب نفسه مرة أخرى ولن يُنشأ طلب مكرر.';
+/** Shown on the form while a sent order's outcome is unknown and its review is closed. */
+export const ORDER_OUTCOME_UNKNOWN_NOTICE = 'لم نتمكن من التأكد من حفظ آخر طلب أرسلته. تحقّق منه قبل إنشاء طلب جديد.';
+
 /** Field codes from the server for an order, in the Merchant's words. */
 const FIELD_MESSAGE: Record<string, string> = {
   customer_phone_invalid: 'رقم هاتف العميل يجب أن يتكوّن من 10 أرقام ويبدأ بـ 07، مثل 0791234567.',

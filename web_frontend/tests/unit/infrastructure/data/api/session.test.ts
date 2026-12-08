@@ -147,17 +147,50 @@ describe('refresh and retry', () => {
     const { calls, fetchImpl } = scripted(tokens('restored'));
     const session = build(fetchImpl);
     const [a, b] = await Promise.all([session.restore(), session.restore()]);
-    expect(a?.username).toBe('admin');
+    expect(a).toMatchObject({ status: 'restored', user: { username: 'admin' } });
     expect(b).toEqual(a);
     expect(calls).toHaveLength(1);
     expect(await session.restore()).toEqual(a); // already signed in: no call
     expect(calls).toHaveLength(1);
+    // A Merchant cookie restores a Merchant session (one session per browser).
+    expect(await build(scripted(tokens('x', 'Merchant')).fetchImpl).restore()).toMatchObject({ status: 'restored', user: { role: 'merchant' } });
+  });
 
-    expect(await build(scripted(new TypeError('offline')).fetchImpl).restore()).toBeNull();
-    // A Merchant cookie restores a Merchant session (one session per browser); a Captain token is never kept.
-    expect((await build(scripted(tokens('x', 'Merchant')).fetchImpl).restore())?.role).toBe('merchant');
-    expect(await build(scripted(tokens('x', 'Captain')).fetchImpl).restore()).toBeNull();
-    expect(await build(scripted(json(200, {})).fetchImpl).restore()).toBeNull();
+  // Restore outcome (2026-12-07): absent sends to sign-in; unavailable keeps the session and asks for a retry.
+  it.each<[string, () => Response]>([
+    ['401 invalid refresh', () => problem(401, 'invalid_refresh_token')],
+    ['400 missing cookie', () => problem(400, 'refresh_token_required')],
+    ['403 csrf_failed', () => problem(403, 'csrf_failed')],
+    ['a Captain token (never kept)', () => tokens('x', 'Captain')],
+    ['an unreadable token answer', () => json(200, {})],
+  ])('restore is absent for %s', async (_, answer) => {
+    const session = build(scripted(answer()).fetchImpl);
+    expect(await session.restore()).toEqual({ status: 'absent' });
+    expect(session.currentUser()).toBeNull();
+  });
+
+  it.each<[string, () => Response | Error]>([
+    ['a network failure', () => new TypeError('offline')],
+    ['503', () => problem(503, 'service_unavailable')],
+    ['500', () => json(500, {})],
+    ['429', () => problem(429, 'rate_limited', {}, { 'Retry-After': '5' })],
+    ['the Staging team gate', () => problem(403, 'team_access_denied')],
+  ])('restore is unavailable for %s, and a later retry restores through the same coordinator', async (_, outage) => {
+    const { calls, fetchImpl } = scripted(outage(), tokens('back'));
+    const session = build(fetchImpl);
+    expect(await session.restore()).toEqual({ status: 'unavailable' });
+    expect(session.currentUser()).toBeNull(); // never access before the server confirms
+    expect(await session.restore()).toMatchObject({ status: 'restored', user: { username: 'admin' } });
+    expect(calls).toHaveLength(2);
+    expect(calls.every((c) => c.url.endsWith('/auth/refresh'))).toBe(true);
+  });
+
+  it('restore is unavailable after a timeout', async () => {
+    const hang: typeof fetch = (_url, init) =>
+      new Promise((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))));
+    const transport = createApiTransport(ORIGIN, { fetchImpl: hang, timeoutMs: 20 });
+    const session = createBackendAdminSession(transport, createAuthApi(transport));
+    expect(await session.restore()).toEqual({ status: 'unavailable' });
   });
 });
 

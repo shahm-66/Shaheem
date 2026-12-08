@@ -1,16 +1,15 @@
-import { useState } from 'react';
-import { useAppStore } from '@/app/state';
+import { useState, type ReactNode } from 'react';
 import { Button, Dialog } from '@/shared/components/ui';
-import { SupportContactList } from '@/features/support/SupportContacts';
 
 /**
- * "Forgot password?" help (FU-1.2 §2.3). There is no reset workflow: the dialog tells
- * the user to contact SHAHM Administration and lists official contacts only if Admin
- * has configured them — nothing is invented.
+ * "Forgot password?" help (FU-1.2 §2.3). There is no reset workflow: the dialog tells the user to
+ * contact SHAHM Administration. `contacts` is shown below that instruction only when the page has
+ * contacts it can vouch for. The real `/login` passes none, because the API serves no verified
+ * support contacts yet. The demo `/demo/login` passes the demo's configured contacts
+ * (`DemoSupportContacts`, 2026-12-07). Nothing is invented.
  */
-export function ForgotPasswordHelp() {
+export function ForgotPasswordHelp({ contacts }: { contacts?: ReactNode }) {
   const [open, setOpen] = useState(false);
-  const hasContacts = useAppStore((s) => s.supportContacts.some((c) => c.enabled));
 
   return (
     <>
@@ -29,11 +28,7 @@ export function ForgotPasswordHelp() {
         footer={<Button onClick={() => setOpen(false)}>حسناً</Button>}
       >
         <p className="text-[15px] leading-relaxed text-ink-soft">لإعادة تعيين كلمة المرور، يُرجى التواصل مع إدارة شهم.</p>
-        {hasContacts && (
-          <div className="mt-4">
-            <SupportContactList compact />
-          </div>
-        )}
+        {contacts}
       </Dialog>
     </>
   );

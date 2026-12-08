@@ -73,9 +73,11 @@ describe('Admin dashboard «الطلبات المؤجلة اليوم»', () => {
   it('keeps the cleaned-up dashboard: no chart, broadcast banner, alerts or availability sections', () => {
     render(<MemoryRouter><DashboardPage /></MemoryRouter>);
     for (const gone of [/آخر 7 أيام/, /التنبيهات التشغيلية/, /توفر الكباتن/]) expect(screen.queryByText(gone)).not.toBeInTheDocument();
-    // D-A103: the Captain quick action opens the registration review; there is no direct «إضافة كابتن».
-    for (const action of ['إضافة تاجر', 'طلبات تسجيل الكباتن', 'توزيع يدوي']) expect(screen.getByRole('link', { name: action })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'طلبات تسجيل الكباتن' })).toHaveAttribute('href', '/admin/captain-registrations');
+    // D-A103: there is no direct «إضافة كابتن». Since 2026-12-07 this demo dashboard no longer links to
+    // the real registration queue; that link lives only in the real Admin navigation.
+    for (const action of ['إضافة تاجر', 'توزيع يدوي']) expect(screen.getByRole('link', { name: action })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'طلبات تسجيل الكباتن' })).not.toBeInTheDocument();
+    expect([...document.querySelectorAll('a')].filter((a) => /^\/admin(\/|$)/.test(a.getAttribute('href') ?? ''))).toEqual([]);
     expect(screen.queryByRole('link', { name: 'إضافة كابتن' })).not.toBeInTheDocument();
   });
 });

@@ -1,6 +1,36 @@
-# Web implementation status (2026-12-06)
+# Web implementation status (2026-12-07)
 
-Branch `merge/yousef-omar` (fast-forwarded from `feat/area-bundles-2026-12-02`). Latest verification (2026-12-06, Slice B): `npx tsc --noEmit` passed; `npm test` → **794 passed, 1 failed** (the pre-existing brand-copy test), 4 skipped (the opt-in live tests); `npm run build` passed; coverage without the brand test 95.96 / 93.5 / 96.06 / 97.99; live API 4/4. Log: [`../../quality/VERIFICATION.md`](../../quality/VERIFICATION.md).
+Branch `merge/yousef-omar` (fast-forwarded from `feat/area-bundles-2026-12-02`). Latest verification (2026-12-07, Admin login follow-up): `npx tsc --noEmit` passed; `npm test` → **836 passed, 1 failed** (the pre-existing brand-copy test), 5 skipped (the opt-in live tests); `npm run build` passed; coverage without the brand test 95.97 / 93.46 / 96.07 / 98.00; live API 5/5; browser checks, including an API outage and recovery, passed against an isolated local API. Log: [`../../quality/VERIFICATION.md`](../../quality/VERIFICATION.md).
+
+## Changed on 2026-12-07 — Admin login follow-up ([task](../../changes/2026-12-07-web-admin-login.md#follow-up-2026-12-07-shahm_web_admin_login_follow_up_for_claudemd))
+
+- **Restore outcome:** `restore()` returns `restored`, `absent` or `unavailable`.
+  - The Admin and Merchant guards keep their area closed with «إعادة المحاولة» while the server is unavailable, and go to sign-in only when the session is absent.
+  - `useBackendRestore` now lives in `app/backend.ts`.
+- **Removed:** `BackendAdminSignIn.tsx` and `signInFailureMessage`, and the demo dashboard and demo Captains links into the real queue.
+- **New:** `LiveAdminNotFound` for unknown `/admin/…` paths (no redirect into the demo). The real "Forgot password?" no longer shows demo contacts.
+- **Tests:** `admin-login.test.tsx` has 29 tests; `session.test.ts` has 34.
+
+## Changed on 2026-12-07 — Main login on the SHAHM API ([task](../../changes/2026-12-07-web-admin-login.md))
+
+- **Login and session:** `/login` signs an Admin in with `admin_web` and leads to the real Admin area at `/admin`.
+  - `/admin` is guarded by `RequireBackendAdmin`, which restores the session on reload, refuses Merchant and demo sessions, and returns to `/login` on sign-out or an expired session.
+  - The shared `LoginForm` now takes its sign-in function from the page.
+- **Real Admin area** (`features/admin/live/`):
+  - Dashboard: the pending registrations count is the only figure, and sections with no API show no number.
+  - «طلبات تسجيل الكباتن» has no sign-in of its own any more.
+  - Settings: the account and sign-out.
+- **Demo moved** to `/demo/login` and `/demo/admin/*`. The registrations item left the demo navigation.
+- **Endpoints used:** no new endpoints. Still `POST /auth/login|refresh|logout` (`admin_web`) and `GET /admin/captain-registration-requests`.
+- **Tests:**
+  - New `tests/unit/features/admin-login.test.tsx` (20 tests).
+  - `captain-registrations`, `shells-settings`, `review-fixes` (phase 6) and `adapters` were updated for the new routes.
+
+## Changed on 2026-12-07 — Merchant order retry fix ([task](../../changes/2026-12-07-merchant-order-retry-fix.md))
+
+- `useLiveOrderForm` keeps a sent attempt (key + exact payload) until its outcome is known, across review close/reopen and quote expiry; only a definitive refusal starts a fresh quote and a new key. Fixes a duplicate order after a lost answer.
+- `OrderReviewDialog` gained an optional `outcomeUnknown` state («تعذّر التأكد من حفظ الطلب», «إعادة المحاولة»); the demo portal does not use it.
+- Tests: 2 new in `merchant-live.test.tsx`; new opt-in `tests/live/merchant-retry-live.test.ts`.
 
 ## Changed on 2026-12-06 — Merchant Slice B ([task](../../changes/2026-12-06-merchant-slice-b.md))
 

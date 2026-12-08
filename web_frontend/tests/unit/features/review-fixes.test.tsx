@@ -10,7 +10,7 @@ import { destinationParts, destinationText } from '@/domain/destination';
 import { formatMoney } from '@/domain/money';
 import { ORDER_STATUS_LABEL, orderStatusLabel } from '@/domain/orderStatus';
 import { glueDayPeriod } from '@/domain/time';
-import { LoginPage } from '@/features/auth/LoginPage';
+import { DemoLoginPage } from '@/features/auth/DemoLoginPage';
 import { PASSWORD_REQUIRED, USERNAME_REQUIRED } from '@/features/auth/components/LoginForm';
 import { SupportContactList } from '@/features/support/SupportContacts';
 import { OrderStatusBadge } from '@/shared/components/StatusBadge';
@@ -96,8 +96,8 @@ describe('phase 5 — admin polish', () => {
   });
 });
 
-describe('phase 6 — login', () => {
-  const renderLogin = () => render(<MemoryRouter><LoginPage /></MemoryRouter>);
+describe('phase 6 — login (the demo entry, /demo/login since 2026-12-07)', () => {
+  const renderLogin = () => render(<MemoryRouter><DemoLoginPage /></MemoryRouter>);
 
   it('#25 #30 #31 placeholder, no ⓘ, one demo panel holding the demo tools (collapsed)', () => {
     renderLogin();

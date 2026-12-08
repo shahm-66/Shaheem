@@ -10,6 +10,7 @@ import { Button, Dialog, Field, FormRow, FormSection, Input, PhoneField, PHONE_H
 import { reportResult } from '@/shared/components/toast';
 import { BusinessCategorySelect } from '@/features/merchants/BusinessCategorySelect';
 import { MerchantLocationFields } from './MerchantLocationFields';
+import { DEMO_ADMIN } from '@/app/routes';
 
 type FormState = Omit<MerchantInput, 'pickup' | 'governorateId'> & { governorateId: string | null; pickup: LatLng | null };
 const EMPTY: FormState = { businessName: '', category: null, phone: '', governorateId: null, areaId: null, pickup: null, username: '', password: '' };
@@ -73,7 +74,7 @@ export function MerchantFormDialog({ merchant, onClose }: { merchant: Merchant |
     if (!reportResult(result, existing ? 'تم حفظ بيانات التاجر' : 'تم إنشاء التاجر — حدّد الآن مناطق التوصيل والأسعار')) return;
     onClose();
     // Spec §3: after registering a merchant, Admin configures its zones & pricing.
-    if (!existing && result.ok && typeof result.value === 'string') navigate(`/admin/merchants/${result.value}/zones`);
+    if (!existing && result.ok && typeof result.value === 'string') navigate(`${DEMO_ADMIN}/merchants/${result.value}/zones`);
   };
 
   return (

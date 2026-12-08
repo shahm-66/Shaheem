@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { LogIn, ServerCog, Store } from 'lucide-react';
-import { useBackend, useBackendMerchant } from '@/app/backend';
+import { useBackend, useBackendMerchant, useBackendRestore } from '@/app/backend';
 import { Logo } from '@/shared/components/Logo';
 import { Button, Card, Field, Input, PasswordField } from '@/shared/components/ui';
 import { merchantSignInMessage } from './messages';
+import { DEMO_LOGIN, REAL_LOGIN } from '@/app/routes';
 
 /**
  * The real Merchant entry (`/merchant/connect`): signs in to the SHAHM API as `merchant_web`.
@@ -15,16 +16,9 @@ import { merchantSignInMessage } from './messages';
 export function MerchantConnectPage() {
   const backend = useBackend();
   const merchant = useBackendMerchant(backend);
-  const [restoring, setRestoring] = useState(!!backend && !merchant);
-
-  // A reload loses the in-memory token: try the HttpOnly refresh cookie once before asking.
-  useEffect(() => {
-    if (!backend || backend.client.currentMerchant()) return setRestoring(false);
-    let live = true;
-    setRestoring(true);
-    void backend.client.restore().finally(() => live && setRestoring(false));
-    return () => { live = false; };
-  }, [backend]);
+  // A reload loses the in-memory token: try the HttpOnly refresh cookie once before asking. An
+  // unavailable restore only means "no automatic redirect": the form stays usable.
+  const restoring = useBackendRestore(backend).state === 'checking';
 
   if (merchant) return <Navigate to="/merchant/live" replace />;
 
@@ -45,7 +39,7 @@ export function MerchantConnectPage() {
           <MerchantSignInCard />
         )}
         <p className="text-center text-sm text-ink-muted">
-          <Link to="/login" className="font-bold text-primary hover:underline">صفحة الدخول التجريبية</Link>
+          <Link to={DEMO_LOGIN} className="font-bold text-primary hover:underline">النسخة التجريبية</Link> · <Link to={REAL_LOGIN} className="font-bold text-primary hover:underline">دخول الإدارة</Link>
         </p>
       </div>
     </main>

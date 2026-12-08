@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-// «طلبات تسجيل الكباتن» (D-A103): configuration and session states, the queue, both terminal
+// «طلبات تسجيل الكباتن» (D-A103): configuration and session states (the session itself is owned by
+// `/login` and `RequireBackendAdmin` since 2026-12-07), the queue, both terminal
 // decisions, the competing reviewer, retry with the same idempotency key and the per-row lock.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
@@ -15,6 +16,7 @@ import type {
   RegistrationDecisionResult,
 } from '@/application/captainRegistrations';
 import { CaptainRegistrationsPage } from '@/features/admin/captain-registrations/CaptainRegistrationsPage';
+import { RequireBackendAdmin } from '@/features/auth/RequireBackendAdmin';
 import { Toaster } from '@/shared/components/toast';
 
 const row = (id: string, fullName: string, phoneNumber: string): CaptainRegistrationRow => ({
@@ -66,41 +68,22 @@ describe('captain registration review page', () => {
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 
-  it('without a backend session it asks for an Admin sign-in, then loads the queue', async () => {
-    const client = fakeClient(null);
-    const { port } = fakePort([row('r-1', 'سامر خليل', '0791112223')]);
-    mount({ client, registrations: port });
-    const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'تسجيل الدخول' }));
-    expect(screen.getByText('اسم المستخدم مطلوب')).toBeInTheDocument();
-    expect(screen.getByLabelText(/^اسم المستخدم/)).toHaveFocus();
-
-    await user.type(screen.getByLabelText(/^اسم المستخدم/), 'someone');
-    await user.type(screen.getByLabelText(/^كلمة المرور/, { selector: 'input' }), 'wrong');
-    await user.click(screen.getByRole('button', { name: 'تسجيل الدخول' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('تعذّر تسجيل الدخول');
-    expect(screen.getByLabelText(/^كلمة المرور/, { selector: 'input' })).toHaveValue('');
-
-    await user.clear(screen.getByLabelText(/^اسم المستخدم/));
-    await user.type(screen.getByLabelText(/^اسم المستخدم/), 'admin');
-    await user.type(screen.getByLabelText(/^كلمة المرور/, { selector: 'input' }), 'right');
-    await user.click(screen.getByRole('button', { name: 'تسجيل الدخول' }));
-    expect(await screen.findByText('سامر خليل')).toBeInTheDocument();
+  it('has no sign-in of its own: outside the guard, without an Admin session, it links to /login and reads nothing', async () => {
+    // Since 2026-12-07 the real `/login` signs the Admin in and `RequireBackendAdmin` guards the page.
+    const { port, state } = fakePort([row('r-1', 'سامر خليل', '0791112223')]);
+    mount({ client: fakeClient(null), registrations: port });
+    expect(await screen.findByRole('link', { name: 'تسجيل الدخول' })).toHaveAttribute('href', '/login');
+    expect(document.querySelector('input[type="password"]')).toBeNull();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(state.lists).toBe(0);
   });
 
-  it('names the backend account and signs out of the server only after confirmation', async () => {
-    const client = fakeClient(ADMIN);
+  it('with the Admin session it loads the queue directly, with no second sign-in or server session bar', async () => {
     const { port } = fakePort([row('r-1', 'سامر خليل', '0791112223')]);
-    mount({ client, registrations: port });
-    const user = userEvent.setup();
-    expect(await screen.findByText('admin')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'الخروج من الخادم' }));
-    const dialog = screen.getByRole('dialog', { name: 'تأكيد الخروج من خادم شهم' });
-    expect(client.signOut).not.toHaveBeenCalled();
-    await user.click(within(dialog).getByRole('button', { name: 'الخروج' }));
-    expect(client.signOut).toHaveBeenCalledTimes(1);
-    expect(await screen.findByRole('button', { name: 'تسجيل الدخول' })).toBeInTheDocument();
-    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    mount({ client: fakeClient(ADMIN), registrations: port });
+    expect(await screen.findByText('سامر خليل')).toBeInTheDocument();
+    expect(document.querySelector('input[type="password"]')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'الخروج من الخادم' })).not.toBeInTheDocument();
   });
 
   it('shows full name and phone prominently, the username, and nothing credential-like', async () => {
@@ -191,11 +174,19 @@ describe('captain registration review page', () => {
     expect(await screen.findByText(/كان هذا القرار مسجلاً مسبقاً/)).toBeInTheDocument();
   });
 
-  it('a failed first load offers a retry; a lost session returns to the sign-in card', async () => {
+  it('a failed first load offers a retry; a lost session ends the backend session and the guard returns to /login', async () => {
     const { port, state } = fakePort([row('r-1', 'سامر خليل', '0791112223')]);
     state.listAnswers.push({ ok: false, failure: { kind: 'unavailable' } });
     const client = fakeClient(ADMIN);
-    mount({ client, registrations: port });
+    setBackendForTests(wiring({ client, registrations: port }));
+    render(
+      <MemoryRouter initialEntries={['/admin/captain-registrations']}>
+        <Routes>
+          <Route path="/login" element={<p>صفحة الدخول</p>} />
+          <Route path="/admin/captain-registrations" element={<RequireBackendAdmin><CaptainRegistrationsPage /></RequireBackendAdmin>} />
+        </Routes>
+      </MemoryRouter>,
+    );
     expect(await screen.findByText('تعذّر تحميل طلبات التسجيل')).toBeInTheDocument();
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'إعادة المحاولة' }));
@@ -204,7 +195,8 @@ describe('captain registration review page', () => {
     state.decisions.push({ ok: false, failure: { kind: 'session' } });
     await user.click(screen.getByRole('button', { name: 'موافقة على طلب سامر خليل' }));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'موافقة' }));
-    expect(await screen.findByRole('heading', { name: 'الدخول إلى خادم شهم' })).toBeInTheDocument();
+    expect(await screen.findByText('صفحة الدخول')).toBeInTheDocument();
     expect(client.signOut).toHaveBeenCalled();
+    expect(screen.queryByText('سامر خليل')).not.toBeInTheDocument();
   });
 });

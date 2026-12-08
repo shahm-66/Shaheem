@@ -52,7 +52,7 @@ describe.skipIf(!API)('React backend wiring against a local API (opt-in)', () =>
 
     // A page reload: new wiring, same cookie jar → restored without a password.
     const reloaded = createBackendWiring(API!, tab.impl);
-    expect((await reloaded.client.restore())?.username).toBe(ADMIN_USER);
+    expect(await reloaded.client.restore()).toMatchObject({ status: 'restored', user: { username: ADMIN_USER } });
 
     const approveMe = await submitRegistration('approve');
     const rejectMe = await submitRegistration('reject');
@@ -76,15 +76,15 @@ describe.skipIf(!API)('React backend wiring against a local API (opt-in)', () =>
     await reloaded.client.signOut();
     expect(reloaded.client.currentAdmin()).toBeNull();
     // The revoked session cannot be restored by another tab using the same jar.
-    expect(await createBackendWiring(API!, tab.impl).client.restore()).toBeNull();
+    expect(await createBackendWiring(API!, tab.impl).client.restore()).toEqual({ status: 'absent' });
   });
 
   it('a refused refresh credential ends the session (no cookie → no restore)', async () => {
     const fresh = browserLikeFetch();
-    expect(await createBackendWiring(API!, fresh.impl).client.restore()).toBeNull();
+    expect(await createBackendWiring(API!, fresh.impl).client.restore()).toEqual({ status: 'absent' });
     fresh.jar.set('__Host-shahm_refresh', 'not-a-real-refresh-token');
     const wiring = createBackendWiring(API!, fresh.impl);
-    expect(await wiring.client.restore()).toBeNull();
+    expect(await wiring.client.restore()).toEqual({ status: 'absent' });
     expect(wiring.client.currentAdmin()).toBeNull();
   });
 });

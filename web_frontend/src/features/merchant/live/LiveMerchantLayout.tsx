@@ -1,11 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Navigate, Outlet } from 'react-router-dom';
 import { Headphones, History, RotateCcw, Send, Settings, Tags } from 'lucide-react';
-import { useBackend, useBackendMerchant } from '@/app/backend';
+import { useBackend, useBackendMerchant, useBackendRestore } from '@/app/backend';
 import type { MerchantAccountView } from '@/application/merchantPortal';
 import { Logo } from '@/shared/components/Logo';
 import { Button, Card, Dialog } from '@/shared/components/ui';
 import { AppShell, type ShellNavItem } from '@/shared/components/layout/AppShell';
+import { FullPageStatus } from '@/shared/components/layout/FullPageStatus';
+import { SessionCheckUnavailable } from '@/shared/components/layout/SessionCheckUnavailable';
 import { SupportContactList } from '@/features/support/SupportContacts';
 import type { LiveMerchantContext } from './LiveMerchantContext';
 import { merchantReadMessage } from './messages';
@@ -24,29 +26,25 @@ function Identity({ account, compact }: { account: MerchantAccountView; compact?
 }
 
 /**
- * The live Merchant shell (`/merchant/live/*`), guarded by the real Merchant session — not the
- * demo session. It restores the session from the HttpOnly cookie once, then reads the Merchant's
- * own account; with no Merchant session it sends the user to `/merchant/connect`. When the
+ * The live Merchant shell (`/merchant/live/*`), guarded by the real Merchant session, not the demo
+ * session. It restores the session from the HttpOnly cookie once, then reads the Merchant's own
+ * account.
+ * - Restore `unavailable` (outage, timeout, temporary gate): the portal stays closed and a retry is
+ *   offered (2026-12-07).
+ * - No Merchant session: go to `/merchant/connect`. When the
  * session ends (sign-out, refused refresh) the guard leaves, so nothing of the previous Merchant
  * stays on screen. No demo tools here.
  */
 export function LiveMerchantLayout() {
   const backend = useBackend();
   const merchant = useBackendMerchant(backend);
-  const [restoring, setRestoring] = useState(!!backend && !merchant);
-
-  useEffect(() => {
-    if (!backend || backend.client.currentMerchant()) return setRestoring(false);
-    let live = true;
-    setRestoring(true);
-    void backend.client.restore().finally(() => live && setRestoring(false));
-    return () => { live = false; };
-  }, [backend]);
+  const restore = useBackendRestore(backend);
 
   if (!backend) return <Navigate to="/merchant/connect" replace />;
-  if (restoring) return <FullPageStatus>جارٍ التحقق من جلسة الخادم…</FullPageStatus>;
-  if (!merchant) return <Navigate to="/merchant/connect" replace />;
-  return <SignedInShell key={merchant.userId} context={{ backend, merchant }} />;
+  if (merchant) return <SignedInShell key={merchant.userId} context={{ backend, merchant }} />;
+  if (restore.state === 'checking') return <FullPageStatus>جارٍ التحقق من جلسة الخادم…</FullPageStatus>;
+  if (restore.state === 'unavailable') return <SessionCheckUnavailable onRetry={restore.retry} signInPath="/merchant/connect" signInLabel="صفحة دخول التاجر" />;
+  return <Navigate to="/merchant/connect" replace />;
 }
 
 function SignedInShell({ context }: { context: Omit<LiveMerchantContext, 'account'> }) {
@@ -85,13 +83,5 @@ function SignedInShell({ context }: { context: Omit<LiveMerchantContext, 'accoun
         <SupportContactList />
       </Dialog>
     </AppShell>
-  );
-}
-
-function FullPageStatus({ children }: { children: string }) {
-  return (
-    <main className="flex min-h-screen items-center justify-center bg-cream px-4">
-      <p role="status" className="text-sm text-ink-muted">{children}</p>
-    </main>
   );
 }

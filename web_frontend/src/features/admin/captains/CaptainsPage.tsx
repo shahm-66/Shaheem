@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Eye, MapPin, Pencil, Power, RotateCcw, Star, UserCheck, Users, Wallet } from 'lucide-react';
+import { Eye, MapPin, Pencil, Power, RotateCcw, Star, Users, Wallet } from 'lucide-react';
 import { useAppStore } from '@/app/state';
 import { useCaptainViews, useNow, type CaptainView } from '@/shared/hooks/application';
 import type { Captain } from '@/domain/types';
@@ -16,6 +16,7 @@ import { CaptainDetailDrawer } from './CaptainDetailDrawer';
 import { CaptainRatingForm } from './CaptainRatingForm';
 import { CaptainStatusDialog } from './CaptainStatusDialog';
 import { DuplicateUsernamesNotice } from '../DuplicateUsernamesNotice';
+import { DEMO_ADMIN } from '@/app/routes';
 
 type AccountFilter = '' | 'active' | 'inactive';
 type AvailabilityFilter = '' | 'available' | 'busy' | 'offline';
@@ -65,13 +66,9 @@ export function CaptainsPage() {
     <>
       <PageHeader
         title="الكباتن"
-        description="متابعة الكباتن المعتمدين: التوفر والأهلية والموقع والمحفظة. الكباتن الجدد يسجّلون من التطبيق ويُعتمدون من «طلبات تسجيل الكباتن»."
-        actions={
-          // D-A103: no direct Captain creation here; new Captains come from approved registrations.
-          <Link to="/admin/captain-registrations" className="inline-flex h-10 items-center gap-2 rounded-xl border border-cream-deep bg-white px-4 text-sm font-bold text-ink hover:bg-cream focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary-300">
-            <UserCheck className="h-4 w-4" aria-hidden /> طلبات تسجيل الكباتن
-          </Link>
-        }
+        // D-A103: no direct Captain creation here; new Captains come from approved registrations,
+        // reviewed in the real Admin area only (no link from this demo page since 2026-12-07).
+        description="متابعة الكباتن المعتمدين: التوفر والأهلية والموقع والمحفظة. الكباتن الجدد يسجّلون من التطبيق ويُعتمدون في لوحة الإدارة الحية."
       />
       <DuplicateUsernamesNotice />
       <Card className="mb-4 flex flex-wrap items-end gap-3 p-4">
@@ -134,7 +131,7 @@ export function CaptainsPage() {
                     <IconAction icon={<Pencil />} label="تعديل البيانات" onClick={() => setEditing(c)} />
                     <IconAction icon={<Wallet />} label="شحن المحفظة" tone="secondary" onClick={() => setRecharging(v)} />
                     <IconAction icon={<Star />} label="تقييم الكابتن" onClick={() => setRating(c)} />
-                    <IconAction icon={<MapPin />} label="فتح الموقع على الخريطة" to={`/admin/map?captain=${c.id}`} disabled={v.presence === 'hidden'} disabledReason="لا يظهر على الخريطة الحية: غير متاح أو لا يوجد موقع محدَّث" />
+                    <IconAction icon={<MapPin />} label="فتح الموقع على الخريطة" to={`${DEMO_ADMIN}/map?captain=${c.id}`} disabled={v.presence === 'hidden'} disabledReason="لا يظهر على الخريطة الحية: غير متاح أو لا يوجد موقع محدَّث" />
                     <IconAction icon={<Power />} label={c.status === 'active' ? 'إيقاف الحساب' : 'تفعيل الحساب'} tone={c.status === 'active' ? 'danger' : 'secondary'} onClick={() => setToggling(c)} />
                   </RowActions>
                 </tr>
