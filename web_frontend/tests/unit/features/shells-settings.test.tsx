@@ -39,6 +39,8 @@ function renderAdmin(path: string) {
         <Route path="/demo/admin" element={<AdminLayout />}>
           <Route index element={<p>لوحة</p>} />
           <Route path="settings" element={<AdminSettingsPage />} />
+          <Route path="captains" element={<p>صفحة الكباتن</p>} />
+          <Route path="wallets" element={<p>صفحة المحافظ</p>} />
         </Route>
       </Routes>
     </MemoryRouter>,
@@ -129,12 +131,47 @@ describe('Admin shell and settings (demo, /demo/admin)', () => {
     const nav = within(screen.getByTestId('shell-sidebar')).getByRole('navigation', { name: 'التنقل الرئيسي للإدارة' });
     const labels = within(nav).getAllByRole('link').map((a) => a.textContent?.replace(/\d+$/, ''));
     // «طلبات تسجيل الكباتن» is a real-API page: it lives in the real Admin shell (`/admin`), not in the demo one (2026-12-07).
-    expect(labels).toEqual(['لوحة التحكم', 'مركز التوزيع', 'الخريطة الحية', 'الطلبات', 'التجار', 'الكباتن', 'مناطق التوصيل', 'أسعار التجار', 'محافظ الكباتن', 'الإعدادات']);
-    expect(within(nav).getAllByRole('link').every((a) => a.getAttribute('href')?.startsWith('/demo/admin'))).toBe(true);
+    // D-A112: «الكباتن» is a collapsed group here; its two demo links are inside it.
+    expect(labels).toEqual(['لوحة التحكم', 'مركز التوزيع', 'الخريطة الحية', 'الطلبات', 'التجار', 'مناطق التوصيل', 'أسعار التجار', 'الإعدادات']);
+    expect(within(nav).getByRole('button', { name: 'الكباتن' })).toHaveAttribute('aria-expanded', 'false');
+    expect([...nav.querySelectorAll('a')].every((a) => a.getAttribute('href')?.startsWith('/demo/admin'))).toBe(true);
     const header = screen.getByRole('banner');
     expect(within(header).getByRole('button', { name: /البث العام للطلبات/ })).toBeInTheDocument();
     expect(within(header).getByRole('button', { name: /التنبيهات التشغيلية/ })).toBeInTheDocument();
     expect(within(header).queryByRole('button', { name: /خروج/ })).not.toBeInTheDocument();
+  });
+
+  it('D-A112: «الكباتن» is one expandable group with the demo Captains list and demo wallets, each once', async () => {
+    renderAdmin('/demo/admin');
+    const nav = within(screen.getByTestId('shell-sidebar')).getByRole('navigation', { name: 'التنقل الرئيسي للإدارة' });
+    const toggle = within(nav).getByRole('button', { name: 'الكباتن' });
+    expect(within(nav).getAllByRole('button', { name: 'الكباتن' })).toHaveLength(1);
+    expect(document.getElementById(toggle.getAttribute('aria-controls')!)).not.toBeVisible();
+
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const group = within(nav).getByRole('list', { name: 'الكباتن' });
+    expect(within(group).getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+      ['قائمة الكباتن', '/demo/admin/captains'],
+      ['طلبات تسجيل الكباتن', '/demo/admin/captain-registrations'],
+      ['محافظ الكباتن', '/demo/admin/wallets'],
+    ]);
+    expect(within(nav).getAllByRole('link', { name: 'محافظ الكباتن' })).toHaveLength(1);
+
+    await userEvent.click(within(group).getByRole('link', { name: 'محافظ الكباتن' }));
+    expect(screen.getByText('صفحة المحافظ')).toBeInTheDocument();
+    expect(within(group).getByRole('link', { name: 'محافظ الكباتن' })).toHaveAttribute('aria-current', 'page');
+
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('D-A112: opening a demo Captains page directly keeps the group expanded with that child active', () => {
+    renderAdmin('/demo/admin/captains');
+    const nav = within(screen.getByTestId('shell-sidebar')).getByRole('navigation', { name: 'التنقل الرئيسي للإدارة' });
+    expect(within(nav).getByRole('button', { name: 'الكباتن' })).toHaveAttribute('aria-expanded', 'true');
+    expect(within(nav).getByRole('link', { name: 'قائمة الكباتن' })).toHaveAttribute('aria-current', 'page');
+    expect(within(nav).getByRole('link', { name: 'محافظ الكباتن' })).not.toHaveAttribute('aria-current');
   });
 
   it('settings: operation, commission, account, password reset and sign-out only; the toggle is the same single setting', async () => {

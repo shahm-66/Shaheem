@@ -2,6 +2,7 @@ import type {
   ActorRef,
   Captain,
   DeliveryOrder,
+  DemoCaptainRegistration,
   DemoSettings,
   Merchant,
   MerchantAreaPrice,
@@ -31,6 +32,8 @@ export interface AppData {
   alerts: OpsAlert[];
   /** Commission-rate changes and password resets, newest first. */
   adminAudit: AdminAuditEntry[];
+  /** Demo Captain registration queue (D-A103 demo, D-A115), newest first. */
+  registrationRequests: DemoCaptainRegistration[];
   settings: PlatformSettings;
   demo: DemoSettings;
   seq: number;

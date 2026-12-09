@@ -1,8 +1,9 @@
-// The Admin Captains API module and wallet repository (D-A109, read-only): exact balances from the
+// The Admin Captains API module and wallet repository (D-A109, D-A110): exact balances from the
 // server's signed base-10 text (legacy bigints included), per-row unavailability instead of a failed
-// list, the server's balance-check flag, and typed read failures (never an empty list).
+// list, the server's balance-check flag, typed read failures (never an empty list), and the two R5
+// writes (recharge without a transfer method, debit with a reason) with their strict receipt.
 import { describe, expect, it, vi } from 'vitest';
-import { createAdminCaptainsApi, parseAdminCaptain } from '@/infrastructure/data/api/modules/adminCaptains/adminCaptainsApi';
+import { createAdminCaptainsApi, parseAdminCaptain, parseWalletReceipt } from '@/infrastructure/data/api/modules/adminCaptains/adminCaptainsApi';
 import { createAdminCaptainWalletsRepository } from '@/infrastructure/data/repositories/adminCaptainWalletsRepository';
 import type { ApiResult } from '@/infrastructure/data/api/transport';
 
@@ -56,5 +57,45 @@ describe('admin captains API module', () => {
       request: vi.fn(async (): Promise<ApiResult> => ({ ok: false, failure: { kind: 'problem', status: 403, code: 'forbidden', fieldErrors: {}, traceId: null, retryAfterSeconds: null } })),
     }));
     expect(await forbidden.list()).toEqual({ ok: false, failure: { kind: 'forbidden' } });
+  });
+});
+
+const receiptDto = (over: Record<string, unknown> = {}) => ({
+  entryId: 'e-1', captainUserId: 'c-1', kind: 'recharge_credit', amountFils: 7500, deltaFils: 7500,
+  balanceBeforeFils: 4000, balanceAfterFils: 11500, balanceBeforeFilsExact: '4000', balanceAfterFilsExact: '11500',
+  walletAllowsNewWork: true, amountNeededForWorkFils: 0, rechargeId: 'r-1', recordedAt: '2026-12-09T12:00:00Z', ...over,
+});
+const created = (body: unknown, replayed = false): ApiResult =>
+  ({ ok: true, status: 201, headers: new Headers(replayed ? { 'Idempotent-Replayed': 'true' } : {}), body });
+
+describe('admin captain wallet writes (R5, D-A110)', () => {
+  it('reads the receipt strictly: exact after-balance text, known kind, positive safe amount', () => {
+    expect(parseWalletReceipt(receiptDto())).toMatchObject({ entryId: 'e-1', kind: 'recharge_credit', balanceAfterFilsExact: '11500', walletAllowsNewWork: true });
+    expect(parseWalletReceipt(receiptDto({ kind: 'manual_adjustment', balanceAfterFilsExact: '-2000', walletAllowsNewWork: false, amountNeededForWorkFils: 1001 })))
+      .toMatchObject({ balanceAfterFilsExact: '-2000', amountNeededForWorkFils: 1001 });
+    for (const bad of [{ balanceAfterFilsExact: undefined }, { balanceAfterFilsExact: '1.5' }, { balanceAfterFilsExact: '-0' }, { kind: 'order_commission' },
+      { amountFils: 0 }, { amountFils: 2 ** 60 }, { walletAllowsNewWork: 'true' }, { entryId: undefined }, { amountNeededForWorkFils: -1 }])
+      expect(parseWalletReceipt(receiptDto(bad))).toBeNull();
+  });
+
+  it('posts a recharge with the amount only and a debit with its reason, each with the idempotency key', async () => {
+    const request = vi.fn(async () => created(receiptDto()));
+    const api = createAdminCaptainsApi({ request });
+    await api.recharge('c/1', { amountFils: 7500 }, 'k-1');
+    expect(request).toHaveBeenLastCalledWith('/admin/captains/c%2F1/recharges', { method: 'POST', body: { amountFils: 7500 }, headers: { 'Idempotency-Key': 'k-1' } });
+    await api.debit('c-1', { amountFils: 2000, reason: 'تسوية' }, 'k-2');
+    expect(request).toHaveBeenLastCalledWith('/admin/captains/c-1/debits', { method: 'POST', body: { amountFils: 2000, reason: 'تسوية' }, headers: { 'Idempotency-Key': 'k-2' } });
+  });
+
+  it('maps receipts, replays, field refusals, a malformed receipt and a missing Captain through the repository', async () => {
+    const repoOf = (r: ApiResult) => createAdminCaptainWalletsRepository(createAdminCaptainsApi({ request: vi.fn(async () => r) }));
+    expect(await repoOf(created(receiptDto(), true)).recharge('c-1', { amountFils: 7500 }, 'k')).toEqual({ ok: true, replayed: true, value: {
+      entryId: 'e-1', kind: 'recharge_credit', amountFils: 7500, balanceAfterExact: '11500', allowsNewWork: true, amountNeededForWorkFils: 0, recordedAt: '2026-12-09T12:00:00Z',
+    } });
+    const refused: ApiResult = { ok: false, failure: { kind: 'problem', status: 422, code: 'validation_failed', fieldErrors: { reason: ['reason_required'] }, traceId: null, retryAfterSeconds: null } };
+    expect(await repoOf(refused).debit('c-1', { amountFils: 1, reason: '' }, 'k')).toEqual({ ok: false, failure: { kind: 'invalid', fields: { reason: 'reason_required' } } });
+    expect(await repoOf(created({ entryId: 'e-1' })).debit('c-1', { amountFils: 1, reason: 'x' }, 'k')).toEqual({ ok: false, failure: { kind: 'unexpected' } });
+    const missing: ApiResult = { ok: false, failure: { kind: 'problem', status: 404, code: 'not_found', fieldErrors: {}, traceId: null, retryAfterSeconds: null } };
+    expect(await repoOf(missing).recharge('c-9', { amountFils: 1 }, 'k')).toMatchObject({ ok: false, failure: { kind: 'not_found' } });
   });
 });

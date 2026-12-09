@@ -50,10 +50,10 @@ export default function ExternalDeliveryPage() {
 
   return (
     <>
-      <PageHeader title="معاينة التوصيل الخارجي" description="راجع فرع التاجر وموقع العميل ومنطقة التوصيل قبل إتاحة إرسال الطلب." />
+      <PageHeader title="طلب كابتن خارجي" description="معاينة فقط: راجع فرع التاجر وموقع العميل ومنطقة التوصيل. إرسال الطلب غير متاح بعد لأن خادم شهم لا يوفّر إنشاء الطلب الخارجي." />
       <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(15rem,20rem)]">
         <Card className="min-w-0 p-4 sm:p-5">
-          <form ref={form} aria-label="معاينة التوصيل الخارجي" noValidate onSubmit={(e) => e.preventDefault()} className="space-y-6">
+          <form ref={form} aria-label="طلب كابتن خارجي" noValidate onSubmit={(e) => e.preventDefault()} className="space-y-6">
             <FormSection title="التاجر ونقطة الاستلام">
               <MerchantCombobox
                 merchant={merchant}

@@ -6,7 +6,6 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { useAppStore } from '@/app/state';
 import { ORDER_TOTAL_ERROR } from '@/domain/orderTotal';
-import { RECHARGE_LIMIT_ERROR, rechargeHeadroom } from '@/domain/wallet';
 import { captainBalance } from '@/application/store';
 
 // Leaflet needs a real layout engine: render map children plainly and markers as labelled items.
@@ -79,36 +78,58 @@ describe('6 · «مسار توصيل جديد» is gone from مناطق التو
   });
 });
 
-describe('7 · top-up dialog: no «المرجع / السبب», resulting-balance cap 5 JOD, receipt confirmation', () => {
-  it('records exactly one credit', async () => {
+describe('7 · wallet dialog (D-A109/D-A110): recharge amount only, debit with reason, no 5 JOD cap', () => {
+  it('a recharge above 5.000 JOD records exactly one credit with no reason', async () => {
     inRouter(<WalletsPage />);
     await userEvent.click(screen.getByRole('button', { name: 'شحن محفظة عمر الزعبي' }));
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).queryByText(/المرجع|السبب/)).not.toBeInTheDocument();
-    const amount = within(dialog).getByPlaceholderText('5.000');
-    // The cap is on the resulting balance (owner 2026-12-02): headroom + 1 fils is refused, headroom fits.
-    const headroom = rechargeHeadroom(captainBalance(S(), 'c-omar'));
-    await userEvent.type(amount, ((headroom + 1) / 1000).toFixed(3));
+    expect(within(dialog).queryByRole('checkbox')).not.toBeInTheDocument();
+    const before = captainBalance(S(), 'c-omar');
+    await userEvent.type(within(dialog).getByLabelText(/مبلغ الشحن/), '7.250');
     await userEvent.click(within(dialog).getByRole('button', { name: 'مراجعة' }));
-    expect(within(dialog).getByText(RECHARGE_LIMIT_ERROR)).toBeInTheDocument();
-    await userEvent.clear(amount);
-    await userEvent.type(amount, (headroom / 1000).toFixed(3));
-    await userEvent.click(within(dialog).getByRole('button', { name: 'مراجعة' }));
-    const confirm = within(dialog).getByRole('button', { name: 'تأكيد الشحن' });
-    expect(confirm).toBeDisabled();
-    await userEvent.click(within(dialog).getByRole('checkbox'));
-    const before = S().walletTx.length;
-    await userEvent.click(confirm);
-    expect(S().walletTx.length).toBe(before + 1);
-    expect(S().walletTx[0]).toMatchObject({ captainId: 'c-omar', amount: headroom, type: 'recharge' });
-    expect(captainBalance(S(), 'c-omar')).toBe(5_000);
+    expect(within(dialog).getByText('الرصيد المتوقع بعد العملية')).toBeInTheDocument();
+    const count = S().walletTx.length;
+    await userEvent.click(within(dialog).getByRole('button', { name: 'تأكيد الشحن' }));
+    expect(S().walletTx.length).toBe(count + 1);
+    expect(S().walletTx[0]).toMatchObject({ captainId: 'c-omar', amount: 7_250, type: 'recharge' });
     expect(S().walletTx[0].reason).toBeUndefined();
+    expect(captainBalance(S(), 'c-omar')).toBe(before + 7_250);
   });
 
-  it('an existing balance above the cap is shown, never clamped, and any further top-up is refused', () => {
-    // c-ahmad's seeded history is 10 JOD — over the ceiling; it stays as recorded.
-    expect(captainBalance(S(), 'c-ahmad')).toBeGreaterThan(5_000);
-    expect(S().rechargeWallet('c-ahmad', 1, 'op-over')).toMatchObject({ ok: false, error: RECHARGE_LIMIT_ERROR });
+  it('a debit needs a reason, may go below zero and warns at or below −1.000 JOD', async () => {
+    inRouter(<WalletsPage />);
+    await userEvent.click(screen.getByRole('button', { name: 'خصم من محفظة عمر الزعبي' }));
+    const dialog = screen.getByRole('dialog');
+    const before = captainBalance(S(), 'c-omar');
+    const amount = (before + 1_500) / 1000;
+    await userEvent.type(within(dialog).getByLabelText(/مبلغ الخصم/), amount.toFixed(3));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'مراجعة' }));
+    expect(within(dialog).getByText('اكتب سبب الخصم')).toBeInTheDocument();
+    await userEvent.type(within(dialog).getByLabelText(/سبب الخصم/), 'تسوية');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'مراجعة' }));
+    expect(within(dialog).getByRole('note')).toHaveTextContent('−1.000');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'تأكيد الخصم' }));
+    expect(S().walletTx[0]).toMatchObject({ captainId: 'c-omar', type: 'manual_debit', amount: -(before + 1_500), reason: 'تسوية' });
+    expect(captainBalance(S(), 'c-omar')).toBe(-1_500);
+    // The row now shows the balance condition, and both actions stay available on a negative balance.
+    expect(screen.getAllByText('الرصيد دون الحد').length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: 'خصم من محفظة عمر الزعبي' })).toBeEnabled();
+    expect(screen.getByText(/خصم يدوي — تسوية/)).toBeInTheDocument();
+  });
+
+  it('an existing balance above 5.000 JOD is shown as recorded and still takes a top-up (D-A109)', () => {
+    // c-ahmad's seeded history is 10 JOD.
+    const before = captainBalance(S(), 'c-ahmad');
+    expect(before).toBeGreaterThan(5_000);
+    expect(S().rechargeWallet('c-ahmad', 1, 'op-over')).toMatchObject({ ok: true });
+    expect(captainBalance(S(), 'c-ahmad')).toBe(before + 1);
+  });
+
+  it('the page no longer shows the 5.000 JOD ceiling', () => {
+    inRouter(<WalletsPage />);
+    expect(screen.queryByText(/الحد الأقصى للرصيد/)).not.toBeInTheDocument();
+    expect(screen.queryByText('المتبقي حتى حد الرصيد')).not.toBeInTheDocument();
   });
 });
 

@@ -186,6 +186,10 @@ Read from the migrated database's catalog on 2026-12-06. The migration adds **10
 
 Application rules (transactional, not constraints): order creation runs inside the idempotency runner's transaction, locks the quote row `FOR UPDATE`, checks branch, destination, single use and expiry, then re-evaluates current eligibility. The row lock serializes concurrent submissions on one quote, so the second sees the first order and gets `409 quote_already_used`; `uq_orders_quote_id` is the database backstop. Reads by `SH-n`, `n` or UUID always add the owner filter (Merchant: own branch; Captain: own active assignment).
 
+## Planned R7 (`OrdersAdminExternalR7`, D-A114)
+
+Planned only. No new FK. `orders.orders.created_by_user_id` → `auth.users` (existing, RESTRICT) records the Admin for `origin = 'admin_external'`. `orders.delivery_quotes.created_by_user_id` may be an Admin. New checks: `ck_orders_origin` and `ck_orders_admin_external_shape` ([dictionary](DATA_DICTIONARY.md#planned-r7-ordersadminexternalr7--admin-external-captain-request-d-a114)). Transaction: quote use + order insert + audit (+ outbox once Dispatch exists) in one unit, as for `POST /merchant/orders`.
+
 ## Implemented R5 (`FinanceWalletR5`)
 
 Read from the migrated database's catalog on 2026-12-09. The migration adds **6 FKs** (53 in total), all `ON DELETE RESTRICT` with explicit names; nothing cascades and no API updates or deletes a ledger row.
@@ -193,7 +197,7 @@ Read from the migrated database's catalog on 2026-12-09. The migration adds **6 
 | Rule | Implemented constraint |
 |---|---|
 | Recharge references | `fk_wallet_recharges_wallet`, `fk_wallet_recharges_confirmed_by` |
-| Positive recharge, known method, bounded reference | `ck_wallet_recharges_amount_positive`, `ck_wallet_recharges_transfer_method`, `ck_wallet_recharges_reference_length` |
+| Positive recharge, method NULL or known (R6, D-A110), bounded reference | `ck_wallet_recharges_amount_positive`, `ck_wallet_recharges_transfer_method`, `ck_wallet_recharges_reference_length` |
 | Entry references | `fk_wallet_entries_wallet`, `fk_wallet_entries_recharge`, `fk_wallet_entries_order`, `fk_wallet_entries_actor` |
 | Entry kinds and shapes | `ck_wallet_entries_type`, `ck_wallet_entries_recharge_shape`, `ck_wallet_entries_commission_shape`, `ck_wallet_entries_adjustment_shape`, `ck_wallet_entries_reason_length` |
 | One effect per financial identity | `uq_wallet_entries_financial_effect` |

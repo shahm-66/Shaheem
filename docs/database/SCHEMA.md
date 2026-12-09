@@ -1,4 +1,4 @@
-# Schema overview (proposed; R1–R5 subsets implemented)
+# Schema overview (proposed; R1–R6 subsets implemented)
 
 **D-A109 (2026-12-09) — Finance design.** The signed `finance.wallets.balance_fils` represents zero, positive and negative balances. Finance implements the approved threshold. Dispatch and assignment integration is planned. The target recharge and ledger tables were implemented in migration `FinanceWalletR5` (2026-12-09, local/test; section below). [Wallet task record](../changes/2026-12-09-captain-wallet-policy.md).
 
@@ -66,7 +66,21 @@ The fifth migration, `20261209122231_FinanceWalletR5`, adds **2 tables** in sche
 | **Designed** | `finance.wallet_recharges` | As designed; `transfer_method` limited to `cliq`, `bank_transfer`, `e_wallet`; reference ≤ 100 and not unique |
 | **Designed** | `finance.wallet_entries` | As designed (append-only ledger, three kinds, shape checks, one commission per order); `reason` ≤ 500. Before/after balances live in the receipt and audit, not in columns. Only recharges and Admin debits write it; commission posting comes with delivery completion |
 
+**R6 (`FinanceRechargeMethodOptionalR6`, 2026-12-09, local/test, D-A110):** `finance.wallet_recharges.transfer_method` becomes nullable and `ck_wallet_recharges_transfer_method` accepts NULL or a known value. No table, column count or FK changes (29 tables, 202 columns, 53 FKs). Reviewed SQL: `backend/shahm/Platform/Persistence/Migrations/sql/FinanceRechargeMethodOptionalR6.idempotent.sql` (apply after the R5 file).
+
 Details: [`DATA_DICTIONARY.md` → Implemented R5](DATA_DICTIONARY.md#implemented-r5-financewalletr5--wallet-recharges-and-ledger) and [`RELATIONSHIPS_AND_CONSTRAINTS.md` → Implemented R5](RELATIONSHIPS_AND_CONSTRAINTS.md#implemented-r5-financewalletr5).
+
+## Planned R7 (`OrdersAdminExternalR7`) — Admin external captain request (D-A114)
+
+**Planned, not created** (design approved 2026-12-09; no migration, no model change). [Feature spec](../project/features/ADMIN_EXTERNAL_CAPTAIN_REQUEST.md) · [Task record](../changes/2026-12-09-external-captain-request-design.md).
+
+| Group | Table | Planned change |
+|---|---|---|
+| **Changed (planned)** | `orders.orders` | + `origin` (`merchant_portal` default / `admin_external`), + `destination_point`, `destination_address_text`, `destination_building_details`, `destination_place_id`, `zone_review_confirmed_at` (all NULL for Merchant orders), + check `ck_orders_admin_external_shape`, + index `ix_orders_origin_created_at` |
+| **Reused unchanged** | `orders.delivery_quotes` | An Admin may now be `created_by_user_id` (quote for the chosen branch) |
+| **Reused unchanged** | `system.idempotency_records`, `system.audit_events` | Command scope `admin.order.external.create`; audit `order.created` with origin, no customer data |
+
+No new table and no new FK: the Admin is the existing `created_by_user_id` → `auth.users`. After R7: still 29 tables, 208 columns, 53 FKs. Details: [`DATA_DICTIONARY.md` → Planned R7](DATA_DICTIONARY.md#planned-r7-ordersadminexternalr7--admin-external-captain-request-d-a114). Field limits are open (D-P58).
 
 ## Storage tables (design)
 

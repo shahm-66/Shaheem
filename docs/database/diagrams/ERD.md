@@ -263,7 +263,7 @@ erDiagram
     uuid id PK
     uuid wallet_id FK
     bigint amount_fils
-    text transfer_method
+    text transfer_method "nullable since R6 (D-A110)"
     text external_reference
     uuid confirmed_by_user_id FK
     timestamptz confirmed_at
@@ -381,4 +381,45 @@ erDiagram
   auth__users |o--o{ system__audit_events : "actor_user_id"
   auth__users |o--o{ system__audit_events : "subject_user_id"
   auth__user_sessions |o--o{ system__audit_events : "session_id"
+```
+
+
+## Planned R7 — Admin external captain request (D-A114, design only)
+
+The implemented R4 `orders.orders` with the **planned** R7 columns (marked `planned`). Nothing here exists in a migration yet. [Feature spec](../../project/features/ADMIN_EXTERNAL_CAPTAIN_REQUEST.md).
+
+```mermaid
+erDiagram
+  orders__orders {
+    uuid id PK
+    bigint order_number
+    uuid merchant_id FK
+    uuid created_by_user_id FK "Admin when origin = admin_external"
+    uuid pickup_location_id FK
+    uuid destination_area_id FK
+    uuid quote_id FK
+    varchar_20 origin "planned: merchant_portal | admin_external"
+    geography_Point_4326 destination_point "planned"
+    varchar_500 destination_address_text "planned"
+    varchar_500 destination_building_details "planned"
+    varchar_300 destination_place_id "planned"
+    timestamptz zone_review_confirmed_at "planned"
+    varchar_10 customer_phone
+    varchar_500 delivery_notes
+    bigint delivery_fee_fils
+  }
+  orders__delivery_quotes {
+    uuid id PK
+    uuid merchant_id FK
+    uuid destination_area_id FK
+    bigint delivery_fee_fils
+    uuid created_by_user_id FK "Merchant or Admin"
+    timestamptz expires_at
+  }
+  accounts__merchants ||--o{ orders__orders : "merchant_id"
+  accounts__merchant_pickup_locations ||--o{ orders__orders : "pickup_location_id"
+  reference__areas ||--o{ orders__orders : "destination_area_id"
+  orders__delivery_quotes ||--o| orders__orders : "quote_id"
+  auth__users ||--o{ orders__orders : "created_by_user_id"
+  auth__users ||--o{ orders__delivery_quotes : "created_by_user_id"
 ```

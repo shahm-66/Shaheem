@@ -36,6 +36,12 @@ Implemented in the backend with real PostgreSQL integration tests; each runs in 
 
 Proven by integration tests on PostgreSQL + PostGIS: exactly-once approval under racing reviewers, rollback after a mid-approval failure followed by a clean retry, replay/conflict of submissions, concurrent duplicate submissions and contested usernames. Task record: [`../changes/2026-12-06-captain-registration-review.md`](../changes/2026-12-06-captain-registration-review.md).
 
+## Planned command (R7, D-A114 — design only)
+
+| Command | Transaction | Race / retry outcome |
+|---|---|---|
+| Admin external captain request `POST /admin/orders/external` | One unit, as for `POST /merchant/orders`:<br>1. Re-check branch eligibility and orderability.<br>2. Lock and consume the Admin's quote.<br>3. Insert `orders.orders` (`origin = admin_external`, pickup snapshot, exact destination, zone review time, fee = quote fee).<br>4. Write audit `order.created`.<br>5. Store the idempotency result.<br>Outbox `order.created` once Dispatch exists | Same key + body → same order. Two creates with one quote → one wins, the other `quote_already_used`. Price change after the quote → quote fee kept (D-A104). Expired quote → `quote_expired`. Branch stopped in between → `ordering_unavailable` |
+
 ## Race outcomes that must hold
 
 - Arrival vs Merchant cancel: both lock the same order row; whichever commits first decides the other (cancel first → arrival refused; arrival first → Merchant cancel refused). A repeated arrival never changes the time.

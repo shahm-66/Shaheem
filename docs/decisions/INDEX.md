@@ -4,7 +4,7 @@ There is **one approvals register**: [`mobile_frontend/docs/decisions/ARCHITECTU
 
 | Need | Go to |
 |---|---|
-| Is a rule approved, pending or rejected? | Register §1 (Approved, latest first: §1.12 = 2026-12-09, §1.11/§1.10 = 2026-12-08, §1.9/§1.8 = 2026-12-06, §1.7/§1.6 = 2026-12-02), §2 (Rejected), §3 (resolution ledger) |
+| Is a rule approved, pending or rejected? | Register §1 (Approved, latest first: §1.18–§1.12 = 2026-12-09 (§1.18 D-A115 demo parity, §1.17 D-A114 external captain request), §1.11/§1.10 = 2026-12-08, §1.9/§1.8 = 2026-12-06, §1.7/§1.6 = 2026-12-02), §2 (Rejected), §3 (resolution ledger) |
 | What the 2026-12-02 and 2026-12-06 decisions changed in code | [`IMPLEMENTATION_ALIGNMENT.md`](IMPLEMENTATION_ALIGNMENT.md) |
 | What is still undecided and what it blocks | [`OPEN_QUESTIONS.md`](OPEN_QUESTIONS.md) |
 | Current business rules in prose | [`mobile_frontend/docs/project/PRODUCT_OVERVIEW.md`](../../mobile_frontend/docs/project/PRODUCT_OVERVIEW.md) |
@@ -14,7 +14,7 @@ There is **one approvals register**: [`mobile_frontend/docs/decisions/ARCHITECTU
 
 ## Precedence
 
-1. The latest explicit owner decision, within its stated scope (D-A109 for the 2026-12-09 wallet rules → §1.12, the 2026-12-08 UI decisions → §1.11/§1.10, the 2026-12-06 Merchant Slice B decisions → register §1.9 and the 2026-12-06 Captain self-registration decision → §1.8, then the 2026-12-02 assignments → §1.7, §1.6).
+1. The latest explicit owner decision, within its stated scope (D-A115 demo parity for every new feature → §1.18, D-A114 «طلب كابتن خارجي» → §1.17, D-A113 for the 2026-12-09 Omar remaining items (Captain simulator link, live-map deferral, demo money, Google pickup map) → §1.16, D-A112 for the 2026-12-09 Admin sidebar «الكباتن» group → §1.15, D-A111 for the 2026-12-09 demo Distribution Center layout → §1.14, D-A110 for the 2026-12-09 recharge input and wallet controls → §1.13, D-A109 for the 2026-12-09 wallet rules → §1.12, the 2026-12-08 UI decisions → §1.11/§1.10, the 2026-12-06 Merchant Slice B decisions → register §1.9 and the 2026-12-06 Captain self-registration decision → §1.8, then the 2026-12-02 assignments → §1.7, §1.6).
 2. Earlier approvals that it did not supersede (register §1.5 back to §1).
 3. Code and screenshots show what exists; they never cancel a newer decision.
 4. Proposals, prototype assumptions and R2 technical details are not approvals.
@@ -27,6 +27,7 @@ A file's modification date alone never decides precedence. Superseded rows keep 
 |---|---|
 | 5.000 JOD ceiling after recharge (D-A75/D-A84), with over-cap handling open (D-P38) | Recharge and resulting balance may exceed 5.000 JOD. Keep signed historical balances as recorded (D-A109). |
 | Negative balance eligibility open (D-P41) | Server checks actual balance > −1.000 JOD for new work. Admin manual debit can cross this threshold (D-A109). |
+| R5 recharge requires `transferMethod`; live wallet page read-only; Omar's 5 JOD per-operation cap and balance-capped debit | Recharge is amount only, `transferMethod` optional and stored NULL when absent (migration R6); live recharge/debit controls from Omar's dialog without caps, warning at ≤ −1.000 JOD (D-A110). |
 
 ## Main supersessions of 2026-12-06
 
@@ -57,5 +58,11 @@ A file's modification date alone never decides precedence. Superseded rows keep 
 | Textarea / «منطقة / تقسيم» area import (D-A95 clause) | «إضافة حزمة مناطق» with review before writing (D-A100) |
 | Captain edit form pre-filled the password | Profile-only edit + separate «إعادة تعيين كلمة المرور» (D-A101) |
 | Login title «شهم درايف» / `Shaheem Delivery` | «DELIVERY» under the SHAHM logo, tagline below, forest colour (D-A108, 2026-12-08) |
+| Demo Distribution Center: five KPI cards, rounds banner (D-A93 OpenDecision note), descriptions, queues stacked beside offers; dashboard «توزيع يدوي» | Three columns «العروض القائمة» / «الطلبات المؤجلة» / «بحاجة لتدخل الإدارة» (waiting orders in the third), no KPI cards, banner or descriptions; no «توزيع يدوي» quick action. D-A93 rule unchanged (D-A111, 2026-12-09) |
+| Flat Admin sidebars (real: registrations and wallets as separate links; demo: Captains list and wallets) | One collapsible «الكباتن» group per shell, real routes only in the real shell and demo routes only in the demo (D-A112, 2026-12-09) |
+| `/demo/login` panel listed a «الدخول كـكابتن» row per Captain | Admin and Merchant sign-ins only; Captains via one presenter link «محاكي الكابتن (للعرض)»; simulator kept (D-A113 §3, 2026-12-09) |
+| «طلب كابتن خارجي» not in scope; review-only preview with sending disabled | Approved feature: Admin creates an immediate order for one Merchant branch via a server quote, exact customer point, origin `admin_external`, normal dispatch; design documented, server not implemented; open D-P58–D-P62 (D-A114, 2026-12-09) |
+| Demo got new features case by case; demo dashboard had no registration link | Every new or ported feature is also added to the demo at its `/demo/admin/…` route; demo «طلب كابتن خارجي» creates and dispatches demo orders; demo registration queue (D-A115, 2026-12-09) |
+| Merchant pickup map: OpenStreetMap + Photon only | Google Maps + Places when a key is configured, OSM/Photon otherwise; coordinates only (D-A113 §6, 2026-12-09) |
 | Areas page header «منطقة جديدة» beside the bundle | One header action, «إضافة حزمة مناطق»; row edit and «إضافة تفرع إلى …» stay (D-A107, 2026-12-08) |
 | D-A99 documentation duty | Standing workflow: read docs first, record rule changes, one dated task record per task (D-A102) |

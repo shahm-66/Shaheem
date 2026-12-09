@@ -1,11 +1,8 @@
-import { useState } from 'react';
-import { MapPin } from 'lucide-react';
 import { useBackend } from '@/app/backend';
 import { areaOptionLabel, selectablePickupAreas, type AdminReadFailure } from '@/application/adminMerchants';
 import type { LatLng } from '@/domain/types';
 import { Button, Field, FormRow, FormSection, Select } from '@/shared/components/ui';
-import { LocationSearchField } from '@/features/merchant/location/LocationSearchField';
-import { LocationPicker } from '../../LocationPicker';
+import { PickupPointPicker } from '../../merchants/PickupPointPicker';
 import { readFailureMessage } from './messages';
 import { useAdminRead } from './useAdminRead';
 
@@ -33,6 +30,8 @@ function ReadError({ failure, onRetry }: { failure: AdminReadFailure; onRetry: (
  * from a map tap or a place-search result (anywhere valid; never limited by delivery areas, no
  * geofence). Place search is a convenience: when it fails, tapping the map still works. The server
  * derives the governorate from the area; the governorate picker only narrows the area list.
+ * Map and search: Google when a key is configured, otherwise OpenStreetMap/Photon (`PickupPointPicker`,
+ * D-A113). Only the coordinates are sent.
  */
 export function LivePickupFields({
   value,
@@ -52,7 +51,6 @@ export function LivePickupFields({
     () => (value.governorateId ? port!.areas(value.governorateId) : Promise.resolve({ ok: true as const, value: [] })),
     value.governorateId ?? '',
   );
-  const [placeName, setPlaceName] = useState<string | null>(null);
   const areaList = areas.state.status === 'ok' ? areas.state.value : [];
   const selectable = selectablePickupAreas(areaList);
   // An existing (possibly now inactive) area stays visible so the form shows what is stored.
@@ -70,7 +68,7 @@ export function LivePickupFields({
               id="live-merchant-governorate"
               value={value.governorateId ?? ''}
               disabled={governorates.state.status === 'loading'}
-              onChange={(e) => { setPlaceName(null); onChange({ governorateId: e.target.value || null, areaId: null }); }}
+              onChange={(e) => { onChange({ governorateId: e.target.value || null, areaId: null }); }}
             >
               <option value="">{governorates.state.status === 'loading' ? 'جارٍ تحميل المحافظات…' : 'اختر المحافظة'}</option>
               {governorates.state.status === 'ok' &&
@@ -104,20 +102,12 @@ export function LivePickupFields({
         hint="اضغط على مكان المتجر في الخريطة أو ابحث عنه. يمكن التسجيل في أي موقع؛ مناطق التوصيل والأسعار تُحدَّد لاحقاً."
       >
         <div className="space-y-2" data-invalid={!!errors.pickup} tabIndex={errors.pickup ? -1 : undefined}>
-          <LocationSearchField
-            label="ابحث باسم المتجر أو المنطقة أو العنوان"
-            placeholder="ابحث باسم المتجر أو المنطقة أو العنوان"
-            bounded={false}
-            onSelect={(p) => { setPlaceName([p.name, p.context].filter(Boolean).join('، ')); onChange({ pickup: p.position }); }}
+          <PickupPointPicker
+            value={isUsablePoint(value.pickup) ? value.pickup : null}
+            resetKey={value.governorateId}
+            fallbackName={current ? areaOptionLabel(current, areaList) : 'نقطة على الخريطة'}
+            onChange={(p) => onChange({ pickup: p })}
           />
-          <LocationPicker value={isUsablePoint(value.pickup) ? value.pickup : null} onChange={(p) => { setPlaceName(null); onChange({ pickup: p }); }} />
-          {isUsablePoint(value.pickup) && (
-            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-cream px-3 py-2 text-sm" aria-live="polite">
-              <MapPin className="h-4 w-4 shrink-0 text-primary" aria-hidden />
-              <span>الموقع المحدد: <b>{placeName ?? (current ? areaOptionLabel(current, areaList) : 'نقطة على الخريطة')}</b></span>
-              <span dir="ltr" className="text-xs text-ink-muted">{value.pickup.lat.toFixed(5)}, {value.pickup.lng.toFixed(5)}</span>
-            </p>
-          )}
         </div>
       </Field>
     </FormSection>

@@ -1,13 +1,16 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { useAppStore } from '@/app/state';
 import { useSession } from '@/app/session';
 import { DashboardPage } from '@/features/admin/dashboard/DashboardPage';
-import { DispatchSummary } from '@/features/admin/dispatch/DispatchSummary';
+import { DispatchPage } from '@/features/admin/dispatch/DispatchPage';
 import { MerchantPortal } from '@/features/merchant/MerchantPortal';
 import { ORDER_GROUP_LABEL } from '@/domain/orderStatus';
+
+/** The count badge in a Distribution Center column header. */
+const sectionCount = (title: string) => Number(within(screen.getByRole('region', { name: title })).getAllByText(/^\d+$/)[0].textContent);
 
 /** The value printed under a StatCard label (the label <p> is followed by the value <p>). */
 const statValue = (label: string) => screen.getByText(label, { selector: 'p' }).nextSibling?.textContent;
@@ -15,15 +18,16 @@ const statValue = (label: string) => screen.getByText(label, { selector: 'p' }).
 beforeEach(() => useAppStore.getState().resetDemo());
 
 describe('status labels and counts match across admin pages (issue 2)', () => {
-  it('dashboard and distribution center show the same count for each shared label', () => {
+  it('the distribution center columns count the same orders as the dashboard', () => {
     useSession.getState().signIn({ role: 'admin', id: 'admin' });
-    const labels = [ORDER_GROUP_LABEL.pending_dispatch, ORDER_GROUP_LABEL.needs_admin, ORDER_GROUP_LABEL.offered, ORDER_GROUP_LABEL.active];
     const dash = render(<MemoryRouter><DashboardPage /></MemoryRouter>);
-    const onDashboard = labels.map(statValue);
+    const [waiting, needsAdmin, offered] = [ORDER_GROUP_LABEL.pending_dispatch, ORDER_GROUP_LABEL.needs_admin, ORDER_GROUP_LABEL.offered].map((l) => Number(statValue(l)));
     dash.unmount();
-    render(<DispatchSummary />);
-    expect(labels.map(statValue)).toEqual(onDashboard);
-    expect(statValue(ORDER_GROUP_LABEL.needs_admin)).toBe('1'); // the seeded failed-dispatch order
+    expect(needsAdmin).toBe(1); // the seeded failed-dispatch order
+    render(<MemoryRouter><DispatchPage /></MemoryRouter>);
+    expect(sectionCount('العروض القائمة')).toBe(offered);
+    // D-A111: orders not offered yet sit with the expired ones under «بحاجة لتدخل الإدارة».
+    expect(sectionCount('بحاجة لتدخل الإدارة')).toBe(needsAdmin + waiting);
   });
 });
 

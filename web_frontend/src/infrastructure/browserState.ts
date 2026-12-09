@@ -12,7 +12,7 @@ function removeLegacyData() {
   }
 }
 
-const ARRAY_KEYS = ['merchants', 'captains', 'areas', 'routes', 'prices', 'coverage', 'pricingAudit', 'orders', 'offers', 'walletTx', 'supportContacts', 'alerts', 'adminAudit'] as const;
+const ARRAY_KEYS = ['merchants', 'captains', 'areas', 'routes', 'prices', 'coverage', 'pricingAudit', 'orders', 'offers', 'walletTx', 'supportContacts', 'alerts', 'adminAudit', 'registrationRequests'] as const;
 
 /**
  * Upgrades saved demo data from before the commission ledger (2026-11-25) in place of discarding
@@ -31,6 +31,8 @@ export function migrateAppData(value: unknown): unknown {
     ...v,
     demo,
     adminAudit: v.adminAudit === undefined ? [] : v.adminAudit,
+    // 2026-12-09: demo Captain registration queue (D-A115); older saves start with an empty queue.
+    registrationRequests: v.registrationRequests === undefined ? [] : v.registrationRequests,
     settings: settings && !isValidCommissionBp(settings.commissionBp as number) ? { ...settings, commissionBp: DEFAULT_COMMISSION_BP } : v.settings,
   };
 }

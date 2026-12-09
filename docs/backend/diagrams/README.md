@@ -49,3 +49,11 @@ From **00 START** open **Admin commission settings · read-only web card**. The 
 - D-P44, D-P45 and D-P53 remain open for the product. The fixed monthly session and temporary credential settings do not settle those decisions. The R1 username reservation table is present in the migration. The offline Admin bootstrap writes one reservation in every profile, and Captain renames reserve the new name. HTTP Captain creation in Staging needs the separate provisioning authorization, and HTTP Merchant creation is never mapped in Staging.
 
 The physical migration and the checksummed R3/R4.1 packages remain historical source material. Use the [change record](../../changes/2026-12-05-backend-diagrams.md) for the scope and verification of this documentation revision, and the [R2 implementation record](../../changes/2026-12-05-backend-implementation-r2.md) for page 126 and the R2 ERD.
+
+## Admin external captain request (D-A114, planned)
+
+From **00 START** open **External captain request · planned design (D-A114)** in the Class Diagram, or **External captain request · planned storage (D-A114)** in the ERD. Both are design only: dashed amber means planned, solid green means implemented R4.
+- **Class view:** the web screen, planned `AdminExternalOrderEndpoints`, `AdminExternalOrderRules`, the planned `Order` members, the shared quote issuer and the dispatch handoff.
+- **ERD view:** the R4 `orders.orders` with the planned R7 columns and checks. The view adds no new table and no new FK.
+- Added by script on 2026-12-09. XML checked as well-formed; not opened in draw.io.
+- [Feature spec](../../project/features/ADMIN_EXTERNAL_CAPTAIN_REQUEST.md) · [Task record](../../changes/2026-12-09-external-captain-request-design.md).

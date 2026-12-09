@@ -50,7 +50,9 @@ export const unusedAdminMerchants = new Proxy({} as AdminMerchantsPort, {
   get: (_target, name) => never(`admin merchants ${String(name)}`),
 });
 
-export const unusedAdminCaptainWallets: AdminCaptainWalletsPort = { list: never('admin captain wallets') };
+export const unusedAdminCaptainWallets: AdminCaptainWalletsPort = {
+  list: never('admin captain wallets'), recharge: never('admin captain wallet recharge'), debit: never('admin captain wallet debit'),
+};
 
 /** A full wiring from the parts a test cares about. */
 export const wiring = (parts: Partial<BackendWiring> & Pick<BackendWiring, 'client'>): BackendWiring => ({

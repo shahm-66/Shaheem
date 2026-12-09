@@ -12,6 +12,8 @@ namespace Shahm.Modules.Finance.Features;
 /// <summary>
 /// Admin-verified external recharge (D-A109). <see cref="AmountFils"/> is read from the original JSON
 /// token (<see cref="ExactFilsAmount"/>), so no fractional, quoted or out-of-range value is narrowed.
+/// <see cref="TransferMethod"/> is optional since D-A110 (blank or absent = not recorded); a value that
+/// is present must still be one of <see cref="TransferMethods"/>.
 /// </summary>
 public sealed record RechargeWalletRequest(ExactFilsAmount AmountFils, string? TransferMethod, string? ExternalReference);
 
@@ -77,12 +79,12 @@ public static class WalletEndpoints
     {
         if (RequestHelpers.ParseId(captainId, "captainId", http, out var id) is { } invalid) return invalid;
         if (body is null) return ApiProblems.Result(ApiProblems.InvalidRequest, http);
-        var method = body.TransferMethod?.Trim() ?? "";
+        var method = RequestHelpers.Clean(body.TransferMethod);
         var reference = RequestHelpers.Clean(body.ExternalReference);
         var errors = new Dictionary<string, string[]>();
         var amount = ValidateAmount(body.AmountFils, errors);
-        if (method.Length == 0) errors["transferMethod"] = ["transfer_method_required"];
-        else if (!TransferMethods.All.Contains(method)) errors["transferMethod"] = ["transfer_method_invalid"];
+        // D-A110: no method is required; a method that is sent must be a known one.
+        if (method is not null && !TransferMethods.All.Contains(method)) errors["transferMethod"] = ["transfer_method_invalid"];
         if (reference?.Length > MaxReferenceLength) errors["externalReference"] = ["external_reference_too_long"];
         if (errors.Count > 0) return ApiProblems.Result(ApiProblems.ValidationFailed, http, errors);
 

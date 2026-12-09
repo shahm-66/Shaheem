@@ -82,6 +82,15 @@ export function OrderDetailDrawer({ orderId, onClose }: { orderId: string | null
             <DetailRow label="طلب مؤجل — الاستلام">{formatAmmanDateTime(order.scheduledPickupAt)}</DetailRow>
           )}
           <DetailRow label="التاجر">{merchant?.businessName}</DetailRow>
+          {order.origin === 'admin_external' && (
+            <DetailRow label="مصدر الطلب">طلب كابتن خارجي — أنشأته الإدارة نيابةً عن التاجر</DetailRow>
+          )}
+          {order.externalDestination && (
+            <DetailRow label="موقع العميل (طلب خارجي)">
+              {[order.externalDestination.address, order.externalDestination.buildingDetails].filter(Boolean).join('، ') || 'نقطة على الخريطة'}{' '}
+              <span dir="ltr" className="text-xs text-ink-muted">{order.externalDestination.position.lat.toFixed(5)}, {order.externalDestination.position.lng.toFixed(5)}</span>
+            </DetailRow>
+          )}
           <DetailRow label="نقطة الاستلام">{order.pickup.address}</DetailRow>
           <DetailRow label="منطقة العميل">{order.areaName}</DetailRow>
           <DetailRow label="وصف العنوان">

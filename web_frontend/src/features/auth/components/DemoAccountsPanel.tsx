@@ -8,8 +8,11 @@ import { useDemoSignIn } from '../hooks/useDemoSignIn';
 
 /**
  * The one presenter panel on the login page, collapsed by default and opened only by its own
- * toggle (a failed sign-in never expands it): every demo account plus the «أدوات العرض» tools.
- * Each account button signs in through the same credential check as the form.
+ * toggle (a failed sign-in never expands it): the Admin and Merchant demo accounts plus the
+ * «أدوات العرض» tools. Each account button signs in through the same credential check as the form.
+ * D-A113 (2026-12-09): Captains use the Flutter app, so Captain accounts are not listed as demo
+ * sign-ins. The web Captain simulator is kept, because demo orders progress through it, and is
+ * reached only through the clearly labelled presenter row «محاكي الكابتن (للعرض)» below the tools.
  * Prototype only — a production login has no account list.
  */
 export function DemoAccountsPanel() {
@@ -35,8 +38,8 @@ export function DemoAccountsPanel() {
       </summary>
       <div className="space-y-2 px-4 pb-4">
         <DemoRow label="الإدارة" onEnter={() => enterAs(DEMO_ADMIN)} />
-        {merchants.length === 0 && captains.length === 0 && (
-          <p className="text-xs text-ink-muted">لا توجد حسابات تجار أو كباتن بعد — ادخل كإدارة وأنشئها.</p>
+        {merchants.length === 0 && (
+          <p className="text-xs text-ink-muted">لا توجد حسابات تجار بعد — ادخل كإدارة وأنشئها.</p>
         )}
         {merchants.length > 0 && (
         <DemoRow label="تاجر" onEnter={() => enterAs(merchants.find((m) => m.id === (merchantId || merchants[0].id)))}>
@@ -50,21 +53,29 @@ export function DemoAccountsPanel() {
           </Select>
         </DemoRow>
         )}
-        {captains.length > 0 && (
-        <DemoRow label="كابتن" onEnter={() => enterAs(captains.find((c) => c.id === (captainId || captains[0].id)))}>
-          <Select value={captainId} onChange={(e) => setCaptainId(e.target.value)} aria-label="اختر حساب الكابتن">
-            {captains.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.fullName}
-                {c.status !== 'active' ? ' (موقوف)' : ''}
-              </option>
-            ))}
-          </Select>
-        </DemoRow>
-        )}
         <div className="border-t border-dashed border-sand-dark/40 pt-3">
           <DemoToolsButton variant="inline" />
         </div>
+        {captains.length > 0 && (
+          <div className="space-y-1.5 border-t border-dashed border-sand-dark/40 pt-3">
+            <p className="text-xs text-ink-muted">لتقديم مسار الطلب فقط: يعمل الكباتن من تطبيق كابتن شهم على الجوال.</p>
+            <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <Select value={captainId} onChange={(e) => setCaptainId(e.target.value)} aria-label="كابتن محاكي الكابتن">
+                  {captains.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.fullName}
+                      {c.status !== 'active' ? ' (موقوف)' : ''}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <Button variant="outline" size="md" className="shrink-0" onClick={() => enterAs(captains.find((c) => c.id === (captainId || captains[0].id)))}>
+                محاكي الكابتن (للعرض)
+              </Button>
+            </div>
+          </div>
+        )}
       </div>
     </details>
   );

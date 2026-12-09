@@ -16,7 +16,8 @@ internal sealed class WalletRechargeConfiguration : IEntityTypeConfiguration<Wal
         {
             // Positive only; no 5,000-fils ceiling on the amount or the resulting balance (D-A109).
             t.HasCheckConstraint("ck_wallet_recharges_amount_positive", "amount_fils > 0");
-            t.HasCheckConstraint("ck_wallet_recharges_transfer_method", $"transfer_method IN ({methods})");
+            // Optional since D-A110 (R6): unknown values are still refused.
+            t.HasCheckConstraint("ck_wallet_recharges_transfer_method", $"transfer_method IS NULL OR transfer_method IN ({methods})");
             t.HasCheckConstraint("ck_wallet_recharges_reference_length", "external_reference IS NULL OR char_length(external_reference) BETWEEN 1 AND 100");
         });
         b.Property(r => r.TransferMethod).HasMaxLength(32);

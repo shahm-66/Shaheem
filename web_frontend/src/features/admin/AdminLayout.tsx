@@ -1,20 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Outlet } from 'react-router-dom';
-import {
-  Bell,
-  LayoutDashboard,
-  Map,
-  Radio,
-  RadioTower,
-  ReceiptText,
-  Send,
-  Settings,
-  Shapes,
-  Store,
-  Tags,
-  Users,
-  Wallet,
-} from 'lucide-react';
+import { Bell, LayoutDashboard, List, Map, Radio, RadioTower, ReceiptText, Send, Settings, Shapes, Store, Tags, UserCheck, Users, Wallet } from 'lucide-react';
 import { useAppStore } from '@/app/state';
 import { isInQueue } from '@/domain/orderStatus';
 import { useNow } from '@/shared/hooks/application';
@@ -26,16 +12,28 @@ import { cn } from '@/shared/lib/cn';
 import { formatRelative } from '@/shared/lib/format';
 import { DEMO_ADMIN } from '@/app/routes';
 
-const NAV: Array<Extract<ShellNavItem, { to: string }>> = [
+/**
+ * Demo navigation. «الكباتن» is one collapsible group (D-A112, 2026-12-09) with the demo Captains
+ * list and demo wallets only; the real registration queue stays in the real shell (2026-12-07 rule).
+ */
+const NAV: ShellNavItem[] = [
   { to: DEMO_ADMIN, label: 'لوحة التحكم', icon: LayoutDashboard, end: true },
   { to: `${DEMO_ADMIN}/dispatch`, label: 'مركز التوزيع', icon: Send },
   { to: `${DEMO_ADMIN}/map`, label: 'الخريطة الحية', icon: Map },
   { to: `${DEMO_ADMIN}/orders`, label: 'الطلبات', icon: ReceiptText },
   { to: `${DEMO_ADMIN}/merchants`, label: 'التجار', icon: Store },
-  { to: `${DEMO_ADMIN}/captains`, label: 'الكباتن', icon: Users },
+  {
+    kind: 'group',
+    label: 'الكباتن',
+    icon: Users,
+    children: [
+      { to: `${DEMO_ADMIN}/captains`, label: 'قائمة الكباتن', icon: List },
+      { to: `${DEMO_ADMIN}/captain-registrations`, label: 'طلبات تسجيل الكباتن', icon: UserCheck },
+      { to: `${DEMO_ADMIN}/wallets`, label: 'محافظ الكباتن', icon: Wallet },
+    ],
+  },
   { to: `${DEMO_ADMIN}/areas`, label: 'مناطق التوصيل', icon: Shapes },
   { to: `${DEMO_ADMIN}/pricing`, label: 'أسعار التجار', icon: Tags },
-  { to: `${DEMO_ADMIN}/wallets`, label: 'محافظ الكباتن', icon: Wallet },
   { to: `${DEMO_ADMIN}/settings`, label: 'الإعدادات', icon: Settings },
 ];
 
@@ -48,7 +46,7 @@ export function AdminLayout() {
   // Orders in the Admin queue (the shared QUEUE_STATUSES rule): waiting, needs Admin, and scheduled ones awaiting coordination.
   const queueCount = useAppStore((s) => s.orders.filter((o) => isInQueue(o.status)).length);
   const nav = NAV.map((item) =>
-    item.to === `${DEMO_ADMIN}/dispatch` && queueCount > 0
+    item.kind !== 'group' && item.kind !== 'action' && item.to === `${DEMO_ADMIN}/dispatch` && queueCount > 0
       ? { ...item, badge: <span className="rounded-full bg-amber-400 px-2 text-xs font-extrabold text-ink" aria-label={`${queueCount} بانتظار الإدارة`}>{queueCount}</span> }
       : item,
   );

@@ -21,7 +21,7 @@ import {
   locationReportIntervalSec,
 } from '@/domain/location';
 import { MAX_ORDER_TOTAL_FILS, ORDER_TOTAL_ERROR, ORDER_TOTAL_PRECISION_ERROR, ORDER_TOTAL_TOO_LARGE, isValidOrderTotal, parseOrderTotal } from '@/domain/orderTotal';
-import { MAX_WALLET_BALANCE_FILS, RECHARGE_AMOUNT_ERROR, RECHARGE_LIMIT_ERROR, captainDeliveryStats, ledgerBalance, realizedCommission, rechargeAmountError, rechargeHeadroom } from '@/domain/wallet';
+import { DEBIT_REASON_ERROR, DEBIT_REASON_TOO_LONG, RECHARGE_AMOUNT_ERROR, WORK_THRESHOLD_FILS, blocksNewWork, captainDeliveryStats, debitReasonError, ledgerBalance, realizedCommission, walletAmountError } from '@/domain/wallet';
 import type { DeliveryOrder, WalletTransaction } from '@/domain/types';
 import { SQUARE, T0, makeArea, makeCaptain } from '../../fixtures';
 
@@ -37,18 +37,26 @@ describe('1 · commission and wallet ledger', () => {
     expect(commissionFils(1_255, 2000)).toBe(251); // 251.0 → half up only where it applies
   });
 
-  // Owner decision 2026-12-02 (binding examples): the limit is the RESULTING balance, not each transfer.
-  it('recharge: the resulting balance may not exceed 5.000 JOD (binding examples)', () => {
-    expect(MAX_WALLET_BALANCE_FILS).toBe(5_000);
-    expect(rechargeAmountError(1_000, 4_000)).toBeNull(); // 4,000 + 1,000 = 5,000 allowed
-    expect(rechargeAmountError(1_001, 4_000)).toBe(RECHARGE_LIMIT_ERROR); // 4,000 + 1,001 refused
-    expect(rechargeAmountError(500, 4_500)).toBeNull(); // 4,500 + 500 allowed …
-    expect(rechargeHeadroom(4_500)).toBe(500); // … and the remaining allowance shows 0.500 JOD
-    expect(rechargeAmountError(6_000, -1_000)).toBeNull(); // -1,000 + 6,000 = 5,000: not refused for being > 5 JOD
-    expect(rechargeHeadroom(-1_000)).toBe(6_000);
-    expect(rechargeHeadroom(7_000)).toBe(0); // an existing over-cap balance is shown, never clamped
-    expect(rechargeAmountError(1, 7_000)).toBe(RECHARGE_LIMIT_ERROR);
-    for (const bad of [0, -1, 1.5, Number.NaN]) expect(rechargeAmountError(bad, 0)).toBe(RECHARGE_AMOUNT_ERROR);
+  // D-A109 (2026-12-09) superseded the D-A75/D-A84 5.000 JOD resulting-balance ceiling (the old
+  // binding examples 4,000 + 1,001 refused etc. no longer apply): any positive whole fils is accepted.
+  it('wallet amounts: any positive whole fils, no 5.000 JOD limit (D-A109)', () => {
+    for (const good of [1, 1_001, 5_001, 6_000, 250_000]) expect(walletAmountError(good)).toBeNull();
+    for (const bad of [0, -1, 1.5, Number.NaN]) expect(walletAmountError(bad)).toBe(RECHARGE_AMOUNT_ERROR);
+  });
+
+  it('debit reason is required, trimmed and at most 500 characters (D-A110)', () => {
+    expect(debitReasonError('  ')).toBe(DEBIT_REASON_ERROR);
+    expect(debitReasonError(' تسوية ')).toBeNull();
+    expect(debitReasonError('x'.repeat(500))).toBeNull();
+    expect(debitReasonError('x'.repeat(501))).toBe(DEBIT_REASON_TOO_LONG);
+  });
+
+  it('new-work threshold: a balance at or below −1.000 JOD blocks new work (D-A109)', () => {
+    expect(WORK_THRESHOLD_FILS).toBe(-1_000);
+    expect(blocksNewWork(-999)).toBe(false);
+    expect(blocksNewWork(-1_000)).toBe(true);
+    expect(blocksNewWork(-1_001)).toBe(true);
+    expect(blocksNewWork(0)).toBe(false);
   });
 
   it('balance is the signed ledger sum; revenue counts commission debits only, never top-ups', () => {
@@ -56,6 +64,10 @@ describe('1 · commission and wallet ledger', () => {
     expect(ledgerBalance(ledger, 'c-1')).toBe(4_000);
     expect(realizedCommission(ledger)).toBe(1_000);
     expect(realizedCommission([tx({ amount: 5_000 })])).toBe(0);
+    // A manual debit (D-A109) lowers the balance but is never revenue.
+    const adjusted = [...ledger, tx({ type: 'manual_debit', amount: -6_000, reason: 'تسوية' })];
+    expect(ledgerBalance(adjusted, 'c-1')).toBe(-2_000);
+    expect(realizedCommission(adjusted)).toBe(1_000);
   });
 
   it('lifetime earnings = Σ(full fee − locked commission) of orders this Captain delivered', () => {

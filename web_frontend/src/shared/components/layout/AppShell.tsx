@@ -1,33 +1,35 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { NavLink, useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import { Menu, X, type LucideIcon } from 'lucide-react';
 import { cn } from '@/shared/lib/cn';
 import { trapTabKey, useEscape, useFocusOnOpen } from '../ui/overlay';
+import { NavGroupItem, NavLinkItem, navItemClass, type ShellNavGroup, type ShellNavLink } from './NavGroup';
 
-/** A sidebar entry: a route link, or an action such as opening the support dialog. */
-export type ShellNavItem =
-  | { kind?: 'link'; to: string; label: string; icon: LucideIcon; end?: boolean; badge?: ReactNode }
-  | { kind: 'action'; label: string; icon: LucideIcon; onSelect: () => void };
+export type { ShellNavGroup, ShellNavLink };
+
+/** A sidebar entry: a route link, a collapsible group of links, or an action such as opening the support dialog. */
+export type ShellNavItem = ShellNavLink | ShellNavGroup | { kind: 'action'; label: string; icon: LucideIcon; onSelect: () => void };
 
 /** Same breakpoint as Tailwind `lg`: from here the sidebar is persistent; below it is a drawer. */
 const DESKTOP_QUERY = '(min-width: 1024px)';
-
-const itemClass = (active: boolean) =>
-  cn(
-    'flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2 text-start text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary-300',
-    active ? 'bg-primary text-white shadow-sm' : 'text-ink-soft hover:bg-cream-dark',
-  );
 
 function NavList({ items, label, onNavigate }: { items: ShellNavItem[]; label: string; onNavigate?: () => void }) {
   return (
     <nav aria-label={label} className="p-3">
       <ul className="space-y-1">
         {items.map((item) => {
-          const Icon = item.icon;
-          if (item.kind === 'action') {
+          if (item.kind === 'group') {
             return (
               <li key={item.label}>
-                <button type="button" className={itemClass(false)} onClick={() => { onNavigate?.(); item.onSelect(); }}>
+                <NavGroupItem group={item} onNavigate={onNavigate} />
+              </li>
+            );
+          }
+          if (item.kind === 'action') {
+            const Icon = item.icon;
+            return (
+              <li key={item.label}>
+                <button type="button" className={navItemClass(false)} onClick={() => { onNavigate?.(); item.onSelect(); }}>
                   <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden />
                   <span className="min-w-0 flex-1 truncate">{item.label}</span>
                 </button>
@@ -36,11 +38,7 @@ function NavList({ items, label, onNavigate }: { items: ShellNavItem[]; label: s
           }
           return (
             <li key={item.to}>
-              <NavLink to={item.to} end={item.end} onClick={onNavigate} className={({ isActive }) => itemClass(isActive)}>
-                <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden />
-                <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                {item.badge}
-              </NavLink>
+              <NavLinkItem item={item} onNavigate={onNavigate} />
             </li>
           );
         })}

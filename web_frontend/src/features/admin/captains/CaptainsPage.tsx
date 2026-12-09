@@ -10,7 +10,7 @@ import { Badge, Button, Card, DataTable, Dialog, EmptyState, IconAction, PageHea
 import { CaptainStatusBadge, FreshnessBadge } from '@/shared/components/StatusBadge';
 import { formatRelative } from '@/shared/lib/format';
 import { cn } from '@/shared/lib/cn';
-import { RechargeDialog } from '../wallets/RechargeDialog';
+import { WalletOperationDialog } from '../wallets/WalletOperationDialog';
 import { CaptainFormDialog } from './CaptainFormDialog';
 import { CaptainDetailDrawer } from './CaptainDetailDrawer';
 import { CaptainRatingForm } from './CaptainRatingForm';
@@ -148,7 +148,7 @@ export function CaptainsPage() {
         onEdit={(c) => { setDetailId(null); setEditing(c); }}
         onRecharge={(view) => setRecharging(view)}
       />
-      <RechargeDialog view={recharging} onClose={() => setRecharging(null)} />
+      <WalletOperationDialog view={recharging} kind="recharge" onClose={() => setRecharging(null)} />
       <CaptainStatusDialog captain={toggling} onClose={() => setToggling(null)} />
       <Dialog open={!!rating} onClose={() => setRating(null)} size="sm" title={`تقييم ${rating?.fullName ?? ''}`}>
         {rating && <CaptainRatingForm key={rating.id} captain={rating} onSaved={() => setRating(null)} />}

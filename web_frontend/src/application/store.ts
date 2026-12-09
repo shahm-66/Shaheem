@@ -36,6 +36,7 @@ import { formatMoney } from '@/domain/money';
 import { AREA_REQUIRED, AREA_UNAVAILABLE } from '@/domain/destination';
 import { ORDER_TOTAL_ERROR, isValidOrderTotal } from '@/domain/orderTotal';
 import { resolveZoneFee } from './queries';
+import { DELIVERY_NOTES_MAX, DELIVERY_NOTES_TOO_LONG, externalDestinationError } from './externalDelivery';
 import { isUnchangedLegacyLocation, pickupAddressLabel, pickupLocationError } from './merchantLocation';
 import { previewPricingCopy, type PricingCopyMode } from './pricingCopy';
 import { planAreaBundle, type BundleDraft } from './areaBundle';
@@ -43,7 +44,7 @@ import { captainActiveOrder, captainBalance, captainDeliveryStats, captainEligib
 import { pushAlert, transition, uid, withdrawPendingOffers } from './orderMutations';
 import { afterOfferResolved, startPublicDispatch } from './dispatchRounds';
 import { done, fail, ok, type Failure, type Result } from './result';
-import { snapshotCommission, rechargeCaptainWallet, settleDeliveredCommission, updateCommissionRate } from './walletLedger';
+import { snapshotCommission, debitCaptainWallet, rechargeCaptainWallet, settleDeliveredCommission, updateCommissionRate } from './walletLedger';
 import { adminCancellationError, merchantCancellationError } from '@/domain/cancellation';
 import { resetAccountPassword, type PasswordResetTarget } from './accountAdmin';
 import { reportIdleLocations } from './locationReports';
@@ -61,6 +62,19 @@ const captainActor = (c: Captain): ActorRef => ({ role: 'captain', id: c.id, nam
 const merchantActor = (m: Merchant): ActorRef => ({ role: 'merchant', id: m.id, name: m.businessName });
 
 // ---------- store ----------
+
+/** «طلب كابتن خارجي» in the demo (D-A114): Admin creates an immediate order for one Merchant branch. */
+export interface ExternalOrderInput {
+  areaId: ID;
+  destination: { position: LatLng; address: string; placeId: string | null } | null;
+  buildingDetails: string;
+  /** The Admin confirmed the reviewed area for this point (required). */
+  zoneConfirmed: boolean;
+  customerPhone?: string;
+  deliveryNotes?: string;
+  /** Fee the Admin reviewed; a different current fee refuses with code 'fee_changed' (demo stand-in for the quote, D-A104). */
+  expectedFee?: Money;
+}
 
 export interface CreateOrderInput {
   /** Optional; when supplied it must be exactly 10 digits (CR v1.3 §8.4). */
@@ -189,6 +203,10 @@ interface Actions {
   setMerchantStatus: (id: ID, active: boolean) => Result;
 
   createCaptain: (input: CaptainInput) => Result<ID>;
+  /** Demo stand-in for the Captain app's registration request (presenter tool; D-A103 demo, D-A115). */
+  submitCaptainRegistration: (input: CaptainInput) => Result<ID>;
+  /** Admin decision on a demo registration: approve creates the Captain, reject creates nothing. A repeat changes nothing. */
+  decideCaptainRegistration: (id: ID, decision: 'approve' | 'reject') => Result<{ changed: boolean; captainId?: ID }>;
   updateCaptain: (id: ID, input: CaptainProfileInput) => Result;
   setCaptainStatus: (id: ID, active: boolean) => Result;
   rateCaptain: (id: ID, rating: number | undefined, notes: string) => Result;
@@ -214,10 +232,14 @@ interface Actions {
 
   /** `operationId` is created once per top-up dialog; retrying it never credits twice. */
   rechargeWallet: (captainId: ID, amount: Money, operationId: string) => Result<{ duplicate: boolean }>;
+  /** Admin manual debit (D-A109/D-A110): positive `amount`, required audit reason; may go below zero; retry-safe per `operationId`. */
+  debitWallet: (captainId: ID, amount: Money, reason: string, operationId: string) => Result<{ duplicate: boolean }>;
   setCommissionRate: (bp: number) => Result;
   resetAccountPassword: (target: PasswordResetTarget, temporaryPassword: string) => Result<{ name: string; username: string }>;
 
   createOrder: (merchantId: ID, input: CreateOrderInput) => Result<{ id: ID; reference: string }>;
+  /** Demo «طلب كابتن خارجي» (D-A114): same pricing and dispatch as `createOrder`, origin `admin_external`. */
+  createExternalOrder: (merchantId: ID, input: ExternalOrderInput) => Result<{ id: ID; reference: string }>;
   setPublicBroadcast: (enabled: boolean) => Result;
   dispatchPublic: (orderId: ID) => Result;
   assignPrivate: (orderId: ID, captainId: ID) => Result;
@@ -389,6 +411,37 @@ export const createApplicationStore = (createSeedData: () => AppData, repository
             const id = uid('c');
             d.captains.push({ ...input, username: normalizeUsername(input.username), phone: normalizePhone(input.phone), id, status: 'active', availability: 'offline', gpsSignal: 'ok', createdAt: now });
             return ok(id);
+          }),
+        submitCaptainRegistration: (input) =>
+          run((d, now) => {
+            if (!input.fullName.trim()) return fail('اسم الكابتن مطلوب');
+            if (!isValidPhone(input.phone)) return fail(PHONE_ERROR);
+            const credErr = credentialsFailure(d, input);
+            if (credErr) return credErr;
+            const key = canonicalUsername(input.username);
+            if (d.registrationRequests.some((r) => r.status === 'pending' && canonicalUsername(r.username) === key)) return fail(USERNAME_TAKEN, { code: 'username_taken' });
+            const id = uid('reg');
+            d.registrationRequests.unshift({ id, fullName: input.fullName.trim(), phone: normalizePhone(input.phone), username: normalizeUsername(input.username), password: input.password, status: 'pending', submittedAt: now });
+            return ok(id);
+          }),
+        decideCaptainRegistration: (id, decision) =>
+          run((d, now): Result<{ changed: boolean; captainId?: ID }> => {
+            const request = d.registrationRequests.find((r) => r.id === id);
+            if (!request) return fail('طلب التسجيل غير موجود');
+            if (request.status !== 'pending') {
+              const same = (decision === 'approve') === (request.status === 'approved');
+              return same ? ok({ changed: false, captainId: request.captainId }) : fail(`تم ${request.status === 'approved' ? 'قبول' : 'رفض'} هذا الطلب مسبقاً`, { code: 'already_decided' });
+            }
+            if (decision === 'reject') {
+              Object.assign(request, { status: 'rejected', decidedAt: now });
+              return ok({ changed: true });
+            }
+            const credErr = credentialsFailure(d, request);
+            if (credErr) return credErr;
+            const captainId = uid('c');
+            d.captains.push({ fullName: request.fullName, phone: request.phone, username: request.username, password: request.password, id: captainId, status: 'active', availability: 'offline', gpsSignal: 'ok', createdAt: now });
+            Object.assign(request, { status: 'approved', decidedAt: now, captainId });
+            return ok({ changed: true, captainId });
           }),
         updateCaptain: (id, input) =>
           run((d) => {
@@ -645,6 +698,7 @@ export const createApplicationStore = (createSeedData: () => AppData, repository
 
         // ----- Wallet, commission and accounts (Admin only; demo ledger — see walletLedger.ts) -----
         rechargeWallet: (captainId, amount, operationId) => run((d, now) => rechargeCaptainWallet(d, now, captainId, amount, operationId)),
+        debitWallet: (captainId, amount, reason, operationId) => run((d, now) => debitCaptainWallet(d, now, captainId, amount, reason, operationId)),
         setCommissionRate: (bp) => run((d, now) => updateCommissionRate(d, now, bp)),
         resetAccountPassword: (target, temporaryPassword) => run((d, now) => resetAccountPassword(d, now, target, temporaryPassword)),
 
@@ -706,6 +760,60 @@ export const createApplicationStore = (createSeedData: () => AppData, repository
             pushAlert(d, 'new_order', `${requestType === 'scheduled' ? 'طلب مؤجل' : 'طلب جديد'} ${reference} من ${m.businessName} — ${zone.name}`, now, order.id);
             const draftOrder = d.orders[0];
             if (d.settings.publicBroadcast && isAutoDispatchEligible(draftOrder)) startPublicDispatch(d, draftOrder, SYSTEM_ACTOR, now);
+            return ok({ id: order.id, reference });
+          }),
+
+        createExternalOrder: (merchantId, input) =>
+          run((d, now) => {
+            const m = d.merchants.find((x) => x.id === merchantId);
+            if (!m) return fail('اختر التاجر.', { code: 'merchant_required' });
+            if (m.status !== 'active') return fail('استقبال الطلبات موقوف لهذا التاجر', { code: 'merchant_inactive' });
+            if (!isValidLatLng(m.pickup) || (m.pickup.lat === 0 && m.pickup.lng === 0)) return fail('نقطة الاستلام غير صالحة لهذا التاجر', { code: 'pickup_invalid' });
+            const destinationError = externalDestinationError(input.destination, input.buildingDetails);
+            if (destinationError) return fail(destinationError.message, { code: destinationError.field === 'destination' ? 'destination_point_invalid' : 'destination_address_invalid' });
+            if (!input.areaId) return fail(AREA_REQUIRED, { code: 'no_area' });
+            const resolution = resolveZoneFee(d, merchantId, input.areaId);
+            if (resolution.kind !== 'ok') return fail(AREA_UNAVAILABLE, { code: resolution.kind });
+            if (!input.zoneConfirmed) return fail('أكّد مراجعتك للمنطقة.', { code: 'zone_review_required' });
+            if (!isValidOptionalPhone(input.customerPhone)) return fail(CUSTOMER_PHONE_ERROR, { code: 'customer_phone_invalid' });
+            if ((input.deliveryNotes ?? '').length > DELIVERY_NOTES_MAX) return fail(DELIVERY_NOTES_TOO_LONG, { code: 'delivery_notes_too_long' });
+            if (input.expectedFee !== undefined && input.expectedFee !== resolution.price) {
+              return fail(`تغيّرت رسوم التوصيل لهذه المنطقة إلى ${formatMoney(resolution.price)}. راجع الرسوم الجديدة وأكّد مرة أخرى.`, { code: 'fee_changed', currentFee: resolution.price });
+            }
+            const destination = input.destination!;
+            const reference = `SH-${++d.seq}`;
+            const zone = resolution.area;
+            const order: DeliveryOrder = {
+              id: uid('o'),
+              reference,
+              merchantId,
+              pickup: { position: m.pickup, address: m.address },
+              customerPhone: input.customerPhone?.trim() ? normalizePhone(input.customerPhone) : undefined,
+              deliveryInstructions: input.deliveryNotes?.trim() || undefined,
+              destination: { label: `منطقة ${zone.name}`, address: `${zone.name}، ${governorateName(zone.governorateId)}` },
+              origin: 'admin_external',
+              externalDestination: {
+                position: destination.position,
+                address: destination.address.trim() || undefined,
+                buildingDetails: input.buildingDetails.trim() || undefined,
+                placeId: destination.placeId || undefined,
+                zoneReviewedAt: now,
+              },
+              areaId: zone.id,
+              areaName: zone.name,
+              requestType: 'immediate',
+              deliveryPrice: resolution.price,
+              pricingSnapshotAt: now,
+              dispatchRound: 0,
+              status: 'pending_dispatch',
+              createdAt: now,
+              updatedAt: now,
+              history: [{ to: 'pending_dispatch', actor: ADMIN_ACTOR, at: now, note: `طلب كابتن خارجي — أنشأته الإدارة نيابةً عن ${m.businessName}` }],
+            };
+            d.orders.unshift(order);
+            pushAlert(d, 'new_order', `طلب خارجي ${reference} لـ ${m.businessName} — ${zone.name}`, now, order.id);
+            const placed = d.orders[0];
+            if (d.settings.publicBroadcast && isAutoDispatchEligible(placed)) startPublicDispatch(d, placed, SYSTEM_ACTOR, now);
             return ok({ id: order.id, reference });
           }),
 

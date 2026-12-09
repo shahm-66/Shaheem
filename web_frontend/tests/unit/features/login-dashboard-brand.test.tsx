@@ -94,8 +94,12 @@ describe('Admin dashboard «الطلبات المؤجلة اليوم»', () => {
     for (const gone of [/آخر 7 أيام/, /التنبيهات التشغيلية/, /توفر الكباتن/]) expect(screen.queryByText(gone)).not.toBeInTheDocument();
     // D-A103: there is no direct «إضافة كابتن». Since 2026-12-07 this demo dashboard no longer links to
     // the real registration queue; that link lives only in the real Admin navigation.
-    for (const action of ['إضافة تاجر', 'توزيع يدوي']) expect(screen.getByRole('link', { name: action })).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'طلبات تسجيل الكباتن' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'إضافة تاجر' })).toBeInTheDocument();
+    // D-A111: «توزيع يدوي» is no longer a dashboard quick action (the Distribution Center stays in the sidebar).
+    expect(screen.queryByRole('link', { name: 'توزيع يدوي' })).not.toBeInTheDocument();
+    // Omar's quick actions (D-A115 demo parity) point to the demo routes only.
+    expect(screen.getByRole('link', { name: 'طلبات تسجيل الكباتن' })).toHaveAttribute('href', '/demo/admin/captain-registrations');
+    expect(screen.getByRole('link', { name: 'طلب كابتن خارجي' })).toHaveAttribute('href', '/demo/admin/orders/external/new');
     expect([...document.querySelectorAll('a')].filter((a) => /^\/admin(\/|$)/.test(a.getAttribute('href') ?? ''))).toEqual([]);
     expect(screen.queryByRole('link', { name: 'إضافة كابتن' })).not.toBeInTheDocument();
   });

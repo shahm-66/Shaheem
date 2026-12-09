@@ -1,5 +1,5 @@
 import { Outlet } from 'react-router-dom';
-import { LayoutDashboard, Settings, Store, UserCheck, Wallet } from 'lucide-react';
+import { LayoutDashboard, PackagePlus, Settings, Store, UserCheck, Users, Wallet } from 'lucide-react';
 import { useBackend, useBackendAdmin } from '@/app/backend';
 import { REAL_ADMIN } from '@/app/routes';
 import { Logo } from '@/shared/components/Logo';
@@ -8,8 +8,19 @@ import { AppShell, type ShellNavItem } from '@/shared/components/layout/AppShell
 const NAV: ShellNavItem[] = [
   { to: REAL_ADMIN, label: 'لوحة التحكم', icon: LayoutDashboard, end: true },
   { to: `${REAL_ADMIN}/merchants`, label: 'التجار', icon: Store },
-  { to: `${REAL_ADMIN}/captain-registrations`, label: 'طلبات تسجيل الكباتن', icon: UserCheck },
-  { to: `${REAL_ADMIN}/wallets`, label: 'محافظ الكباتن', icon: Wallet },
+  // Omar's «طلب كابتن خارجي» entry (2026-12-09): opens the review-only external delivery screen (live route only).
+  { to: `${REAL_ADMIN}/orders/external/new`, label: 'طلب كابتن خارجي', icon: PackagePlus },
+  // D-A112 (Omar's `ba0687e` group, option A, 2026-12-09): one collapsible «الكباتن» group holding
+  // the two live Captain pages, each once, on their existing routes. Real routes only.
+  {
+    kind: 'group',
+    label: 'الكباتن',
+    icon: Users,
+    children: [
+      { to: `${REAL_ADMIN}/captain-registrations`, label: 'طلبات تسجيل الكباتن', icon: UserCheck },
+      { to: `${REAL_ADMIN}/wallets`, label: 'محافظ الكباتن', icon: Wallet },
+    ],
+  },
   { to: `${REAL_ADMIN}/settings`, label: 'الإعدادات', icon: Settings },
 ];
 

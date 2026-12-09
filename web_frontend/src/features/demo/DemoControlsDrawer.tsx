@@ -3,6 +3,7 @@ import { RotateCcw, SatelliteDish, WifiOff, MapPin } from 'lucide-react';
 import { useAppStore } from '@/app/state';
 import { Button, ConfirmDialog, Drawer, Field, Input, OpenDecision, Select, SimTag, Toggle } from '@/shared/components/ui';
 import { reportResult, toast } from '@/shared/components/toast';
+import { DemoRegistrationSection } from './DemoRegistrationSection';
 import { DISPATCH_ROUND_SEC, MAX_DISPATCH_ROUNDS } from '@/domain/dispatch';
 
 /** Presenter-only controls (SRS §19.8). Never shown as production functionality. */
@@ -22,6 +23,8 @@ export function DemoControlsDrawer({ open, onClose }: { open: boolean; onClose: 
         </Button>
         <p className="text-xs text-ink-muted">تُحفظ البيانات في هذا المتصفح فقط (localStorage). يمكن فتح الإدارة والتاجر والكابتن في تبويبات منفصلة في نفس المتصفح وستتزامن تلقائياً، لكنها لا تتزامن بين أجهزة مختلفة.</p>
       </section>
+
+      <DemoRegistrationSection />
 
       <section className="space-y-4 rounded-2xl bg-white p-4 shadow-card">
         <h3 className="font-bold">التوزيع</h3>

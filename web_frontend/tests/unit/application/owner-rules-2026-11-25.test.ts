@@ -269,9 +269,11 @@ describe('saved demo data from before this change is upgraded, not reset', () =>
   it('adds the audit trail and default rate and keeps every record', () => {
     const old = createSeedData() as unknown as Record<string, unknown>;
     delete old.adminAudit;
+    delete old.registrationRequests;
     old.settings = { publicBroadcast: false };
     const migrated = migrateAppData(old) as AppData;
     expect(migrated.adminAudit).toEqual([]);
+    expect(migrated.registrationRequests).toEqual([]); // D-A115 demo queue (2026-12-09)
     expect(migrated.settings).toEqual({ publicBroadcast: false, commissionBp: 2000 });
     expect(migrated.orders).toBe(old.orders);
     expect(migrated.walletTx).toBe(old.walletTx);
@@ -280,6 +282,7 @@ describe('saved demo data from before this change is upgraded, not reset', () =>
   it('the browser repository loads such data instead of discarding it', () => {
     const old = createSeedData() as unknown as Record<string, unknown>;
     delete old.adminAudit;
+    delete old.registrationRequests;
     old.settings = { publicBroadcast: true };
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 1, state: old }));
     const loaded = browserRepository.load();

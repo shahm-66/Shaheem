@@ -113,6 +113,10 @@ Task record: [`../../../docs/changes/2026-12-06-merchant-slice-b.md`](../../../d
 
 Flutter tests were not rerun (no Flutter file changed).
 
+### 0.8 Admin external captain request — mobile impact (2026-12-09, D-A114) — design only, no Flutter change
+
+An Admin can create an order for a Merchant branch (planned server route). The Captain receives it as a normal offer through the normal dispatch. Destination coordinates and address in the assigned-order DTO and on the map wait for **D-P61**. The app has had no destination coordinates since D-A88. No Flutter change until that is decided. [Feature spec](../../../docs/project/features/ADMIN_EXTERNAL_CAPTAIN_REQUEST.md).
+
 ### 0.1 Audit remediation (2026-11-22, D-A80) — current
 
 Uncommitted working tree on `cefad0a`. Tracker:

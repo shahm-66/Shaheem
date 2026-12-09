@@ -389,6 +389,15 @@ or current editable customer/merchant data. Server authorization follows the
 captain's own delivery record, and retention/redaction remains to specify.
 No customer data is added to public offers, push or diagnostic payloads.
 
+### 3.9a Admin external captain request (D-A114, 2026-12-09; design approved, server not built)
+
+An Admin can create an immediate order on behalf of one registered Merchant branch («طلب كابتن خارجي»), for example after a WhatsApp request.
+- **Pickup:** the branch's own pickup.
+- **Area and fee:** a required orderable area; the fee comes from a server quote (D-A104).
+- **Customer:** an exact customer point from search or a map tap, with address or building details. Phone and notes are optional.
+- **Order:** origin `admin_external`. It goes through the same dispatch, commission and wallet rules as any order.
+- **Open:** D-P58–D-P62. [Feature spec](../../../docs/project/features/ADMIN_EXTERNAL_CAPTAIN_REQUEST.md).
+
 ### 3.10 Deliberately excluded (Product Owner decisions, web)
 
 - No customer account or customer-facing app. The former no-name-field

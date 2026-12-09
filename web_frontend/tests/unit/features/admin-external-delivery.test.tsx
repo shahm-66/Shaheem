@@ -32,7 +32,7 @@ const inactive: AdminMerchantView = { ...merchant, merchantId: 'inactive', store
 const missingPickup: AdminMerchantView = { ...merchant, merchantId: 'missing', storeName: 'فرع بدون موقع', pickup: null };
 const ok = <T,>(value: T) => ({ ok: true as const, value });
 
-function start(account = ADMIN_USER) {
+function start(account = ADMIN_USER, initial = path) {
   const directory = vi.fn(async ({ q }: DirectoryQuery) => {
     const items = [merchant, inactive, missingPickup].filter((m) => !q || m.storeName.includes(q));
     return ok({ items, total: items.length, allMerchants: 3, page: 1, pageSize: 25 });
@@ -45,8 +45,13 @@ function start(account = ADMIN_USER) {
     ],
   }));
   const client = fakeSession(account);
-  setBackendForTests(wiring({ client, adminMerchants: { ...unusedAdminMerchants, directory, pricing } }));
-  render(<MemoryRouter initialEntries={[path]}><AppRoutes /></MemoryRouter>);
+  setBackendForTests(wiring({
+    client,
+    adminMerchants: { ...unusedAdminMerchants, directory, pricing },
+    // The live dashboard (entry-point test) reads the pending registrations count.
+    registrations: { listPending: vi.fn(async () => ok([])), decide: vi.fn() },
+  }));
+  render(<MemoryRouter initialEntries={[initial]}><AppRoutes /></MemoryRouter>);
   return { directory, pricing, client };
 }
 
@@ -107,4 +112,24 @@ it('keeps the fee server-sourced and clears the zone confirmation when the map p
   expect(confirm).not.toBeChecked();
   expect(screen.queryByText('مدخلات المعاينة مكتملة.')).toBeNull();
   expect(screen.getByRole('button', { name: 'إنشاء الطلب وإرساله للتوزيع' })).toBeDisabled();
+});
+
+it('«طلب كابتن خارجي» is reachable from the live dashboard and the live sidebar (live routes only)', async () => {
+  const user = userEvent.setup();
+  start(ADMIN_USER, '/admin');
+  const links = await screen.findAllByRole('link', { name: 'طلب كابتن خارجي' });
+  expect(links.length).toBeGreaterThanOrEqual(2); // header quick action + sidebar item
+  for (const link of links) expect(link).toHaveAttribute('href', '/admin/orders/external/new');
+  await user.click(links[0]);
+  expect(await screen.findByRole('heading', { name: 'طلب كابتن خارجي' })).toBeVisible();
+  expect(screen.getByText(/معاينة فقط/)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'إنشاء الطلب وإرساله للتوزيع' })).toBeDisabled();
+});
+
+it('the live dashboard has Omar\'s «طلبات تسجيل الكباتن» quick action, to the live queue only', async () => {
+  start(ADMIN_USER, '/admin');
+  await screen.findAllByRole('link', { name: 'طلب كابتن خارجي' });
+  const quick = screen.getAllByRole('link', { name: 'طلبات تسجيل الكباتن' });
+  expect(quick.length).toBeGreaterThanOrEqual(1);
+  for (const link of quick) expect(link).toHaveAttribute('href', '/admin/captain-registrations');
 });

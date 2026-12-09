@@ -730,7 +730,6 @@ namespace Shahm.Platform.Persistence.Migrations
                         .HasColumnName("external_reference");
 
                     b.Property<string>("TransferMethod")
-                        .IsRequired()
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)")
                         .HasColumnName("transfer_method");
@@ -754,7 +753,7 @@ namespace Shahm.Platform.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_wallet_recharges_reference_length", "external_reference IS NULL OR char_length(external_reference) BETWEEN 1 AND 100");
 
-                            t.HasCheckConstraint("ck_wallet_recharges_transfer_method", "transfer_method IN ('cliq', 'bank_transfer', 'e_wallet')");
+                            t.HasCheckConstraint("ck_wallet_recharges_transfer_method", "transfer_method IS NULL OR transfer_method IN ('cliq', 'bank_transfer', 'e_wallet')");
                         });
                 });
 

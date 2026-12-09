@@ -8,7 +8,7 @@ using Shahm.Platform.Persistence;
 namespace Shahm.IntegrationTests;
 
 /// <summary>
-/// Migration safety for R2 to R5: upgrades from R1, R2, R3 and R4 databases with existing rows, the
+/// Migration safety for R2 to R6: upgrades from R1, R2, R3, R4 and R5 databases with existing rows, the
 /// reviewed idempotent SQL files matching the migrations, and the named constraints.
 /// </summary>
 public sealed class MigrationTests : IAsyncLifetime
@@ -18,6 +18,7 @@ public sealed class MigrationTests : IAsyncLifetime
     private const string R3 = "20261206092118_CaptainRegistrationR3";
     private const string R4 = "20261206170449_OrdersR4";
     private const string R5 = "20261209122231_FinanceWalletR5";
+    private const string R6 = "20261209173021_FinanceRechargeMethodOptionalR6";
 
     // The database is created but not migrated by the factory: each test drives the migrator itself.
     private readonly ShahmApiFactory _factory = new();
@@ -112,6 +113,8 @@ public sealed class MigrationTests : IAsyncLifetime
         Assert.Equal(Normalize(r4), Normalize(ReadSql("OrdersR4.idempotent.sql")));
         var r5 = migrator.GenerateScript(R4, R5, MigrationsSqlGenerationOptions.Idempotent);
         Assert.Equal(Normalize(r5), Normalize(ReadSql("FinanceWalletR5.idempotent.sql")));
+        var r6 = migrator.GenerateScript(R5, R6, MigrationsSqlGenerationOptions.Idempotent);
+        Assert.Equal(Normalize(r6), Normalize(ReadSql("FinanceRechargeMethodOptionalR6.idempotent.sql")));
         // The committed R1 file carries one extra trailing newline from its original save; content is otherwise identical.
         Assert.Equal(Normalize(r1), Normalize(ReadSql("AuthIdentityR1.idempotent.sql")));
         Assert.Equal(Normalize(r2), Normalize(ReadSql("CatalogueMerchantsPricingR2.idempotent.sql")));
@@ -154,7 +157,7 @@ public sealed class MigrationTests : IAsyncLifetime
             """);
 
         await migrator.MigrateAsync();
-        Assert.Equal([R1, R2, R3, R4, R5], await db.Database.GetAppliedMigrationsAsync());
+        Assert.Equal([R1, R2, R3, R4, R5, R6], await db.Database.GetAppliedMigrationsAsync());
         Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM accounts.captain_registration_requests").SingleAsync());
         Assert.Equal(1500L, await db.Database.SqlQuery<long>($"SELECT balance_fils AS \"Value\" FROM finance.wallets WHERE captain_user_id = {captain}").SingleAsync());
 
@@ -295,6 +298,80 @@ public sealed class MigrationTests : IAsyncLifetime
             Assert.Equal(balance, await db.Database.SqlQuery<long>($"SELECT balance_fils AS \"Value\" FROM finance.wallets WHERE captain_user_id = {id}").SingleAsync());
         await migrator.MigrateAsync();
     }
+
+    /// <summary>
+    /// R5 → R6 (D-A110): existing recharges keep their transfer method, the column becomes optional while
+    /// unknown values are still refused, and down to R5 restores NOT NULL once no NULL row remains.
+    /// </summary>
+    [Fact]
+    public async Task Upgrade_from_R5_keeps_recharge_methods_and_makes_the_transfer_method_optional()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShahmDbContext>();
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync(R5);
+
+        // One Captain with a wallet, one confirming Admin, and two R5 recharges that each carry a method.
+        var hash = new Microsoft.AspNetCore.Identity.PasswordHasher<Shahm.Modules.Identity.Domain.ShahmUser>().HashPassword(null!, ApiClient.StrongPassword);
+        var now = DateTimeOffset.UtcNow;
+        var (captain, admin, wallet) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        foreach (var id in new[] { captain, admin })
+        {
+            var name = "r5r_" + id.ToString("N")[..8];
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO auth.users (id, username, normalized_username, password_hash, security_stamp, lockout_enabled, access_failed_count, is_active, created_at, updated_at)
+                VALUES ({id}, {name}, {name}, {hash}, {Guid.NewGuid().ToString("N")}, true, 0, true, {now}, {now})
+                """);
+            await db.Database.ExecuteSqlAsync($"INSERT INTO accounts.user_profiles VALUES ({id}, {"Fixture " + name}, {now})");
+        }
+        await db.Database.ExecuteSqlAsync($"INSERT INTO accounts.captains (user_id, phone_number, created_at, updated_at) VALUES ({captain}, '0791234567', {now}, {now})");
+        await db.Database.ExecuteSqlAsync($"INSERT INTO finance.wallets (id, captain_user_id, balance_fils, created_at, updated_at) VALUES ({wallet}, {captain}, 0, {now}, {now})");
+        var methods = new Dictionary<Guid, string> { [Guid.NewGuid()] = "cliq", [Guid.NewGuid()] = "bank_transfer" };
+        foreach (var (id, method) in methods)
+            await InsertRecharge(db, id, wallet, method, admin, now);
+
+        await migrator.MigrateAsync(R6);
+        Assert.Equal([R1, R2, R3, R4, R5, R6], await db.Database.GetAppliedMigrationsAsync());
+        foreach (var (id, method) in methods)
+            Assert.Equal(method, await db.Database.SqlQuery<string>($"SELECT transfer_method AS \"Value\" FROM finance.wallet_recharges WHERE id = {id}").SingleAsync());
+        Assert.Equal("YES", await TransferMethodNullable(db));
+
+        // A recharge without a method is accepted; an unknown method is still refused by the check.
+        var withoutMethod = Guid.NewGuid();
+        await InsertRecharge(db, withoutMethod, wallet, null, admin, now);
+        var refused = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => InsertRecharge(db, Guid.NewGuid(), wallet, "cash", admin, now));
+        Assert.Equal("23514", refused.SqlState);
+        Assert.Equal("ck_wallet_recharges_transfer_method", refused.ConstraintName);
+
+        // Down to R5 is refused while a NULL row exists (the migration runs in one transaction, so R6 stays applied).
+        await Assert.ThrowsAsync<Npgsql.PostgresException>(() => migrator.MigrateAsync(R5));
+        Assert.Equal([R1, R2, R3, R4, R5, R6], await db.Database.GetAppliedMigrationsAsync());
+
+        // With no NULL row left, down to R5 restores NOT NULL and keeps the existing methods.
+        await db.Database.ExecuteSqlAsync($"DELETE FROM finance.wallet_recharges WHERE id = {withoutMethod}");
+        await migrator.MigrateAsync(R5);
+        Assert.Equal([R1, R2, R3, R4, R5], await db.Database.GetAppliedMigrationsAsync());
+        Assert.Equal("NO", await TransferMethodNullable(db));
+        foreach (var (id, method) in methods)
+            Assert.Equal(method, await db.Database.SqlQuery<string>($"SELECT transfer_method AS \"Value\" FROM finance.wallet_recharges WHERE id = {id}").SingleAsync());
+        var notNull = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => InsertRecharge(db, Guid.NewGuid(), wallet, null, admin, now));
+        Assert.Equal("23502", notNull.SqlState);
+        await migrator.MigrateAsync();
+    }
+
+    /// <summary>Writes one recharge row with plain SQL, as an existing deployment would hold it.</summary>
+    private static Task<int> InsertRecharge(ShahmDbContext db, Guid id, Guid wallet, string? method, Guid admin, DateTimeOffset at) =>
+        db.Database.ExecuteSqlAsync($"""
+            INSERT INTO finance.wallet_recharges (id, wallet_id, amount_fils, transfer_method, external_reference, confirmed_by_user_id, confirmed_at)
+            VALUES ({id}, {wallet}, 1000, {method}, NULL, {admin}, {at})
+            """);
+
+    /// <summary>information_schema's YES/NO for whether finance.wallet_recharges.transfer_method accepts NULL.</summary>
+    private static Task<string> TransferMethodNullable(ShahmDbContext db) =>
+        db.Database.SqlQuery<string>($"""
+            SELECT is_nullable::text AS "Value" FROM information_schema.columns
+            WHERE table_schema = 'finance' AND table_name = 'wallet_recharges' AND column_name = 'transfer_method'
+            """).SingleAsync();
 
     private static string Normalize(string sql) => sql.TrimStart('﻿').Replace("\r\n", "\n").TrimEnd('\n');
 

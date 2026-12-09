@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { PHONE_ERROR } from '@/domain/phone';
 import { PICKUP_REQUIRED } from '@/application/merchantLocation';
 import { captainInput, failureOf, memoryRepository, merchantInput, newStore, valueOf } from './storeHarness';
-import { RECHARGE_AMOUNT_ERROR, RECHARGE_LIMIT_ERROR } from '@/domain/wallet';
+import { DEBIT_REASON_ERROR, RECHARGE_AMOUNT_ERROR } from '@/domain/wallet';
+import { captainBalance } from '@/application/store';
 import { ACCOUNT_PASSWORD_REQUIRED, USERNAME_INVALID, USERNAME_TAKEN } from '@/domain/account';
 import { duplicateUsernames } from '@/application/accountIdentity';
 
@@ -116,21 +117,24 @@ describe('captains', () => {
 });
 
 describe('wallet top-up (demo ledger)', () => {
-  it('validates captain, operation and amount (0, negative, fractional fils, resulting balance over 5 JOD)', () => {
+  it('validates captain, operation and amount (0, negative, fractional fils)', () => {
     const { state } = newStore();
     expect(failureOf(state().rechargeWallet('c-nobody', 1_000, 'op-1'))).toBe('الكابتن غير موجود');
     expect(failureOf(state().rechargeWallet('c-ahmad', 1_000, ' '))).toBe('تعذّر تسجيل العملية، أعد المحاولة');
     expect(failureOf(state().rechargeWallet('c-ahmad', 0, 'op-2'))).toBe(RECHARGE_AMOUNT_ERROR);
     expect(failureOf(state().rechargeWallet('c-ahmad', -500, 'op-3'))).toBe(RECHARGE_AMOUNT_ERROR);
     expect(failureOf(state().rechargeWallet('c-ahmad', 1.5, 'op-4'))).toBe(RECHARGE_AMOUNT_ERROR);
-    expect(failureOf(state().rechargeWallet('c-ahmad', 5_001, 'op-5'))).toBe(RECHARGE_LIMIT_ERROR);
   });
 
-  it('exactly 5.000 JOD is accepted and recorded with its key, actor and no typed reason', () => {
+  it('a recharge is recorded with its key, actor and no typed reason; above 5.000 JOD is accepted (D-A109)', () => {
     const { state } = newStore();
     expect(valueOf(state().rechargeWallet('c-yazan', 5_000, 'op-a'))).toEqual({ duplicate: false });
     expect(state().walletTx[0]).toMatchObject({ captainId: 'c-yazan', type: 'recharge', amount: 5_000, idempotencyKey: 'recharge:op-a', actor: { role: 'admin' } });
     expect(state().walletTx[0].reason).toBeUndefined();
+    // D-A109 superseded the D-A75/D-A84 resulting-balance ceiling: an over-cap balance takes more.
+    const before = captainBalance(state(), 'c-ahmad');
+    expect(valueOf(state().rechargeWallet('c-ahmad', 7_500, 'op-big'))).toEqual({ duplicate: false });
+    expect(captainBalance(state(), 'c-ahmad')).toBe(before + 7_500);
   });
 
   it('a retried confirmation never credits twice; a reused id for a different amount is refused', () => {
@@ -149,6 +153,36 @@ describe('wallet top-up (demo ledger)', () => {
     repo.failNextSave = true;
     expect(state().rechargeWallet('c-yazan', 2_000, 'op-c').ok).toBe(false);
     expect(state().walletTx.length).toBe(before);
+  });
+});
+
+describe('wallet manual debit (demo ledger, D-A109/D-A110)', () => {
+  it('validates captain, operation, amount and the required reason', () => {
+    const { state } = newStore();
+    expect(failureOf(state().debitWallet('c-nobody', 1_000, 'سبب', 'd-1'))).toBe('الكابتن غير موجود');
+    expect(failureOf(state().debitWallet('c-ahmad', 1_000, 'سبب', ' '))).toBe('تعذّر تسجيل العملية، أعد المحاولة');
+    for (const bad of [0, -500, 1.5]) expect(failureOf(state().debitWallet('c-ahmad', bad, 'سبب', `d-${bad}`))).toBe(RECHARGE_AMOUNT_ERROR);
+    expect(failureOf(state().debitWallet('c-ahmad', 1_000, '   ', 'd-2'))).toBe(DEBIT_REASON_ERROR);
+  });
+
+  it('records one negative audited adjustment and may take the balance below zero', () => {
+    const { state } = newStore();
+    const before = captainBalance(state(), 'c-yazan');
+    expect(valueOf(state().debitWallet('c-yazan', before + 2_000, '  تسوية حساب  ', 'd-a'))).toEqual({ duplicate: false });
+    expect(state().walletTx[0]).toMatchObject({ captainId: 'c-yazan', type: 'manual_debit', amount: -(before + 2_000), reason: 'تسوية حساب', idempotencyKey: 'debit:d-a', actor: { role: 'admin' } });
+    expect(captainBalance(state(), 'c-yazan')).toBe(-2_000);
+    // Still allowed on a negative balance.
+    expect(valueOf(state().debitWallet('c-yazan', 500, 'خصم ثانٍ', 'd-b'))).toEqual({ duplicate: false });
+    expect(captainBalance(state(), 'c-yazan')).toBe(-2_500);
+  });
+
+  it('a retried confirmation never debits twice; a reused id for a different amount is refused', () => {
+    const { state } = newStore();
+    const before = state().walletTx.length;
+    valueOf(state().debitWallet('c-yazan', 1_000, 'سبب', 'd-r'));
+    expect(valueOf(state().debitWallet('c-yazan', 1_000, 'سبب', 'd-r'))).toEqual({ duplicate: true });
+    expect(state().walletTx.length).toBe(before + 1);
+    expect(failureOf(state().debitWallet('c-yazan', 2_000, 'سبب', 'd-r'))).toBe('رقم العملية مستخدم لعملية أخرى');
   });
 });
 

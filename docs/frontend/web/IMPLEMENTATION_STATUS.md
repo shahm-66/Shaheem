@@ -1,6 +1,18 @@
 # Web implementation status (2026-12-09)
 
-**D-A109 (2026-12-09).** The live `/admin/wallets` «محافظ الكباتن» is implemented **read-only** (server balances with three decimals, the server's work badge, refresh). Recharge and debit controls wait for Codex to accept the Finance slice. The current demo wallet remains a dated baseline. [Wallet record](../../changes/2026-12-09-captain-wallet-policy.md).
+**Demo parity (D-A115, 2026-12-09).** Demo `/demo/admin/orders/external/new` creates demo external orders and dispatches them; demo `/demo/admin/captain-registrations` queue with a presenter registration tool; «طلبات تسجيل الكباتن» quick action on the live and demo dashboards. Live external request stays review only (D-A114 design, server not implemented).
+
+**«طلب كابتن خارجي» (2026-12-09).** The review-only `/admin/orders/external/new` is now in the live sidebar and the live dashboard button under that name. Omar's version never created an order, so there is no demo route. [Task](../../changes/2026-12-09-omar-remaining-features.md).
+
+**D-A113 (2026-12-09).** From Omar's remaining items: `/demo/login` lists Admin and Merchant sign-ins only, with one presenter link «محاكي الكابتن (للعرض)» (simulator kept); the Merchant pickup point (live `/admin/merchants` and demo form) uses Google Maps + Places when a key is configured, else OSM + Photon (`PickupPointPicker`, `GooglePickupMap`); live map deferred (no `GET /admin/tracking`), demo money unchanged. `npm test` → **967 passed, 0 failed**, 5 skipped. [Task](../../changes/2026-12-09-omar-remaining-features.md).
+
+**D-A112 (2026-12-09).** Both Admin sidebars have one collapsible «الكباتن» group (`shared/components/layout/NavGroup.tsx`, from Omar's `ba0687e`): real `/admin` groups «طلبات تسجيل الكباتن» and «محافظ الكباتن»; demo `/demo/admin` groups «قائمة الكباتن» and «محافظ الكباتن». `npm test` → **951 passed, 0 failed**, 5 skipped. [Task](../../changes/2026-12-09-omar-captains-nav-group.md).
+
+**Demo wallets (2026-12-09, D-A109/D-A110).** `/demo/admin/wallets` now has the live dialog shape over the demo store: «شحن المحفظة» (amount only, no 5.000 JOD limit) and «خصم من المحفظة» (amount + reason, may go below zero, `manual_debit` ledger entry excluded from revenue/earnings), with the −1.000 JOD warning and a «شرط الرصيد» column (warning only). `RechargeDialog` replaced by `wallets/WalletOperationDialog`. `npm test` → **946 passed, 0 failed**, 5 skipped. [Task](../../changes/2026-12-09-admin-wallet-write-controls.md#demo-wallets-2026-12-09).
+
+**D-A111 (2026-12-09, demo).** `/demo/admin/dispatch` uses Omar's three-column layout («العروض القائمة» / «الطلبات المؤجلة» / «بحاجة لتدخل الإدارة», waiting orders in the third) without KPI cards, rounds banner or descriptions; the demo dashboard no longer has «توزيع يدوي». `npm test` → **939 passed, 0 failed**, 5 skipped. [Task](../../changes/2026-12-09-omar-dispatch-layout.md).
+
+**D-A109 (2026-12-09).** The live `/admin/wallets` «محافظ الكباتن» shows server balances with three decimals, the server's work badge and refresh. **D-A110:** recharge (amount only) and debit (amount + reason) controls from Omar's dialog are wired to the R5 commands, without caps. The current demo wallet remains a dated baseline. [Wallet record](../../changes/2026-12-09-captain-wallet-policy.md).
 
 **Commission settings card (2026-12-09).** The real `/admin/settings` shows «إعدادات العمولة» read-only: unavailable status and one fixed example at the default rate; the commission API does not exist yet. `npm test` → **923 passed, 0 failed**, 5 skipped; build passed; coverage 92.49 / 91.54 / 94.04 / 93.88; RTL browser check at 1280/375 px against an isolated API passed. [Task record](../../changes/2026-12-09-admin-commission-settings.md)
 

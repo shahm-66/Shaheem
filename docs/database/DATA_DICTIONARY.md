@@ -1183,6 +1183,23 @@ Designed columns **not yet created** (they need dispatch, transitions or open de
 
 Not created yet: `start_reason`, `end_reason`, `actor_user_id`. No API writes assignments yet (dispatch is not built); the integration tests insert them. The one-active-delivery-per-Captain rule is not yet a constraint; the suspension guard reads unended assignments on non-terminal orders.
 
+## Planned R7 (`OrdersAdminExternalR7`) — Admin external captain request (D-A114)
+
+**Planned, not created.** New columns on the implemented R4 `orders.orders`. Existing rows get `origin = 'merchant_portal'` and NULLs, so no backfill is needed. [Feature spec](../project/features/ADMIN_EXTERNAL_CAPTAIN_REQUEST.md).
+
+| Column | Type | Null | Keys / constraints | Meaning |
+|---|---|---|---|---|
+| `origin` | `varchar(20)` | لا | default `'merchant_portal'`; `ck_orders_origin` ∈ `merchant_portal`, `admin_external`; index `ix_orders_origin_created_at` (`origin`, `created_at` DESC) | Who created the order: the branch in its portal, or an Admin on its behalf. Text like `order_kind`/`status` (Omar proposed a smallint) |
+| `destination_point` | `geography(Point,4326)` | نعم | required when `origin = 'admin_external'`; NULL otherwise | Exact customer point from a search result or map tap; never guessed. Merchant orders stay area-only (D-A88) |
+| `destination_address_text` | `varchar(500)` | نعم | `ck_orders_destination_address_not_blank` | Place-search address or the map's reverse-geocoded text (display; no raw Google payload) |
+| `destination_building_details` | `varchar(500)` | نعم | `ck_orders_destination_building_not_blank` | Building, floor, landmark |
+| `destination_place_id` | `varchar(300)` | نعم | — | Optional Google Place ID |
+| `zone_review_confirmed_at` | `timestamptz` | نعم | required when `origin = 'admin_external'` | Server time of the Admin's zone-review confirmation; the reviewer is `created_by_user_id` |
+
+**Check `ck_orders_admin_external_shape`:** either `origin = 'merchant_portal'` and all five destination/review columns are NULL, or `origin = 'admin_external'`, `destination_point` and `zone_review_confirmed_at` are NOT NULL, at least one of address/building is present, and `char_length(coalesce(address,'')) + char_length(coalesce(building,'')) <= 500` (D-P58).
+
+**Reused columns:** `merchant_id`, `created_by_user_id` (the Admin), `pickup_location_id`, `pickup_point_snapshot`, `merchant_name_snapshot`, `destination_area_id`, `destination_label_snapshot`, `quote_id` (the Admin's quote), `customer_phone`, `delivery_notes` (500, D-P58), `delivery_fee_fils` (= quote fee), `order_number`, `order_kind = 'instant'`, `status = 'pending_dispatch'`. `customer_name` and `goods_amount_fils` stay NULL from this route until D-P59.
+
 ## Implemented R5 (`FinanceWalletR5`) — wallet recharges and ledger
 
 Generated from the migrated database's catalog on 2026-12-09 (migration `20261209122231_FinanceWalletR5`; owner decision D-A109, task record [`../changes/2026-12-09-captain-wallet-policy.md`](../changes/2026-12-09-captain-wallet-policy.md)). Applied only to disposable local/test databases. `finance.wallets` is unchanged: `balance_fils bigint` is signed and has **no** CHECK, so zero, positive and negative balances are valid; the application keeps it within ±(2^53 − 1).
@@ -1194,7 +1211,7 @@ Generated from the migrated database's catalog on 2026-12-09 (migration `2026120
 | `id` | `uuid` | لا | PK `pk_wallet_recharges` | Recharge id; returned as `rechargeId` |
 | `wallet_id` | `uuid` | لا | FK `fk_wallet_recharges_wallet` → `finance.wallets.id` | Credited wallet |
 | `amount_fils` | `bigint` | لا | `ck_wallet_recharges_amount_positive` (> 0) | No 5,000-fils ceiling (D-A109); the API limits it to 2^53 − 1 |
-| `transfer_method` | `varchar(32)` | لا | `ck_wallet_recharges_transfer_method` (`cliq`, `bank_transfer`, `e_wallet`) | Implementation choice for "CliQ / bank / external wallet" |
+| `transfer_method` | `varchar(32)` | نعم (R6) | `ck_wallet_recharges_transfer_method` (NULL or `cliq`, `bank_transfer`, `e_wallet`) | Optional since D-A110 / `FinanceRechargeMethodOptionalR6`: NULL when the Admin records the amount only. R5 rows keep their stored value |
 | `external_reference` | `varchar(100)` | نعم | `ck_wallet_recharges_reference_length` (NULL or 1–100) | Trimmed; blank is stored as NULL. **Not unique**: duplicate-transfer detection stays open |
 | `confirmed_by_user_id` | `uuid` | لا | FK `fk_wallet_recharges_confirmed_by` → `auth.users.id` | The Admin who confirmed |
 | `confirmed_at` | `timestamptz` | لا | server time | — |

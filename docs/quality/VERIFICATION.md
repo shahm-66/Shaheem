@@ -2,6 +2,88 @@
 
 Record actual runs only, with the date, the command and the result. Planned checks are labelled as planned.
 
+## 2026-12-09 — Demo «طلب كابتن خارجي», demo registration queue, quick actions (D-A114/D-A115)
+
+[Task record](../changes/2026-12-09-external-captain-request-design.md#demo-version-2026-12-09). macOS (Darwin 25.6), Node 24, from `web_frontend/`. Web only; docs-only for backend (no server code).
+
+| Check | Command / method | Result |
+|---|---|---|
+| Typecheck | `npm run typecheck` | Clean |
+| Unit + component | `npx vitest run --coverage` | **987 total: 982 passed, 0 failed, 5 skipped**; coverage 94.62 / 92.76 / 95.86 / 96.61 (floors met) |
+| Build | `npm run build` | OK (existing chunk-size warning only) |
+| Not run | Browser walk-through, Playwright | Not run in this task |
+
+## 2026-12-09 — «طلب كابتن خارجي» entry points
+
+[Task record](../changes/2026-12-09-omar-remaining-features.md). macOS (Darwin 25.6), Node 24, from `web_frontend/`. Web only.
+
+| Check | Command / method | Result |
+|---|---|---|
+| Typecheck | `npm run typecheck` | Clean |
+| Targeted | `npx vitest run` on `admin-external-delivery`, `admin-login` | **35 passed** |
+| Web tests | `npm test` | **973 total: 968 passed, 0 failed, 5 skipped** |
+| Build | `npm run build` | OK (existing chunk-size warning) |
+
+## 2026-12-09 — Omar remaining features (D-A113)
+
+[Task record](../changes/2026-12-09-omar-remaining-features.md). macOS (Darwin 25.6), Node 24, from `web_frontend/`. Web only.
+
+| Check | Command / method | Result |
+|---|---|---|
+| Typecheck | `npm run typecheck` | Clean |
+| Targeted | `npx vitest run` on `merchant-google-map-2026-12-06`, `use-place-search`, `infrastructure/google-places-adapter`, `review-fixes` | **28 passed** (8 + 3 + 4 + 13) |
+| Web tests | `npm test` | **972 total: 967 passed, 0 failed, 5 skipped** |
+| Coverage | `npm run coverage` | 94.55 / 92.76 / 95.81 / 96.43 |
+| Build | `npm run build` | OK (existing chunk-size warning) |
+| Not tested | A real Google key in a browser | No key in this environment; Google behaviour is covered with a fake `google.maps` only |
+
+## 2026-12-09 — Admin sidebar «الكباتن» group (D-A112)
+
+[Task record](../changes/2026-12-09-omar-captains-nav-group.md#verification). macOS (Darwin 25.6), Node 24, from `web_frontend/`. Web only.
+
+| Check | Command / method | Result |
+|---|---|---|
+| Typecheck | `npm run typecheck` | Clean |
+| Targeted | `npx vitest run` on `shells-settings`, `admin-login`, `admin-captain-wallets`, `shared/appShell` | **65 passed** (57 + 8) |
+| Web tests | `npm test` | **956 total: 951 passed, 0 failed, 5 skipped** |
+| Coverage | `npm run coverage` | 92.63 / 91.64 / 94.35 / 93.99 |
+| Build | `npm run build` | OK (existing chunk-size warning) |
+
+## 2026-12-09 — Demo wallets recharge/debit (D-A109/D-A110)
+
+[Task record](../changes/2026-12-09-admin-wallet-write-controls.md#demo-wallets-2026-12-09). macOS (Darwin 25.6), Node 24, from `web_frontend/`. Web only.
+
+| Check | Command / method | Result |
+|---|---|---|
+| Typecheck | `npm run typecheck` | Clean |
+| Targeted | `npx vitest run` on `owner-rules-2026-11-25` (domain), `store-accounts`, `owner-ui-2026-11-25` | **97 passed** |
+| Web tests | `npm test` | **951 total: 946 passed, 0 failed, 5 skipped** |
+| Coverage | `npm run coverage` | 92.58 / 91.59 / 94.29 / 93.94 |
+| Build | `npm run build` | OK (existing chunk-size warning) |
+
+## 2026-12-09 — Demo Distribution Center three-column layout (D-A111)
+
+[Task record](../changes/2026-12-09-omar-dispatch-layout.md#verification). macOS (Darwin 25.6), Node 24, from `web_frontend/`. Web only; no backend change, so the backend suite was not rerun.
+
+| Check | Command / method | Result |
+|---|---|---|
+| Typecheck | `npm run typecheck` | Clean |
+| Targeted | `npx vitest run` on `dispatch-center-2026-12-08`, `status-counts`, `login-dashboard-brand` | **14 passed** |
+| Web tests | `npm test` | **944 total: 939 passed, 0 failed, 5 skipped** |
+| Coverage | `npm run coverage` | 92.52 / 91.53 / 94.25 / 93.89 |
+| Build | `npm run build` | OK (existing chunk-size warning) |
+
+## 2026-12-09 — Admin wallet recharge/debit controls, migration R5 → R6 (D-A110)
+
+[Task record](../changes/2026-12-09-admin-wallet-write-controls.md#verification-results). macOS (Darwin 25.6), .NET 10, `dotnet-ef` 10.0.15, Node 24, PostGIS container `shahm-pg-postgis-test` on 127.0.0.1:55433. Migration `20261209173021_FinanceRechargeMethodOptionalR6`.
+
+| Check | Command / method | Result |
+|---|---|---|
+| Reviewed SQL | From `backend/shahm`: `dotnet ef migrations script 20261209122231_FinanceWalletR5 20261209173021_FinanceRechargeMethodOptionalR6 --idempotent -o Platform/Persistence/Migrations/sql/FinanceRechargeMethodOptionalR6.idempotent.sql` | Written; equal to the EF script in `MigrationTests` |
+| Migration tests | From `backend/`: `SHAHM_TEST_POSTGRES="Host=127.0.0.1;Port=55433;Username=shahm_test;Database=postgres" dotnet test --project tests/Integration/Shahm.IntegrationTests.csproj --filter-class "*MigrationTests"` | **7 total, 7 passed, 0 failed** (incl. new R5 → R6 upgrade/down test) |
+| Full backend suite | Same, no filter, three runs | **178 total: 176 passed, 2 failed** (then 177/1, 176/2). Failures: flaky `Copy_modes_are_bound_to_the_preview…`; order-dependent `Directory_filters_counts_and_pages_are_stable_and_validated` (passes alone 3/3; digits of its random tag match other merchants' phone numbers). Neither touches Finance |
+| Web | From `web_frontend/`: `npm run typecheck`, `npm test`, `npm run coverage`, `npm run build` | Typecheck clean; **938 total: 933 passed, 0 failed, 5 skipped**; coverage 92.48 / 91.53 / 94.13 / 93.89; build OK |
+
 ## 2026-12-09 — Real Admin settings: commission card
 
 [Task record](../changes/2026-12-09-admin-commission-settings.md). Isolated ports and scratch database as in the wallet entries below; the user's API on 5147 was not touched.

@@ -142,7 +142,11 @@ describe('the real Admin area (/admin)', () => {
     const user = await signIn();
     await waitFor(() => expect(where()).toBe('/admin'));
     const nav = within(screen.getByTestId('shell-sidebar')).getByRole('navigation', { name: 'التنقل الرئيسي للإدارة' });
-    expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(['لوحة التحكم', 'التجار', 'طلبات تسجيل الكباتن', 'محافظ الكباتن', 'الإعدادات']); // «التجار» added 2026-12-08; «محافظ الكباتن» 2026-12-09 (D-A109, read-only)
+    // «التجار» added 2026-12-08; «محافظ الكباتن» 2026-12-09 (D-A109). D-A112: both Captain pages sit in the collapsed «الكباتن» group.
+    // 2026-12-09: «طلب كابتن خارجي» opens the review-only external delivery screen (live route).
+    expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(['لوحة التحكم', 'التجار', 'طلب كابتن خارجي', 'الإعدادات']);
+    expect(within(nav).getByRole('link', { name: 'طلب كابتن خارجي' })).toHaveAttribute('href', '/admin/orders/external/new');
+    await user.click(within(nav).getByRole('button', { name: 'الكباتن' }));
     await user.click(within(nav).getByRole('link', { name: 'طلبات تسجيل الكباتن' }));
     expect(where()).toBe('/admin/captain-registrations');
     expect(await screen.findByText('متقدم r-1')).toBeInTheDocument();
@@ -327,22 +331,40 @@ describe('session restore outcomes (2026-12-07)', () => {
 });
 
 describe('the demo-to-real boundary (2026-12-07)', () => {
-  it('demo Admin pages link only inside the demo, never to the real registration queue', async () => {
+  it('demo Admin pages link only inside the demo, never to the real registration queue (D-A115: demo queue only)', async () => {
     useSession.getState().signIn({ role: 'admin', id: 'admin' });
     for (const path of ['/demo/admin', '/demo/admin/captains']) {
       const view = mount(path, fakeSession(null));
       await screen.findByTestId('shell-sidebar');
       const realLinks = [...document.querySelectorAll('a')].map((a) => a.getAttribute('href') ?? '').filter((h) => /^\/admin(\/|$|\?)/.test(h));
       expect(realLinks).toEqual([]);
-      expect(screen.queryByRole('link', { name: 'طلبات تسجيل الكباتن' })).not.toBeInTheDocument();
+      // D-A115 demo parity: the demo has its own registration queue; every such link stays in the demo.
+      for (const a of screen.queryAllByRole('link', { name: 'طلبات تسجيل الكباتن', hidden: true })) expect(a).toHaveAttribute('href', '/demo/admin/captain-registrations');
       view.unmount();
     }
   });
 
-  it('the real navigation keeps the registration link', async () => {
+  it('the real navigation keeps the registration link, inside the «الكباتن» group (D-A112)', async () => {
     mount('/admin', fakeSession(ADMIN_USER));
     const nav = within(await screen.findByTestId('shell-sidebar')).getByRole('navigation', { name: 'التنقل الرئيسي للإدارة' });
-    expect(within(nav).getByRole('link', { name: 'طلبات تسجيل الكباتن' })).toHaveAttribute('href', '/admin/captain-registrations');
+    const toggle = within(nav).getByRole('button', { name: 'الكباتن' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(toggle);
+    const group = within(nav).getByRole('list', { name: 'الكباتن' });
+    expect(within(group).getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+      ['طلبات تسجيل الكباتن', '/admin/captain-registrations'],
+      ['محافظ الكباتن', '/admin/wallets'],
+    ]);
+    // Real routes only: no demo link anywhere in the real shell, hidden group items included.
+    expect([...nav.querySelectorAll('a')].every((a) => /^\/admin(\/|$)/.test(a.getAttribute('href') ?? ''))).toBe(true);
+  });
+
+  it('a live Captain page opens with the «الكباتن» group expanded and that child current (D-A112)', async () => {
+    mount('/admin/captain-registrations', fakeSession(ADMIN_USER));
+    const nav = within(await screen.findByTestId('shell-sidebar')).getByRole('navigation', { name: 'التنقل الرئيسي للإدارة' });
+    expect(within(nav).getByRole('button', { name: 'الكباتن' })).toHaveAttribute('aria-expanded', 'true');
+    expect(within(nav).getByRole('link', { name: 'طلبات تسجيل الكباتن' })).toHaveAttribute('aria-current', 'page');
+    expect(within(nav).getByRole('link', { name: 'محافظ الكباتن' })).not.toHaveAttribute('aria-current');
   });
 
   it('a stale demo URL under /admin is never moved into the demo: signed in → a notice inside the real area; signed out → /login', async () => {

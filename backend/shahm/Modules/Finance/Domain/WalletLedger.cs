@@ -12,8 +12,12 @@ public sealed class WalletRecharge
     public Guid WalletId { get; set; }
     /// <summary>Positive amount in integer fils. No 5,000-fils ceiling (D-A109).</summary>
     public long AmountFils { get; set; }
-    /// <summary>How the Captain paid SHAHM; one of <see cref="TransferMethods"/>.</summary>
-    public string TransferMethod { get; set; } = "";
+    /// <summary>
+    /// How the Captain paid SHAHM, one of <see cref="TransferMethods"/>, or null when not recorded.
+    /// Collecting the money is the business owner's responsibility and is not requested in the system
+    /// yet (D-A110, 2026-12-09), so the Admin recharge screen sends none.
+    /// </summary>
+    public string? TransferMethod { get; set; }
     /// <summary>Optional external reference the Admin checked. Not unique: duplicate-transfer rules are still open.</summary>
     public string? ExternalReference { get; set; }
     /// <summary>The Admin who confirmed receipt.</summary>

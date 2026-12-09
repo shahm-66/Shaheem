@@ -64,9 +64,15 @@ function Dashboard({ backend }: { backend: BackendWiring }) {
         title="لوحة التحكم"
         description="بيانات حية من خادم شهم. تظهر هنا الأقسام المرتبطة بالخادم فقط."
         actions={(
+          <>
           <Link to={`${REAL_ADMIN}/orders/external/new`} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-bold text-white hover:bg-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary-300">
-            <Plus className="h-4 w-4" aria-hidden /> معاينة التوصيل الخارجي
+            <Plus className="h-4 w-4" aria-hidden /> طلب كابتن خارجي
           </Link>
+          {/* Omar's quick action (≤ ee52226): «طلبات تسجيل الكباتن» beside the external request. */}
+          <Link to={registrationsPath} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-cream-deep bg-white px-4 text-sm font-bold hover:bg-cream focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary-300">
+            <UserCheck className="h-4 w-4" aria-hidden /> طلبات تسجيل الكباتن
+          </Link>
+          </>
         )}
       />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">

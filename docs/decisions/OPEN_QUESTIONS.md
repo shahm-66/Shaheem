@@ -19,6 +19,11 @@ Each item blocks only the part named in "Impact". Everything independent of it w
 | D-P55 | Quote lifetime and post-expiry behaviour (recorded 2026-12-06, task [merchant-slice-b](../changes/2026-12-06-merchant-slice-b.md)) | The fee shown is a server quote honored while it applies (D-A104) | `orders.delivery_quotes.expires_at`; `quote_expired` handling in clients | Provisional 15 min (`Orders:QuoteLifetimeMinutes`); web re-quotes and shows the review again |
 | D-P56 | Meaning of the Slice B brief's "decided at the time" note | — | Possibly commission snapshot timing (D-P47), scheduled timing (D-P49) or pickup-area deactivation (D-P57) | Not applied; immediate orders only |
 | D-P57 | Does a stopped pickup area block new orders for the branch? | Pickup must be valid and ≠ (0,0) (D-A94) | `EvaluateOrderingAsync` blockers | Only the pickup row's own flag blocks (`pickup_inactive`) |
+| D-P58 | External order field limits: address + building ≤ 500 and notes ≤ 1000 (Omar), or R4 `delivery_notes` 500? (recorded 2026-12-09, task [external-captain-request-design](../changes/2026-12-09-external-captain-request-design.md)) | D-A114 scope | Planned R7 checks and `AdminExternalOrderRules` | Design: notes 500 (R4), address + building ≤ 500; web preview caps notes at 1000 |
+| D-P59 | Money on external orders: commission as for Merchant orders? Who pays and collects the fee? Goods amount (D-A105)? | Fee from the server quote (D-A104); commission rule D-A84 | Commission snapshot/debit for `admin_external`; any goods field | Design: normal commission, no goods amount, nothing moves money at creation |
+| D-P60 | Does the Merchant see Admin-created orders and may it cancel them (D-A91)? | Orders belong to the branch (`merchant_id`) | `GET /merchant/orders` filter and DTO origin; merchant cancel | Design: visible with origin; D-A91 unchanged |
+| D-P61 | What does the Captain see of the exact customer point and address, and when? | D-A88 removed the customer pin from Merchant orders; D-A96 privacy | Captain order DTO destination fields; Flutter map/navigation | Design: assigned Captain only; moment and UI open |
+| D-P62 | Where is the origin shown besides Admin, and with which label? | Stored `origin` | DTOs, lists, reports | Admin label «طلب خارجي»; others undecided |
 
 ## Register discrepancies (recorded, not decisions)
 

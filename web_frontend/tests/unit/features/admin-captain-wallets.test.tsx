@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-// Live Captain wallets (/admin/wallets, D-A109): read-only server balances with exact signed fils,
-// the server's work flag, failure and retry, refresh re-reads, no write controls and no demo money.
+// Live Captain wallets (/admin/wallets, D-A109, D-A110): server balances with exact signed fils, the
+// server's work flag, failure and retry, refresh re-reads, no demo money, and the recharge / debit
+// dialog taken from Omar's screen (no 5 JOD cap, debit may go negative, amount-only recharge).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -9,8 +10,8 @@ import { setBackendForTests } from '@/app/backend';
 import { useSession } from '@/app/session';
 import { useAppStore } from '@/app/state';
 import { AppRoutes } from '@/app/App';
-import type { AdminRead } from '@/application/adminMerchants';
-import type { AdminCaptainWalletsPort, CaptainWalletView } from '@/application/adminCaptainWallets';
+import type { AdminRead, AdminWrite } from '@/application/adminMerchants';
+import type { AdminCaptainWalletsPort, CaptainWalletView, WalletReceiptView } from '@/application/adminCaptainWallets';
 import { clearAdminSignOut } from '@/features/auth/backendSignIn';
 import { ADMIN_USER, fakeSession, wiring } from './backendFakes';
 
@@ -18,8 +19,10 @@ const captain = (over: Partial<CaptainWalletView> = {}): CaptainWalletView => ({
   userId: 'c-1', username: 'cap.one', fullName: 'كابتن أول', phone: '0791234567', active: true, available: false, balanceExact: '4000', allowsNewWork: true, ...over,
 });
 
-function mount(list: AdminCaptainWalletsPort['list']) {
-  const port: AdminCaptainWalletsPort = { list: vi.fn(list) };
+const never = () => { throw new Error('unexpected wallet write'); };
+
+function mount(list: AdminCaptainWalletsPort['list'], writes: Partial<Pick<AdminCaptainWalletsPort, 'recharge' | 'debit'>> = {}) {
+  const port: AdminCaptainWalletsPort = { list: vi.fn(list), recharge: vi.fn(writes.recharge ?? never), debit: vi.fn(writes.debit ?? never) };
   setBackendForTests(wiring({ client: fakeSession(ADMIN_USER), adminCaptainWallets: port }));
   render(<MemoryRouter initialEntries={['/admin/wallets']}><AppRoutes /></MemoryRouter>);
   return port;
@@ -37,7 +40,7 @@ afterEach(() => {
 });
 
 describe('live Captain wallets (/admin/wallets)', () => {
-  it('shows signed exact balances and the server balance check, in the real sidebar, with no write controls', async () => {
+  it('shows signed exact balances and the server balance check, in the real sidebar, with recharge and debit actions', async () => {
     mount(async () => ({ ok: true, value: [
       captain(),
       captain({ userId: 'c-2', username: 'cap.two', fullName: 'كابتن سالب', balanceExact: '-1000', allowsNewWork: false }),
@@ -60,7 +63,10 @@ describe('live Captain wallets (/admin/wallets)', () => {
     expect(within(zero).getByText('0.000 د.أ')).toBeInTheDocument();
     expect(within(zero).getByText('موقوف الدخول')).toBeInTheDocument();
 
-    expect(screen.queryByRole('button', { name: /شحن|خصم|تعديل الرصيد/ })).not.toBeInTheDocument();
+    expect(within(positive).getByRole('button', { name: 'شحن المحفظة — كابتن أول' })).toBeEnabled();
+    // A debit may make the balance negative (D-A109): the action stays enabled at zero and below.
+    expect(within(zero).getByRole('button', { name: 'خصم من المحفظة — كابتن صفر' })).toBeEnabled();
+    expect(within(blocked).getByRole('button', { name: 'خصم من المحفظة — كابتن سالب' })).toBeEnabled();
     expect(screen.queryByText(/5\.000|حجز|محجوز/)).not.toBeInTheDocument();
   });
 
@@ -117,5 +123,123 @@ describe('live Captain wallets (/admin/wallets)', () => {
   it('an empty server list says so', async () => {
     mount(async () => ({ ok: true, value: [] }));
     expect(await screen.findByText('لا يوجد كباتن بعد')).toBeInTheDocument();
+  });
+});
+
+const receipt = (over: Partial<WalletReceiptView> = {}): AdminWrite<WalletReceiptView> => ({
+  ok: true,
+  replayed: false,
+  value: { entryId: 'e-1', kind: 'recharge_credit', amountFils: 7500, balanceAfterExact: '11500', allowsNewWork: true, amountNeededForWorkFils: 0, recordedAt: '2026-12-09T15:00:00Z', ...over },
+});
+
+async function openAction(name: string) {
+  await userEvent.click(await screen.findByRole('button', { name }));
+  return screen.findByRole('dialog');
+}
+
+describe('live wallet recharge and debit (Omar\'s dialog, D-A109 / D-A110)', () => {
+  it('recharge: amount only, above 5 JOD, review with the expected balance, one call, then a re-read', async () => {
+    let balance = '4000';
+    const port = mount(async () => ({ ok: true, value: [captain({ balanceExact: balance })] }), {
+      recharge: async () => { balance = '11500'; return receipt(); },
+    });
+    const dialog = await openAction('شحن المحفظة — كابتن أول');
+    expect(within(dialog).queryByText(/طريقة التحويل|مرجع/)).not.toBeInTheDocument();
+    await userEvent.type(within(dialog).getByLabelText(/مبلغ الشحن/), '7.5');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'مراجعة' }));
+    expect(within(dialog).getByText('11.500 د.أ')).toBeInTheDocument();
+    expect(within(dialog).queryByText(/5\.000|الحد الأقصى/)).not.toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'تأكيد الشحن' }));
+
+    expect(port.recharge).toHaveBeenCalledTimes(1);
+    const [captainId, body, key] = (port.recharge as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect([captainId, body]).toEqual(['c-1', { amountFils: 7500 }]);
+    expect(key).toMatch(/^[0-9a-f-]{36}$/);
+    expect(await screen.findByText('11.500 د.أ')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(port.list).toHaveBeenCalledTimes(2);
+  });
+
+  it('debit: required reason, may go negative, warns before blocking new work', async () => {
+    const port = mount(async () => ({ ok: true, value: [captain({ balanceExact: '1000' })] }), {
+      debit: async () => receipt({ kind: 'manual_adjustment', amountFils: 3000, balanceAfterExact: '-2000', allowsNewWork: false, amountNeededForWorkFils: 1001 }),
+    });
+    const dialog = await openAction('خصم من المحفظة — كابتن أول');
+    await userEvent.type(within(dialog).getByLabelText(/مبلغ الخصم/), '3');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'مراجعة' }));
+    expect(within(dialog).getByText('اكتب سبب الخصم')).toBeInTheDocument();
+    expect(port.debit).not.toHaveBeenCalled();
+
+    await userEvent.type(within(dialog).getByLabelText(/سبب الخصم/), '  تسوية طلب  ');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'مراجعة' }));
+    expect(within(dialog).getByText('-2.000 د.أ')).toBeInTheDocument();
+    expect(within(dialog).getByRole('note')).toHaveTextContent('لن يتمكن الكابتن من استلام طلبات جديدة');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'تأكيد الخصم' }));
+    expect((port.debit as ReturnType<typeof vi.fn>).mock.calls[0].slice(0, 2)).toEqual(['c-1', { amountFils: 3000, reason: 'تسوية طلب' }]);
+  });
+
+  it('no warning when the debit leaves the balance above −1.000 JOD', async () => {
+    mount(async () => ({ ok: true, value: [captain({ balanceExact: '1000' })] }));
+    const dialog = await openAction('خصم من المحفظة — كابتن أول');
+    await userEvent.type(within(dialog).getByLabelText(/مبلغ الخصم/), '1.999');
+    await userEvent.type(within(dialog).getByLabelText(/سبب الخصم/), 'تسوية');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'مراجعة' }));
+    expect(within(dialog).getByText('-0.999 د.أ')).toBeInTheDocument();
+    expect(within(dialog).queryByRole('note')).not.toBeInTheDocument();
+  });
+
+  it('refuses empty, zero and over-precise amounts inline, before any call', async () => {
+    const port = mount(async () => ({ ok: true, value: [captain()] }));
+    const dialog = await openAction('شحن المحفظة — كابتن أول');
+    const input = within(dialog).getByLabelText(/مبلغ الشحن/);
+    const review = within(dialog).getByRole('button', { name: 'مراجعة' });
+    await userEvent.click(review);
+    expect(within(dialog).getByText('أدخل المبلغ')).toBeInTheDocument();
+    await userEvent.type(input, '0');
+    await userEvent.click(review);
+    expect(within(dialog).getByText('المبلغ يجب أن يكون أكبر من صفر')).toBeInTheDocument();
+    await userEvent.clear(input);
+    await userEvent.type(input, '1.2345');
+    await userEvent.click(review);
+    expect(within(dialog).getByText('المبلغ بثلاث خانات عشرية كحد أقصى (فلس)')).toBeInTheDocument();
+    expect(port.recharge).not.toHaveBeenCalled();
+  });
+
+  it('a lost answer keeps the same key and body for the retry, so nothing moves twice', async () => {
+    let calls = 0;
+    const port = mount(async () => ({ ok: true, value: [captain()] }), {
+      recharge: async () => (++calls === 1 ? { ok: false, failure: { kind: 'network' } } : receipt({ amountFils: 2000, balanceAfterExact: '6000' })),
+    });
+    const dialog = await openAction('شحن المحفظة — كابتن أول');
+    await userEvent.type(within(dialog).getByLabelText(/مبلغ الشحن/), '2');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'مراجعة' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'تأكيد الشحن' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('تعذّر التأكد من نتيجة العملية');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'إعادة المحاولة' }));
+    const [first, second] = (port.recharge as ReturnType<typeof vi.fn>).mock.calls;
+    expect(second).toEqual(first);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('a server field refusal returns to the form with the message under the field', async () => {
+    mount(async () => ({ ok: true, value: [captain()] }), {
+      debit: async () => ({ ok: false, failure: { kind: 'invalid', fields: { amountFils: 'balance_out_of_range' } } }),
+    });
+    const dialog = await openAction('خصم من المحفظة — كابتن أول');
+    await userEvent.type(within(dialog).getByLabelText(/مبلغ الخصم/), '5');
+    await userEvent.type(within(dialog).getByLabelText(/سبب الخصم/), 'تسوية');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'مراجعة' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'تأكيد الخصم' }));
+    expect(await within(dialog).findByText('الرصيد الناتج خارج النطاق المسموح')).toBeInTheDocument();
+    expect(within(dialog).getByLabelText(/مبلغ الخصم/)).toBeInTheDocument();
+  });
+
+  it('a recharge that leaves the balance at −1.000 or lower says the Captain stays blocked', async () => {
+    mount(async () => ({ ok: true, value: [captain({ balanceExact: '-2000', allowsNewWork: false })] }));
+    const dialog = await openAction('شحن المحفظة — كابتن أول');
+    await userEvent.type(within(dialog).getByLabelText(/مبلغ الشحن/), '1');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'مراجعة' }));
+    expect(within(dialog).getByText('-1.000 د.أ')).toBeInTheDocument();
+    expect(within(dialog).getByRole('note')).toHaveTextContent('سيبقى الرصيد دون الحد');
   });
 });

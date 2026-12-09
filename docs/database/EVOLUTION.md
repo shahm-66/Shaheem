@@ -109,6 +109,10 @@ Task record: [`../changes/2026-12-06-merchant-slice-b.md`](../changes/2026-12-06
 
 `MigrationTests` on PostgreSQL + PostGIS (Docker, 127.0.0.1:55433): applied list R1–R4, R4 reviewed SQL equal to the EF script, and upgrade R3 → R4 with existing users (numbered in creation order from 1001; a user created afterwards gets the next number). A throwaway database migrated from empty to R4 gave 27 tables, 185 columns, 47 FKs, 0 non-RESTRICT FKs. See [`../quality/VERIFICATION.md`](../quality/VERIFICATION.md).
 
+## 2026-12-09 — sixth migration `FinanceRechargeMethodOptionalR6` (recharge without transfer method, D-A110)
+
+Task record: [`../changes/2026-12-09-admin-wallet-write-controls.md`](../changes/2026-12-09-admin-wallet-write-controls.md). Changes on R5 only: `finance.wallet_recharges.transfer_method` becomes nullable and `ck_wallet_recharges_transfer_method` becomes `transfer_method IS NULL OR transfer_method IN ('cliq','bank_transfer','e_wallet')`. Existing R5 rows keep their values. Down restores the R5 check and NOT NULL (it fails while any NULL row exists, by design). Reviewed idempotent SQL: `backend/shahm/Platform/Persistence/Migrations/sql/FinanceRechargeMethodOptionalR6.idempotent.sql` (R5 → R6). Local/test only; no hosted rollout.
+
 ## 2026-12-09 — fifth migration `FinanceWalletR5` (Captain wallet, D-A109)
 
 Task record: [`../changes/2026-12-09-captain-wallet-policy.md`](../changes/2026-12-09-captain-wallet-policy.md). Migration `20261209122231_FinanceWalletR5`, additive on R4 (R1–R4 and their reviewed SQL unchanged). Reviewed idempotent SQL: `backend/shahm/Platform/Persistence/Migrations/sql/FinanceWalletR5.idempotent.sql`, generated with `dotnet ef migrations script 20261206170449_OrdersR4 20261209122231_FinanceWalletR5 --idempotent`. Editable diagram: [`erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-09_R5-finance-wallet.drawio`](erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-09_R5-finance-wallet.drawio) (generator extended for the two tables).
@@ -126,10 +130,14 @@ Task record: [`../changes/2026-12-09-captain-wallet-policy.md`](../changes/2026-
 
 `MigrationTests` on PostgreSQL + PostGIS (Docker, 127.0.0.1:55433): applied list R1–R5, R5 reviewed SQL equal to the EF script, and upgrade R4 → R5 with wallets at +4,000, 0 and −1,001 fils kept exactly, an empty ledger, all named constraints present, no wallet CHECK, no cascade, and down to R4 dropping only the two tables. A throwaway database migrated from empty to R5 gave 29 tables, 202 columns, 53 FKs, 0 non-RESTRICT FKs. See [`../quality/VERIFICATION.md`](../quality/VERIFICATION.md).
 
+## 2026-12-09 — planned R7 `OrdersAdminExternalR7` (Admin external captain request, D-A114) — design only
+
+Design approved; nothing created. It extends `orders.orders` with `origin` and the exact-destination and zone-review columns for Admin-created orders, reusing quotes, numbering, idempotency and audit. Editable views: ERD page «External captain request · planned storage (D-A114)» and class page «External captain request · planned design (D-A114)» in [`../backend/diagrams/`](../backend/diagrams/README.md). Open: D-P58–D-P62.
+
 ## Implementation status
 
 | Item | Status |
 |---|---|
-| PostgreSQL schema / migrations | **R1–R5**: `AuthIdentityR1` (16 tables), `CatalogueMerchantsPricingR2` (+7 tables, PostGIS), `CaptainRegistrationR3` (+1 table), `OrdersR4` (+3 tables, +1 column) and `FinanceWalletR5` (+2 tables), applied to disposable local/test databases only. No hosted or production migration (the R3–R5 hosted rollouts are separate tasks) |
+| PostgreSQL schema / migrations | **R1–R6**: `AuthIdentityR1` (16 tables), `CatalogueMerchantsPricingR2` (+7 tables, PostGIS), `CaptainRegistrationR3` (+1 table), `OrdersR4` (+3 tables, +1 column), `FinanceWalletR5` (+2 tables) and `FinanceRechargeMethodOptionalR6` (one column made nullable), applied to disposable local/test databases only. No hosted or production migration (the R3–R5 hosted rollouts are separate tasks) |
 | Seed/reference data | Roles (R1) and Merchant categories (R2, 4 selectable + 6 legacy). Governorates and areas: none; the owner enters them manually (no official list invented) |
 | Legacy data migration (web prototype localStorage → DB) | Not applicable yet; the prototype's saved data is browser-only demo data |

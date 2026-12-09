@@ -4,12 +4,12 @@ import type { DeliveryOrder } from '@/domain/types';
 import { formatMoney } from '@/domain/money';
 import { areaLabel } from '@/domain/regions';
 import { formatAmmanDateTime } from '@/domain/time';
-import { ORDER_GROUP_LABEL } from '@/domain/orderStatus';
-import { Badge, Button, Card, CardHeader, EmptyState } from '@/shared/components/ui';
+import { Badge, Button } from '@/shared/components/ui';
 import { OrderStatusBadge } from '@/shared/components/StatusBadge';
 import { toast } from '@/shared/components/toast';
 import { formatRelative } from '@/shared/lib/format';
 import { OrderActions } from '../OrderActions';
+import { DispatchSection } from './DispatchSection';
 
 const HOUR = 3_600_000;
 
@@ -43,45 +43,34 @@ export function ScheduledQueueCard({ orders, now, onOpen }: { orders: DeliveryOr
   const areas = useAppStore((s) => s.areas);
 
   return (
-    <Card>
-      <CardHeader
-        title={`${ORDER_GROUP_LABEL.scheduled_pending} — تنسيق يدوي (${orders.length})`}
-        description="لا تُعرض تلقائياً على الكباتن. نسّق عبر مجموعة واتساب ثم استخدم الإسناد الخاص."
-        icon={<CalendarClock className="h-5 w-5" />}
-      />
-      {orders.length === 0 ? (
-        <EmptyState compact title="لا توجد طلبات مؤجلة حالياً" />
-      ) : (
-        <ul className="divide-y divide-cream-dark">
-          {orders.map((o) => {
-            const merchant = merchants.find((m) => m.id === o.merchantId);
-            const area = areas.find((a) => a.id === o.areaId);
-            const destination = area ? areaLabel(area, areas) : o.areaName;
-            const left = (o.scheduledPickupAt ?? 0) - now;
-            return (
-              <li key={o.id} className="space-y-2 px-5 py-4">
-                <div className="flex flex-wrap items-center gap-2">
-                  <button className="font-mono font-bold text-primary hover:underline" dir="ltr" onClick={() => onOpen(o.id)}>{o.reference}</button>
-                  <OrderStatusBadge status={o.status} scheduled />
-                  {left < 0 ? <Badge tone="danger">فات موعد الاستلام</Badge> : left < 2 * HOUR ? <Badge tone="warning">قريب</Badge> : null}
-                </div>
-                <p className="text-sm">
-                  الاستلام: <b>{formatAmmanDateTime(o.scheduledPickupAt!)}</b> <span className="text-xs text-ink-muted">({left < 0 ? 'فات' : 'بعد'} {formatRelative(now - Math.abs(left), now).replace('منذ ', '')})</span>
-                </p>
-                <p className="text-sm text-ink-soft">
-                  <b>{merchant?.businessName}</b> ← {destination} · {formatMoney(o.deliveryPrice)} · أُنشئ {formatRelative(o.createdAt, now)}
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  <Button size="sm" variant="outline" icon={<Copy className="h-4 w-4" />} onClick={() => copyText(whatsappMessage(o, merchant?.businessName ?? '', merchant?.address ?? '', destination))}>
-                    نسخ رسالة واتساب
-                  </Button>
-                  <OrderActions order={o} />
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </Card>
+    <DispatchSection title="الطلبات المؤجلة" icon={<CalendarClock className="h-5 w-5" />} count={orders.length} emptyText="لا توجد طلبات مؤجلة حالياً">
+      {orders.map((o) => {
+        const merchant = merchants.find((m) => m.id === o.merchantId);
+        const area = areas.find((a) => a.id === o.areaId);
+        const destination = area ? areaLabel(area, areas) : o.areaName;
+        const left = (o.scheduledPickupAt ?? 0) - now;
+        return (
+          <li key={o.id} className="space-y-2 px-5 py-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <button className="font-mono font-bold text-primary hover:underline" dir="ltr" onClick={() => onOpen(o.id)}>{o.reference}</button>
+              <OrderStatusBadge status={o.status} scheduled />
+              {left < 0 ? <Badge tone="danger">فات موعد الاستلام</Badge> : left < 2 * HOUR ? <Badge tone="warning">قريب</Badge> : null}
+            </div>
+            <p className="text-sm">
+              الاستلام: <b>{formatAmmanDateTime(o.scheduledPickupAt!)}</b> <span className="text-xs text-ink-muted">({left < 0 ? 'فات' : 'بعد'} {formatRelative(now - Math.abs(left), now).replace('منذ ', '')})</span>
+            </p>
+            <p className="text-sm text-ink-soft">
+              <b>{merchant?.businessName}</b> ← {destination} · {formatMoney(o.deliveryPrice)} · أُنشئ {formatRelative(o.createdAt, now)}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" icon={<Copy className="h-4 w-4" />} onClick={() => copyText(whatsappMessage(o, merchant?.businessName ?? '', merchant?.address ?? '', destination))}>
+                نسخ رسالة واتساب
+              </Button>
+              <OrderActions order={o} />
+            </div>
+          </li>
+        );
+      })}
+    </DispatchSection>
   );
 }

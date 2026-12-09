@@ -1,36 +1,42 @@
 import type { DeliveryOrder, ID, Money, WalletTransaction } from './types';
 
 /**
- * Wallet balance ceiling (owner decision D-A75, re-confirmed 2026-12-02): the **resulting balance
- * after a recharge** may not exceed 5,000 fils (5.000 JOD). It is not a per-transfer limit and it
- * never rewrites, truncates or splits an existing balance that is already above it.
+ * Wallet amounts (D-A109, 2026-12-09, superseding the D-A75/D-A84 5.000 JOD resulting-balance
+ * ceiling): an Admin recharge or manual debit is any positive whole number of fils. There is no
+ * limit on the amount or on the resulting balance, and the current balance never caps a debit, so a
+ * debit may take the balance below zero.
  */
-export const MAX_WALLET_BALANCE_FILS: Money = 5_000;
 export const RECHARGE_AMOUNT_ERROR = 'أدخل مبلغاً موجباً، مثل 5 أو 2.5';
-export const RECHARGE_LIMIT_ERROR = 'الرصيد بعد الشحن يتجاوز الحد الأقصى 5.000 د.أ';
-
-/** How much may still be credited before the resulting balance reaches the ceiling (never negative). */
-export function rechargeHeadroom(balance: Money): Money {
-  return Math.max(0, MAX_WALLET_BALANCE_FILS - balance);
-}
+export const DEBIT_REASON_ERROR = 'اكتب سبب الخصم';
+/** Same audit-reason limit as the server (R5). */
+export const MAX_DEBIT_REASON_LENGTH = 500;
+export const DEBIT_REASON_TOO_LONG = `سبب الخصم طويل جداً (${MAX_DEBIT_REASON_LENGTH} حرف كحد أقصى)`;
 
 /**
- * Why a recharge is refused, or null. The amount must be a positive integer number of fils and the
- * resulting balance (current balance + amount) must stay at or below the ceiling. Examples
- * (owner, binding): 4,000 + 1,000 = 5,000 allowed; 4,000 + 1,001 refused; 4,500 + 500 allowed;
- * -1,000 + 6,000 = 5,000 allowed (an amount above 5 JOD alone is not a reason to refuse).
+ * D-A109 work threshold: new work needs a balance strictly above −1,000 fils. At or below it the
+ * Captain must top up. The demo shows this as a warning only; the server enforces it.
  */
-export function rechargeAmountError(amount: Money, currentBalance: Money): string | null {
-  if (!Number.isInteger(amount) || amount <= 0) return RECHARGE_AMOUNT_ERROR;
-  if (currentBalance + amount > MAX_WALLET_BALANCE_FILS) return RECHARGE_LIMIT_ERROR;
-  return null;
+export const WORK_THRESHOLD_FILS: Money = -1_000;
+export const blocksNewWork = (balance: Money): boolean => balance <= WORK_THRESHOLD_FILS;
+
+/** Why a recharge or debit amount is refused, or null: a positive integer number of fils, no upper limit (D-A109). */
+export function walletAmountError(amount: Money): string | null {
+  return Number.isInteger(amount) && amount > 0 ? null : RECHARGE_AMOUNT_ERROR;
+}
+
+/** Why a manual-debit audit reason is refused, or null (required, trimmed, ≤ 500 characters). */
+export function debitReasonError(reason: string): string | null {
+  const clean = reason.trim();
+  if (!clean) return DEBIT_REASON_ERROR;
+  return clean.length > MAX_DEBIT_REASON_LENGTH ? DEBIT_REASON_TOO_LONG : null;
 }
 
 /** One ledger entry per business operation, whatever is retried. */
 export const rechargeKey = (operationId: string) => `recharge:${operationId}`;
+export const debitKey = (operationId: string) => `debit:${operationId}`;
 export const commissionKey = (orderId: ID) => `commission:${orderId}`;
 
-/** Ledger balance: the signed sum of every entry (credits minus commission debits). One balance only. */
+/** Ledger balance: the signed sum of every entry (credits minus commission and manual debits). One balance only. */
 export function ledgerBalance(tx: WalletTransaction[], captainId: ID): Money {
   return tx.filter((t) => t.captainId === captainId).reduce((sum, t) => sum + t.amount, 0);
 }
@@ -65,7 +71,7 @@ export function captainDeliveryStats(orders: ReadonlyArray<DeliveryOrder>, capta
 
 /**
  * SHAHM's realised commission revenue: the finalised commission debits (as a positive amount).
- * Top-ups are never revenue. Gross revenue, not profit after costs.
+ * Top-ups and Admin manual debits (`manual_debit`, D-A109) are never revenue. Gross revenue, not profit after costs.
  */
 export function realizedCommission(tx: WalletTransaction[], include: (t: WalletTransaction) => boolean = () => true): Money {
   return tx.filter((t) => t.type === 'commission_debit' && include(t)).reduce((sum, t) => sum - t.amount, 0);

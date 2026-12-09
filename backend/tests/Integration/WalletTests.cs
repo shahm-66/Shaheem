@@ -28,7 +28,7 @@ public sealed class WalletTests(ShahmApiFactory factory) : IClassFixture<ShahmAp
         return (admin, created.Body.GetProperty("userId").GetGuid());
     }
 
-    private Task<ApiResult> RechargeAsync(SignedIn admin, Guid captain, object amountFils, string method = "cliq", string? reference = null, string? key = null) =>
+    private Task<ApiResult> RechargeAsync(SignedIn admin, Guid captain, object amountFils, string? method = "cliq", string? reference = null, string? key = null) =>
         factory.CallAsync(HttpMethod.Post, $"/api/v1/admin/captains/{captain}/recharges", admin.AccessToken,
             new { amountFils, transferMethod = method, externalReference = reference }, key);
 
@@ -216,6 +216,37 @@ public sealed class WalletTests(ShahmApiFactory factory) : IClassFixture<ShahmAp
     }
 
     [Fact]
+    public async Task Recharge_without_a_transfer_method_is_recorded_with_none_D_A110()
+    {
+        var (admin, captain) = await CaptainAsync();
+        var key = Guid.NewGuid().ToString();
+
+        // D-A110: collecting the money is outside the system; an absent or blank method is not recorded.
+        var noMethod = await factory.CallAsync(HttpMethod.Post, $"/api/v1/admin/captains/{captain}/recharges", admin.AccessToken, new { amountFils = 7500 }, key);
+        Assert.Equal(HttpStatusCode.Created, noMethod.Status);
+        Assert.Equal(7500, noMethod.Body.GetProperty("balanceAfterFils").GetInt64());
+        var rechargeId = noMethod.Body.GetProperty("rechargeId").GetGuid();
+        var stored = await factory.WithDbAsync(db => db.Set<WalletRecharge>().SingleAsync(x => x.Id == rechargeId));
+        Assert.Null(stored.TransferMethod);
+
+        // The same key and body replay the first receipt; nothing is credited twice.
+        var replay = await factory.CallAsync(HttpMethod.Post, $"/api/v1/admin/captains/{captain}/recharges", admin.AccessToken, new { amountFils = 7500 }, key);
+        Assert.Equal(HttpStatusCode.Created, replay.Status);
+        Assert.Equal(noMethod.Body.GetProperty("entryId").GetGuid(), replay.Body.GetProperty("entryId").GetGuid());
+        Assert.Equal(7500, await BalanceAsync(captain));
+
+        var blank = await RechargeAsync(admin, captain, 500, method: "   ");
+        Assert.Equal(HttpStatusCode.Created, blank.Status);
+        Assert.Null((await factory.WithDbAsync(db => db.Set<WalletRecharge>().SingleAsync(x => x.Id == blank.Body.GetProperty("rechargeId").GetGuid()))).TransferMethod);
+
+        // A method that is sent is still checked and stored.
+        var withMethod = await RechargeAsync(admin, captain, 500, method: "e_wallet");
+        Assert.Equal(HttpStatusCode.Created, withMethod.Status);
+        Assert.Equal("e_wallet", (await factory.WithDbAsync(db => db.Set<WalletRecharge>().SingleAsync(x => x.Id == withMethod.Body.GetProperty("rechargeId").GetGuid()))).TransferMethod);
+        Assert.Equal(8500, await BalanceAsync(captain));
+    }
+
+    [Fact]
     public async Task Invalid_amounts_methods_references_and_reasons_are_field_errors_that_write_nothing()
     {
         var (admin, captain) = await CaptainAsync();
@@ -232,7 +263,6 @@ public sealed class WalletTests(ShahmApiFactory factory) : IClassFixture<ShahmAp
         await Expect(RechargeAsync(admin, captain, 0), "amountFils", "amount_must_be_positive");
         await Expect(RechargeAsync(admin, captain, -1), "amountFils", "amount_must_be_positive");
         await Expect(RechargeAsync(admin, captain, 9_007_199_254_740_992m), "amountFils", "amount_out_of_range");
-        await Expect(RechargeAsync(admin, captain, 1000, method: ""), "transferMethod", "transfer_method_required");
         await Expect(RechargeAsync(admin, captain, 1000, method: "cash"), "transferMethod", "transfer_method_invalid");
         await Expect(RechargeAsync(admin, captain, 1000, reference: new string('x', 101)), "externalReference", "external_reference_too_long");
         await Expect(DebitAsync(admin, captain, 0.001m), "amountFils", "amount_not_integer");

@@ -109,6 +109,19 @@ describe('phase 6 — login (the demo entry, /demo/login since 2026-12-07)', () 
     expect(screen.queryByText('حسابات العرض')).not.toBeInTheDocument();
   });
 
+  it('D-A113: the demo panel lists Admin and Merchant sign-ins only; the Captain simulator is a labelled presenter tool that still works', async () => {
+    renderLogin();
+    await userEvent.click(screen.getByText('أدوات وحسابات العرض'));
+    expect(screen.getByRole('button', { name: 'الدخول كـالإدارة' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'الدخول كـتاجر' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'الدخول كـكابتن' })).not.toBeInTheDocument();
+    expect(screen.getByText(/يعمل الكباتن من تطبيق كابتن شهم على الجوال/)).toBeInTheDocument();
+    const captain = useAppStore.getState().captains.find((c) => c.status === 'active')!;
+    await userEvent.selectOptions(screen.getByLabelText('كابتن محاكي الكابتن'), captain.id);
+    await userEvent.click(screen.getByRole('button', { name: 'محاكي الكابتن (للعرض)' }));
+    expect(useSession.getState().session).toMatchObject({ role: 'captain', id: captain.id });
+  });
+
   it('#27 #28 empty submit: clear messages and focus on the first invalid field', async () => {
     renderLogin();
     await userEvent.click(screen.getByRole('button', { name: 'دخول' }));

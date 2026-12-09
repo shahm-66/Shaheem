@@ -1,6 +1,6 @@
 import type { DeliveryOrder, ID, Money } from '@/domain/types';
 import { COMMISSION_RATE_ERROR, commissionFils, isValidCommissionBp } from '@/domain/commission';
-import { commissionKey, ledgerBalance, rechargeAmountError, rechargeKey } from '@/domain/wallet';
+import { commissionKey, debitKey, debitReasonError, rechargeKey, walletAmountError } from '@/domain/wallet';
 import { ADMIN_ACTOR, SYSTEM_ACTOR, type AppData } from './data';
 import { uid } from './orderMutations';
 import { done, fail, ok, type Result } from './result';
@@ -13,7 +13,7 @@ import { done, fail, ok, type Result } from './result';
  * Admin top-up after verifying the payment outside the system. One entry per `operationId`: a
  * retried or double-clicked confirmation returns the first result and never credits twice.
  * There is no free-text reason any more (owner, 2026-11-25); the entry keeps its id, key, actor
- * and time.
+ * and time. No 5.000 JOD limit on the amount or the resulting balance (D-A109, 2026-12-09).
  */
 export function rechargeCaptainWallet(d: AppData, now: number, captainId: ID, amount: Money, operationId: string): Result<{ duplicate: boolean }> {
   if (!d.captains.some((c) => c.id === captainId)) return fail('الكابتن غير موجود');
@@ -23,11 +23,32 @@ export function rechargeCaptainWallet(d: AppData, now: number, captainId: ID, am
   if (existing) {
     return existing.captainId === captainId && existing.amount === amount ? ok({ duplicate: true }) : fail('رقم العملية مستخدم لعملية أخرى');
   }
-  // The ceiling applies to the resulting balance, evaluated inside this single store update (the
-  // demo's unit of work). Production must evaluate it atomically in one database transaction.
-  const amountError = rechargeAmountError(amount, ledgerBalance(d.walletTx, captainId));
+  const amountError = walletAmountError(amount);
   if (amountError) return fail(amountError);
   d.walletTx.unshift({ id: uid('tx'), captainId, type: 'recharge', amount, createdAt: now, actor: ADMIN_ACTOR, idempotencyKey: key });
+  return ok({ duplicate: false });
+}
+
+/**
+ * Admin manual debit (D-A109/D-A110): an audited wallet adjustment. `amount` is the positive fils to
+ * take; the entry is stored negative with the Admin actor, time and the required audit reason, and
+ * one entry per `operationId` (a retried confirmation never debits twice). The balance never caps
+ * it, so it may go below zero. It is never revenue (`realizedCommission` counts commission debits
+ * only) and never touches delivery earnings (`captainDeliveryStats` reads orders only).
+ */
+export function debitCaptainWallet(d: AppData, now: number, captainId: ID, amount: Money, reason: string, operationId: string): Result<{ duplicate: boolean }> {
+  if (!d.captains.some((c) => c.id === captainId)) return fail('الكابتن غير موجود');
+  if (!operationId.trim()) return fail('تعذّر تسجيل العملية، أعد المحاولة');
+  const key = debitKey(operationId);
+  const existing = d.walletTx.find((t) => t.idempotencyKey === key);
+  if (existing) {
+    return existing.captainId === captainId && existing.amount === -amount ? ok({ duplicate: true }) : fail('رقم العملية مستخدم لعملية أخرى');
+  }
+  const amountError = walletAmountError(amount);
+  if (amountError) return fail(amountError);
+  const reasonError = debitReasonError(reason);
+  if (reasonError) return fail(reasonError);
+  d.walletTx.unshift({ id: uid('tx'), captainId, type: 'manual_debit', amount: -amount, createdAt: now, actor: ADMIN_ACTOR, reason: reason.trim(), idempotencyKey: key });
   return ok({ duplicate: false });
 }
 

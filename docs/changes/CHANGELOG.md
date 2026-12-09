@@ -1,5 +1,38 @@
 # Changelog
 
+## 2026-12-09 — «طلب كابتن خارجي» design (D-A114), demo version and demo parity (D-A115), registration shortcut
+
+- **D-A114**, a new client request: an Admin creates an immediate order on behalf of one Merchant branch. Documented in the register §1.17, the feature spec, the planned API (`POST /admin/merchants/{id}/delivery-quotes`, `POST /admin/orders/external`), the planned R7 schema (origin, exact destination and zone-review columns on `orders.orders`; no new table) and new ERD and class-diagram pages. Open D-P58–D-P62. Server not implemented, and the live screen stays review only.
+- **D-A115** (standing): every new feature goes to the demo too.
+  - Demo `/demo/admin/orders/external/new` creates the order and sends it to demo dispatch.
+  - New demo «طلبات تسجيل الكباتن» queue, with a presenter registration tool.
+  - Omar's quick actions «طلب كابتن خارجي» and «طلبات تسجيل الكباتن» on both dashboards (own routes only), and «إنشاء توصيل خارجي» on demo Orders.
+- Web: **987 total: 982 passed, 0 failed, 5 skipped**, coverage 94.62 / 92.76 / 95.86 / 96.61, build OK. [Task record](2026-12-09-external-captain-request-design.md#demo-version-2026-12-09).
+
+## 2026-12-09 — «طلب كابتن خارجي» entry points (from Omar)
+
+- The review-only `/admin/orders/external/new` is now reachable from a live sidebar item «طلب كابتن خارجي» and the renamed live dashboard button. The page is titled «طلب كابتن خارجي» and marked «معاينة فقط»; sending stays disabled because the server has no external-order service. Omar's `ee52226` version never created an order, and his demo links went to the live route, so no demo route was added. Web: **973 total: 968 passed, 0 failed, 5 skipped**, build OK. [Task record](2026-12-09-omar-remaining-features.md).
+
+## 2026-12-09 — Omar's remaining features (D-A113)
+
+- Approved recommendations for Omar's remaining items (≤ `ee52226`). The demo login panel shows Admin and Merchant only, plus a presenter link «محاكي الكابتن (للعرض)», and the simulator is kept. The Merchant pickup map on live `/admin/merchants` and the demo form is Google Maps + Places when a key is set, OSM + Photon otherwise, coordinates only (`GooglePickupMap` ported, `PickupPointPicker`). Report-Only CSP gains Google origins. Live map deferred until `GET /admin/tracking`, with Omar's proposal kept as reference only. Demo money unchanged. Skipped items are listed with reasons. Web: **972 total: 967 passed, 0 failed, 5 skipped**, coverage 94.55 / 92.76 / 95.81 / 96.43, build OK. [Task record](2026-12-09-omar-remaining-features.md).
+
+## 2026-12-09 — Admin sidebar «الكباتن» group (D-A112, from Omar)
+
+- Ported Omar's `ba0687e` `NavGroup` and the `AppShell` group item. Real `/admin`: «الكباتن» → «طلبات تسجيل الكباتن», «محافظ الكباتن». Demo `/demo/admin`: «الكباتن» → «قائمة الكباتن», «محافظ الكباتن». No real/demo mixing. Web: **956 total: 951 passed, 0 failed, 5 skipped**, coverage 92.63 / 91.64 / 94.35 / 93.99, build OK. [Task record](2026-12-09-omar-captains-nav-group.md).
+
+## 2026-12-09 — Demo wallets: recharge and debit like the live page (D-A109/D-A110)
+
+- `/demo/admin/wallets` uses the live dialog shape over the demo ledger: recharge amount only with no 5.000 JOD limit, debit with a required reason that may go below zero (`manual_debit`, never revenue or earnings), warning at ≤ −1.000 JOD, «شرط الرصيد» column (warning only). Superseded cap tests updated. Web: **951 total: 946 passed, 0 failed, 5 skipped**, coverage 92.58 / 91.59 / 94.29 / 93.94, build OK. [Task record](2026-12-09-admin-wallet-write-controls.md#demo-wallets-2026-12-09).
+
+## 2026-12-09 — Demo Distribution Center: three columns (D-A111, from Omar)
+
+- Ported Omar's `c2871ef` layout into `/demo/admin/dispatch`: three columns «العروض القائمة» / «الطلبات المؤجلة» / «بحاجة لتدخل الإدارة» (waiting orders listed in the third), no KPI cards, rounds banner or descriptions; new `DispatchSection`, `DispatchSummary` deleted, compact `EmptyState` shows an icon. From `56655d8` only the removal of the demo dashboard's «توزيع يدوي». Web: typecheck clean, **944 total: 939 passed, 0 failed, 5 skipped**, coverage 92.52 / 91.53 / 94.25 / 93.89, build OK. [Task record](2026-12-09-omar-dispatch-layout.md).
+
+## 2026-12-09 — Live wallet recharge and debit controls (D-A110)
+
+- Owner rules: recharge above 5 JOD allowed, new work only above −1 JOD (D-A109), money collection outside the system. Backend: migration `FinanceRechargeMethodOptionalR6` makes `transfer_method` optional (NULL when absent; known values still validated). Web: `/admin/wallets` gains «شحن المحفظة» and «خصم من المحفظة» from Omar's dialog without his caps, with review, −1.000 JOD warning and idempotent retry. [Task record](2026-12-09-admin-wallet-write-controls.md).
+
 ## 2026-12-09 — Real Admin settings: read-only commission card
 
 - `/admin/settings` gains «إعدادات العمولة»: «تعديل العمولة غير متاح بعد» and one fixed, illustrative example at the default rate (2.500 د.أ × 20% = 0.500 د.أ); no input, no write, not the server's rate. Demo settings, dispatch, wallets and revenue unchanged; D-P47 stays open. The `commissionFils` / `formatMoneyExact` precision issue near 2^53 is reproduced and recorded, not fixed. [Task record](2026-12-09-admin-commission-settings.md)

@@ -222,6 +222,34 @@ export interface StatusHistoryEntry {
   note?: string;
 }
 
+/**
+ * Demo stand-in for a Captain registration request sent from the Captain app (D-A103; demo parity,
+ * D-A115). Approval creates the Captain account; rejection creates nothing. The live screen reads the
+ * real queue from the server instead. The password is the applicant's and is never shown.
+ */
+export interface DemoCaptainRegistration {
+  id: ID;
+  fullName: string;
+  phone: string;
+  username: string;
+  password: string;
+  status: 'pending' | 'approved' | 'rejected';
+  submittedAt: number;
+  decidedAt?: number;
+  captainId?: ID;
+}
+
+/** Exact customer point of an Admin external order (D-A114). Only coordinates and text, no provider payload. */
+export interface ExternalDestination {
+  position: LatLng;
+  /** Place-search name/address or the map's reverse-geocoded text; absent when unknown. */
+  address?: string;
+  buildingDetails?: string;
+  placeId?: string;
+  /** When the Admin confirmed the zone review (the reviewer is the creating Admin). */
+  zoneReviewedAt: number;
+}
+
 export interface DeliveryOrder {
   id: ID;
   reference: string;
@@ -245,6 +273,17 @@ export interface DeliveryOrder {
   requestType?: RequestType;
   /** Requested Captain pickup time at the Merchant (epoch ms), for scheduled orders. */
   scheduledPickupAt?: number;
+  /**
+   * Who created the order (D-A114, planned R7 `orders.orders.origin`). Absent = the Merchant in its
+   * portal; `admin_external` = «طلب كابتن خارجي», created by Admin on the Merchant's behalf.
+   */
+  origin?: 'admin_external';
+  /**
+   * Exact customer point of an Admin external order (D-A114): a search result or map tap plus the
+   * address/building text and the zone-review time. Kept apart from `destination.position` because
+   * what the Captain sees of it is open (D-P61); the order stays area-priced like any other.
+   */
+  externalDestination?: ExternalDestination;
   /** Fee locked at confirmation time (Pricing Spec §8). */
   deliveryPrice: Money;
   pricingSnapshotAt: number;
@@ -322,9 +361,11 @@ export interface DispatchOffer {
 
 /**
  * Append-only Captain wallet ledger. `recharge` is an Admin credit (> 0); `commission_debit` is
- * SHAHM's commission on one delivered order (< 0). The balance is the signed sum.
+ * SHAHM's commission on one delivered order (< 0); `manual_debit` is an Admin wallet adjustment
+ * (< 0, D-A109/D-A110) that carries its audit reason and is never revenue or earnings. The balance
+ * is the signed sum.
  */
-export type WalletTxType = 'recharge' | 'commission_debit';
+export type WalletTxType = 'recharge' | 'commission_debit' | 'manual_debit';
 
 export interface WalletTransaction {
   id: ID;
@@ -334,13 +375,13 @@ export interface WalletTransaction {
   amount: Money;
   createdAt: number;
   actor: ActorRef;
-  /** Older recharges carry a typed reference; new ones have none (owner, 2026-11-25). */
+  /** Older recharges carry a typed reference; new ones have none (owner, 2026-11-25). A manual debit always carries its audit reason. */
   reason?: string;
   /** The delivered order a commission debit belongs to. */
   orderId?: ID;
   /** Rate snapshot behind a commission debit. */
   commissionBp?: number;
-  /** One business operation = one entry: `recharge:{operationId}` or `commission:{orderId}`. */
+  /** One business operation = one entry: `recharge:{operationId}`, `debit:{operationId}` or `commission:{orderId}`. */
   idempotencyKey?: string;
 }
 
