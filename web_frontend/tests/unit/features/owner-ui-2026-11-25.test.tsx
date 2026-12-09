@@ -43,7 +43,13 @@ describe('6 · «مسار توصيل جديد» is gone from مناطق التو
     inRouter(<ServiceAreasPage />);
     expect(screen.queryByRole('button', { name: /مسار توصيل جديد/ })).not.toBeInTheDocument();
     expect(screen.queryByText(/مسارات التوصيل/)).not.toBeInTheDocument();
+<<<<<<< HEAD
+=======
+    // One header action since D-A107 (2026-12-08): the bundle button; no standalone top-level create.
+>>>>>>> origin/merge/yousef-omar
     expect(screen.getByRole('button', { name: 'إضافة حزمة مناطق' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'منطقة جديدة' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^منطقة/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'استيراد مناطق' })).not.toBeInTheDocument();
   });
 

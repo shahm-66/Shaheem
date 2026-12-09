@@ -13,7 +13,6 @@ import {
   Shapes,
   Store,
   Tags,
-  UserCheck,
   Users,
   Wallet,
 } from 'lucide-react';
@@ -26,7 +25,9 @@ import { Logo } from '@/shared/components/Logo';
 import { AppShell, type ShellNavItem } from '@/shared/components/layout/AppShell';
 import { cn } from '@/shared/lib/cn';
 import { formatRelative } from '@/shared/lib/format';
+import { DEMO_ADMIN } from '@/app/routes';
 
+<<<<<<< HEAD
 /**
  * Admin navigation. «الكباتن» is a group (owner, 2026-12-06 §15): the existing Captains page and the
  * existing registration review, each once, on their existing routes.
@@ -50,17 +51,35 @@ const NAV: ShellNavItem[] = [
   { to: '/admin/pricing', label: 'أسعار التجار', icon: Tags },
   { to: '/admin/wallets', label: 'محافظ الكباتن', icon: Wallet },
   { to: '/admin/settings', label: 'الإعدادات', icon: Settings },
+=======
+const NAV: Array<Extract<ShellNavItem, { to: string }>> = [
+  { to: DEMO_ADMIN, label: 'لوحة التحكم', icon: LayoutDashboard, end: true },
+  { to: `${DEMO_ADMIN}/dispatch`, label: 'مركز التوزيع', icon: Send },
+  { to: `${DEMO_ADMIN}/map`, label: 'الخريطة الحية', icon: Map },
+  { to: `${DEMO_ADMIN}/orders`, label: 'الطلبات', icon: ReceiptText },
+  { to: `${DEMO_ADMIN}/merchants`, label: 'التجار', icon: Store },
+  { to: `${DEMO_ADMIN}/captains`, label: 'الكباتن', icon: Users },
+  { to: `${DEMO_ADMIN}/areas`, label: 'مناطق التوصيل', icon: Shapes },
+  { to: `${DEMO_ADMIN}/pricing`, label: 'أسعار التجار', icon: Tags },
+  { to: `${DEMO_ADMIN}/wallets`, label: 'محافظ الكباتن', icon: Wallet },
+  { to: `${DEMO_ADMIN}/settings`, label: 'الإعدادات', icon: Settings },
+>>>>>>> origin/merge/yousef-omar
 ];
 
 /**
- * Admin shell: the shared right-side sidebar / phone drawer, with the broadcast pill and
+ * Demo Admin shell (`/demo/admin/*`, prototype data, demo session only; the real Admin area is
+ * `features/admin/live/`). The shared right-side sidebar / phone drawer, with the broadcast pill and
  * notifications in the top bar. Sign-out lives in Settings (with its confirmation), not here.
  */
 export function AdminLayout() {
   // Orders in the Admin queue (the shared QUEUE_STATUSES rule): waiting, needs Admin, and scheduled ones awaiting coordination.
   const queueCount = useAppStore((s) => s.orders.filter((o) => isInQueue(o.status)).length);
   const nav = NAV.map((item) =>
+<<<<<<< HEAD
     item.kind !== 'group' && item.kind !== 'action' && item.to === '/admin/dispatch' && queueCount > 0
+=======
+    item.to === `${DEMO_ADMIN}/dispatch` && queueCount > 0
+>>>>>>> origin/merge/yousef-omar
       ? { ...item, badge: <span className="rounded-full bg-amber-400 px-2 text-xs font-extrabold text-ink" aria-label={`${queueCount} بانتظار الإدارة`}>{queueCount}</span> }
       : item,
   );
@@ -72,7 +91,7 @@ export function AdminLayout() {
       nav={nav}
       navLabel="التنقل الرئيسي للإدارة"
       headerActions={<><DemoToolsButton /><BroadcastPill /><AlertsMenu /></>}
-      sidebarFooter="مدير النظام (تجريبي)"
+      sidebarFooter="مدير النظام (نسخة تجريبية)"
     >
       <Outlet />
     </AppShell>

@@ -692,7 +692,7 @@ Conventions: money = `bigint` fils; time = `timestamptz` (UTC, displayed in Asia
 
 ## finance.wallets
 
-**محفظة الكابتن** · جدول تخزين مقترح · status: **proposed (R2)**
+**محفظة الكابتن** · جدول تخزين مقترح · status: **implemented (R1 storage)**. Finance write operations are planned.
 
 | Column | Type | Null | Keys / constraints | Description |
 |---|---|---|---|---|
@@ -705,8 +705,8 @@ Conventions: money = `bigint` fils; time = `timestamptz` (UTC, displayed in Asia
 <details><summary>R2 notes</summary>
 
 - لا حقول held_balance أو reserved_commission أو available_after_hold؛ حجز العمولة أُلغي نهائياً.
-- لا يفرض CHECK عام balance<=5000 على كل الحالات: السقف 5000 فلس يطبق على الرصيد الناتج عن شحن جديد، ولا يعيد كتابة أرصدة تاريخية فوق السقف.
-- لا يفرض CHECK balance>=-1000 لأن نقطة تطبيق الحد السلبي بعد إلغاء الحجز لم تحسم.
+- يبقى `balance_fils` حقلًا موقّعًا. يمكن للشحن والرصيد الناتج تجاوز 5,000 فلس. يمكن للخصم الإداري خفض الرصيد تحت الصفر وتحت −1,000 (D-A109).
+- يتحقق الخادم من `balance_fils > -1000` لأهلية العمل الجديد. يبقى حفظ أي رصيد موقّع قابل للتمثيل مسموحًا. لا يضاف حقل حجز أو عمود أهلية مخزّن.
 - الرصيد الحالي ملخص يحفظ متسقاً مع Ledger؛ لا يحسب داخل Flutter ولا يقص إلى حدود العرض.
 - الرصيد الابتدائي لا ينشأ من قيمة Demo؛ أي رصيد افتتاحي حقيقي يحتاج قيداً مالياً موثقاً.
 
@@ -714,13 +714,13 @@ Conventions: money = `bigint` fils; time = `timestamptz` (UTC, displayed in Asia
 
 ## finance.wallet_recharges
 
-**شحن خارجي تحقّق منه الأدمن** · جدول تخزين مقترح · status: **proposed (R2)**
+**شحن خارجي تحقّق منه الأدمن** · جدول تخزين مقترح · status: **proposed (R2); implemented in R5 (local/test, 2026-12-09) — see [Implemented R5](#implemented-r5-financewalletr5--wallet-recharges-and-ledger)**
 
 | Column | Type | Null | Keys / constraints | Description |
 |---|---|---|---|---|
 | `id` | `uuid` | لا | PK | معرف إثبات الشحن المؤكد. |
 | `wallet_id` | `uuid` | لا | FK -> finance.wallets.id | المحفظة المستفيدة. |
-| `amount_fils` | `bigint` | لا | CHECK >0 | قيمة الشحن بالفلس؛ ليست محدودة وحدها بـ5000. |
+| `amount_fils` | `bigint` | لا | CHECK >0 | قيمة الشحن بالفلس. يسمح بتجاوز 5,000 في الشحن نفسه وفي الرصيد الناتج (D-A109). |
 | `transfer_method` | `text` | لا | نوع وسيلة التحويل الخارجي المعتمدة | CliQ/بنك/محفظة خارجية وفق التنفيذ. |
 | `external_reference` | `text` | نعم | صيغة/تفرد المرجع يحتاجان استكمالاً | المرجع الخارجي الذي تحقق منه الأدمن. |
 | `confirmed_by_user_id` | `uuid` | لا | FK -> auth.users.id | الأدمن الذي أكد الاستلام. |
@@ -730,7 +730,7 @@ Conventions: money = `bigint` fils; time = `timestamptz` (UTC, displayed in Asia
 
 - لا يوجد طلب شحن أو دفع من واجهة الكابتن؛ هذا سجل Admin بعد التحقق الخارجي.
 - ينشئ السجل وقيد recharge_credit ويحدّث الرصيد في معاملة واحدة، مع منع تكرار نفس العملية.
-- مثال: رصيد -1000 + شحن 6000 = 5000 مسموح وفق القواعد الأخرى؛ رصيد 4000 + 1001 مرفوض.
+- مثال D-A109: رصيد 4,000 + شحن 6,000 = 10,000 فلس. الشحن الموثق يضاف في المعاملة نفسها مع قيده.
 - منع تسجيل الحوالة الخارجية نفسها كعمليتين مختلفتين يحتاج مرجعاً خارجياً وقاعدة تفرد موثوقة؛ المفتاح العشوائي وحده لا يثبت عدم تكرار الحوالة.
 - وجود السجل في القاعدة لا يعيد سجل الشحن إلى واجهة الكابتن التي تعرض الخصومات فقط.
 
@@ -738,7 +738,7 @@ Conventions: money = `bigint` fils; time = `timestamptz` (UTC, displayed in Asia
 
 ## finance.wallet_entries
 
-**سجل الحركات المالية غير القابل لإعادة الكتابة** · جدول تخزين مقترح · status: **proposed (R2)**
+**سجل الحركات المالية غير القابل لإعادة الكتابة** · جدول تخزين مقترح · status: **proposed (R2); implemented in R5 (local/test, 2026-12-09) — see [Implemented R5](#implemented-r5-financewalletr5--wallet-recharges-and-ledger)**
 
 | Column | Type | Null | Keys / constraints | Description |
 |---|---|---|---|---|
@@ -751,11 +751,11 @@ Conventions: money = `bigint` fils; time = `timestamptz` (UTC, displayed in Asia
 | `financial_effect_id` | `uuid` | لا | UNIQUE | هوية مالية ثابتة لمنع تكرار الأثر. |
 | `actor_user_id` | `uuid` | نعم | FK -> auth.users.id | الأدمن/المنفذ؛ NULL لخصم النظام المؤكد. |
 | `created_at` | `timestamptz` | لا | وقت السيرفر | وقت القيد. |
-| `reason` | `text` | نعم | مطلوب للتعديل اليدوي وفق العقد | توضيح التصحيح أو التسوية المدققة. |
+| `reason` | `text` | نعم | مطلوب للتعديل اليدوي وفق العقد | يوثق سبب التسوية المدققة. الخصم الإداري العادي يستخدم `manual_adjustment` بدل نوع عمولة، مع `delta_fils < 0` وبدون مرجع طلب أو شحن. |
 
 <details><summary>R2 notes</summary>
 
-- Append-only؛ التصحيح المالي قيد جديد موثق، لا UPDATE للمبلغ القديم ولا DELETE للدليل المالي.
+- السجل إلحاقي. الخصم الإداري قيد `manual_adjustment` جديد موثق بالمنفذ والوقت. يستبعد من عمولة شهم وصافي أرباح التوصيل. التصحيحات المالية المستقبلية لها نطاقها المستقل.
 - يمنع تكرار commission_debit لنفس order_id بقيد فريد مشروط مناسب إضافةً إلى financial_effect_id.
 - عمولة التسليم تساوي سالب commission_amount_fils_snapshot؛ لا يحسبها التطبيق من نسبة حية.
 - إذا كان مبلغ العمولة المثبت صفراً، يسمح التمثيل المقترح بأثر صفري دون إنقاص الرصيد؛ يراجع عقد سجل العرض ولا نخترع خصماً أدنى.
@@ -1119,3 +1119,99 @@ Generated from the migrated database's catalog on 2026-12-06 (migration `2026120
 | `proof_digest` | `varchar(64)` | لا | `ck_captain_registration_digests` (64 lowercase hex) | SHA-256 of the applicant's random proof (header `X-Shahm-Registration-Proof`). The proof itself is never stored or logged; status reads compare digests in constant time. Never returned |
 
 Not stored here, by design: the password or its hash (Identity keeps the hash in `auth.users`), documents, vehicle data, ID number, email, OTP — none is collected (D-A103). The username lives in `auth.users` and `auth.username_reservations` (reserved at submission, kept after rejection).
+
+## Implemented R4 (`OrdersR4`) — orders subset, quotes, assignments, display numbers
+
+Generated from the migrated database's catalog on 2026-12-06 (migration `20261206170449_OrdersR4`; owner decisions D-A104–D-A106, task record [`../changes/2026-12-06-merchant-slice-b.md`](../changes/2026-12-06-merchant-slice-b.md)). Sequences: `orders.order_number_seq` (starts 10001) and `auth.user_number_seq` (starts 1001). Display formats `SH-n` / `U-n` are applied only in the API (`OrderReferences`) and are provisional; the database stores plain numbers.
+
+### `auth.users.user_number` — **new column (D-A106)**
+
+| Column | Type | Null | Keys / constraints | Meaning |
+|---|---|---|---|---|
+| `user_number` | `bigint` | لا | default `nextval('auth.user_number_seq')`; UNIQUE `uq_users_user_number` | Stable display number, separate from `id`. Existing users were numbered by (`created_at`, `id`) from 1001 during the migration; the sequence continues after the maximum. Shown only in the user's own account view (`userNumber` = `U-n`). Never used for authorization |
+
+### `orders.delivery_quotes` — **new table (D-A104)**
+
+**عرض رسوم التوصيل** · implemented (local/test). Not in the R2/R3 design.
+
+| Column | Type | Null | Keys / constraints | Meaning |
+|---|---|---|---|---|
+| `id` | `uuid` | لا | PK `pk_delivery_quotes` | Quote id returned to the Merchant and sent back with the order |
+| `merchant_id` | `uuid` | لا | FK `fk_delivery_quotes_merchant` → `accounts.merchants.id` | The branch the quote is bound to; another branch cannot use it |
+| `destination_area_id` | `uuid` | لا | FK `fk_delivery_quotes_destination_area` → `reference.areas.id` | The destination the quote is bound to |
+| `delivery_fee_fils` | `bigint` | لا | `ck_delivery_quotes_fee_positive` (> 0), `ck_delivery_quotes_fee_step` (multiple of 500) | The Merchant + area price at quote time; becomes the order's fee snapshot |
+| `created_by_user_id` | `uuid` | لا | FK `fk_delivery_quotes_created_by` → `auth.users.id` | The Merchant user who asked |
+| `created_at` | `timestamptz` | لا | server time | — |
+| `expires_at` | `timestamptz` | لا | `ck_delivery_quotes_expiry` (> `created_at`) | `created_at` + `Orders:QuoteLifetimeMinutes` (15, provisional). At or after it the order is refused `quote_expired` |
+
+A quote serves one order (`uq_orders_quote_id`). Rows are kept; no cleanup job yet (retention D-P50).
+
+### `orders.orders` — **implemented subset** of the designed table above
+
+| Column | Type | Null | Keys / constraints | Meaning / difference from the design |
+|---|---|---|---|---|
+| `id` | `uuid` | لا | PK `pk_orders` | as designed |
+| `order_number` | `bigint` | لا | default `nextval('orders.order_number_seq')`; UNIQUE `uq_orders_order_number`; `ck_orders_order_number_positive` | **New (D-A106).** Display number `SH-n`; lookups by number are still filtered by owner |
+| `merchant_id` | `uuid` | لا | FK `fk_orders_merchant` | as designed |
+| `created_by_user_id` | `uuid` | لا | FK `fk_orders_created_by` | as designed |
+| `pickup_location_id` | `uuid` | لا | FK `fk_orders_pickup_location` | as designed |
+| `destination_area_id` | `uuid` | لا | FK `fk_orders_destination_area` | as designed |
+| `quote_id` | `uuid` | لا | FK `fk_orders_quote` → `orders.delivery_quotes.id`; UNIQUE `uq_orders_quote_id` | **New (D-A104).** The honored quote |
+| `order_kind` | `varchar(20)` | لا | `ck_orders_kind` ∈ `instant`, `scheduled` | as designed; Slice B writes `instant` only |
+| `status` | `varchar(30)` | لا | `ck_orders_status` (the 10 designed statuses) | as designed; Slice B writes `pending_dispatch` only (no transitions yet) |
+| `merchant_name_snapshot` | `varchar(100)` | لا | `ck_orders_merchant_name_not_blank` | as designed |
+| `pickup_point_snapshot` | `geography(Point,4326)` | لا | — | as designed |
+| `destination_label_snapshot` | `text` | لا | — | Design name `destination_area_name_snapshot`; holds the destination label shown to the Merchant (area, or area – subdivision) |
+| `customer_name` | `varchar(100)` | نعم | `ck_orders_customer_name_not_blank` | Optional; blank stored as NULL |
+| `customer_phone` | `varchar(10)` | نعم | `ck_orders_customer_phone` (`^07[0-9]{8}$`) | Optional; blank stored as NULL |
+| `delivery_notes` | `varchar(500)` | نعم | `ck_orders_delivery_notes_not_blank` | Optional; not pickup instructions |
+| `delivery_fee_fils` | `bigint` | لا | `ck_orders_fee_positive`, `ck_orders_fee_step` | Fee snapshot = the honored quote's fee (D-A104), never a client value |
+| `goods_amount_fils` | `bigint` | نعم | `ck_orders_goods_amount_range` (0–99,999,999) | **New (D-A105).** «مجموع الطلب» exactly as entered in fils: NULL = not entered, 0 = explicit zero. Shown to the assigned Captain as the amount to collect; never feeds fee, commission, earnings or wallet |
+| `created_at`, `updated_at` | `timestamptz` | لا | server time | as designed |
+
+Designed columns **not yet created** (they need dispatch, transitions or open decisions): `pickup_label_snapshot`, `pickup_instructions`, `commission_rate_bps_snapshot`, `commission_amount_fils_snapshot` (D-P47), `scheduled_pickup_at` (D-P49), `pickup_arrived_at`, `delivered_at`, `cancelled_at`.
+
+### `orders.order_assignments` — **implemented subset**
+
+| Column | Type | Null | Keys / constraints | Meaning / difference from the design |
+|---|---|---|---|---|
+| `id` | `uuid` | لا | PK `pk_order_assignments` | as designed |
+| `order_id` | `uuid` | لا | FK `fk_order_assignments_order`; UNIQUE `uq_order_assignments_active_order` `WHERE ended_at IS NULL` | One active assignment per order |
+| `captain_user_id` | `uuid` | لا | FK `fk_order_assignments_captain` → `accounts.captains.user_id`; index `ix_order_assignments_captain_active` (captain, ended_at) | The Captain allowed to read the order (`GET /captain/orders/{orderRef}`) while active |
+| `assigned_at` | `timestamptz` | لا | — | Design name `started_at` |
+| `ended_at` | `timestamptz` | نعم | `ck_order_assignments_ended_after_assigned` | NULL while active |
+
+Not created yet: `start_reason`, `end_reason`, `actor_user_id`. No API writes assignments yet (dispatch is not built); the integration tests insert them. The one-active-delivery-per-Captain rule is not yet a constraint; the suspension guard reads unended assignments on non-terminal orders.
+
+## Implemented R5 (`FinanceWalletR5`) — wallet recharges and ledger
+
+Generated from the migrated database's catalog on 2026-12-09 (migration `20261209122231_FinanceWalletR5`; owner decision D-A109, task record [`../changes/2026-12-09-captain-wallet-policy.md`](../changes/2026-12-09-captain-wallet-policy.md)). Applied only to disposable local/test databases. `finance.wallets` is unchanged: `balance_fils bigint` is signed and has **no** CHECK, so zero, positive and negative balances are valid; the application keeps it within ±(2^53 − 1).
+
+### `finance.wallet_recharges` — implemented as designed, with these choices
+
+| Column | Type | Null | Keys / constraints | Meaning |
+|---|---|---|---|---|
+| `id` | `uuid` | لا | PK `pk_wallet_recharges` | Recharge id; returned as `rechargeId` |
+| `wallet_id` | `uuid` | لا | FK `fk_wallet_recharges_wallet` → `finance.wallets.id` | Credited wallet |
+| `amount_fils` | `bigint` | لا | `ck_wallet_recharges_amount_positive` (> 0) | No 5,000-fils ceiling (D-A109); the API limits it to 2^53 − 1 |
+| `transfer_method` | `varchar(32)` | لا | `ck_wallet_recharges_transfer_method` (`cliq`, `bank_transfer`, `e_wallet`) | Implementation choice for "CliQ / bank / external wallet" |
+| `external_reference` | `varchar(100)` | نعم | `ck_wallet_recharges_reference_length` (NULL or 1–100) | Trimmed; blank is stored as NULL. **Not unique**: duplicate-transfer detection stays open |
+| `confirmed_by_user_id` | `uuid` | لا | FK `fk_wallet_recharges_confirmed_by` → `auth.users.id` | The Admin who confirmed |
+| `confirmed_at` | `timestamptz` | لا | server time | — |
+
+### `finance.wallet_entries` — implemented as designed, with these choices
+
+| Column | Type | Null | Keys / constraints | Meaning |
+|---|---|---|---|---|
+| `id` | `uuid` | لا | PK `pk_wallet_entries` | Returned as `entryId` |
+| `wallet_id` | `uuid` | لا | FK `fk_wallet_entries_wallet` | — |
+| `entry_type` | `varchar(32)` | لا | `ck_wallet_entries_type` | `recharge_credit`, `commission_debit` (no writer yet), `manual_adjustment` |
+| `delta_fils` | `bigint` | لا | shape checks below | Signed change; an Admin debit is negative |
+| `order_id` | `uuid` | نعم | FK `fk_wallet_entries_order` → `orders.orders.id` | Commission only |
+| `recharge_id` | `uuid` | نعم | FK `fk_wallet_entries_recharge`; partial unique `uq_wallet_entries_recharge` | Recharge credit only; one entry per recharge |
+| `financial_effect_id` | `uuid` | لا | UNIQUE `uq_wallet_entries_financial_effect` | A new id per Admin command (the idempotency runner prevents a second command effect); commission will use a stable per-order id |
+| `actor_user_id` | `uuid` | نعم | FK `fk_wallet_entries_actor` | Required for recharge and manual adjustment |
+| `reason` | `varchar(500)` | نعم | `ck_wallet_entries_reason_length` (NULL or 1–500) | Required for `manual_adjustment` |
+| `created_at` | `timestamptz` | لا | server time; index `ix_wallet_entries_wallet_created` (`wallet_id`, `created_at DESC`) | — |
+
+Shape checks: `ck_wallet_entries_recharge_shape` (delta > 0, recharge set, no order, actor set), `ck_wallet_entries_commission_shape` (delta ≤ 0, order set, no recharge), `ck_wallet_entries_adjustment_shape` (delta ≠ 0, actor and reason set, no order or recharge). The design's planned before/after balance values are **not columns**: they are returned in the receipt and recorded in the audit event's `changes`. The runtime login gets only `SELECT, INSERT` on both tables (append-only; `backend/deploy/staging/runtime-grants.sql`).

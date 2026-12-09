@@ -3,7 +3,7 @@
 -- Run as the migration/operator login (schema owner) AFTER each migration, against the staging database:
 --   psql -X -W "$stage_pg" -v ON_ERROR_STOP=1 -v runtime_role=<runtime-login> -f backend/deploy/staging/runtime-grants.sql
 -- The runtime login must already exist (create it in the Neon console or with CREATE ROLE ... LOGIN).
--- Re-runnable. Grants only what the implemented R1 and R2 routes use: no DDL, no TRUNCATE, no ownership, and DELETE
+-- Re-runnable. Grants only what the implemented R1, R2 and R5 Finance routes use (R3/R4 tables: not yet granted): no DDL, no TRUNCATE, no ownership, and DELETE
 -- only on pricing.merchant_area_coverage (a coverage row's existence is the coverage; removing coverage deletes it).
 -- Review and extend this file in the same change as any migration that adds tables or new write paths.
 
@@ -29,7 +29,8 @@ GRANT SELECT ON auth.user_claims, auth.user_logins, auth.user_tokens, auth.role_
 -- Accounts, wallet and availability rows written by Admin "create Captain".
 GRANT SELECT, INSERT, UPDATE ON accounts.user_profiles TO :"runtime_role";
 GRANT SELECT, INSERT, UPDATE ON accounts.captains      TO :"runtime_role";
-GRANT SELECT, INSERT         ON finance.wallets        TO :"runtime_role";
+-- D-A109: Admin recharges and debits lock and update the wallet row (FOR UPDATE needs UPDATE).
+GRANT SELECT, INSERT, UPDATE ON finance.wallets        TO :"runtime_role";
 GRANT SELECT, INSERT         ON tracking.captain_availability TO :"runtime_role";
 
 -- R2 Catalogue (Admin writes; categories are seeded by the migration and read-only at runtime).
@@ -44,6 +45,10 @@ GRANT SELECT, INSERT, UPDATE ON accounts.merchant_pickup_locations TO :"runtime_
 -- R2 pricing: prices are updated in place; coverage rows are inserted and deleted.
 GRANT SELECT, INSERT, UPDATE ON pricing.merchant_area_prices   TO :"runtime_role";
 GRANT SELECT, INSERT, DELETE ON pricing.merchant_area_coverage TO :"runtime_role";
+
+-- D-A109 wallet ledger: append-only (no UPDATE, no DELETE).
+GRANT SELECT, INSERT         ON finance.wallet_recharges TO :"runtime_role";
+GRANT SELECT, INSERT         ON finance.wallet_entries   TO :"runtime_role";
 
 -- Platform: idempotency (claim + complete) and append-only audit.
 GRANT SELECT, INSERT, UPDATE ON system.idempotency_records TO :"runtime_role";

@@ -7,6 +7,7 @@ import { MERCHANT_RECENT_PREVIEW, merchantOrderOverview } from '@/application/da
 import { Card, CardHeader, EmptyState } from '@/shared/components/ui';
 import { RequestCaptainPanel } from './request-captain/RequestCaptainPanel';
 import { ActiveOrderItem, HistoryItem } from './orders/MerchantOrderItems';
+import { DEMO_LOGIN } from '@/app/routes';
 
 /**
  * Merchant Portal — one main screen (SRS §5.1): the request form first, then active deliveries
@@ -18,7 +19,7 @@ export function MerchantPortal() {
   const merchant = useAppStore((s) => s.merchants.find((m) => m.id === merchantId));
   const allOrders = useAppStore((s) => s.orders);
   const { active, waiting, history } = useMemo(() => merchantOrderOverview(allOrders, merchantId), [allOrders, merchantId]);
-  if (!merchant) return <Navigate to="/login" replace />;
+  if (!merchant) return <Navigate to={DEMO_LOGIN} replace />;
   const recent = history.slice(0, MERCHANT_RECENT_PREVIEW);
 
   return (

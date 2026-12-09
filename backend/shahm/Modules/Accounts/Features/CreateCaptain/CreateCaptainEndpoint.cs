@@ -1,3 +1,4 @@
+using Shahm.Modules.Finance.Domain;
 using Shahm.Modules.Accounts.Domain;
 using Shahm.Modules.Finance.Contracts;
 using Shahm.Modules.Identity.Contracts;
@@ -17,7 +18,7 @@ public sealed record CreateCaptainRequest(string? Username, string? Password, st
 /// <summary>Admin view of a Captain. Never includes password data or Admin notes.</summary>
 public sealed record AdminCaptainDto(
     Guid UserId, string Username, string FullName, string PhoneNumber, bool IsActive, bool IsAvailable,
-    long WalletBalanceFils, decimal? Rating, DateTimeOffset? RatedAt, DateTimeOffset CreatedAt);
+    long WalletBalanceFils, string WalletBalanceFilsExact, bool WalletAllowsNewWork, decimal? Rating, DateTimeOffset? RatedAt, DateTimeOffset CreatedAt);
 
 /// <summary>
 /// <c>POST /api/v1/admin/captains</c>: one transaction creates the identity, Captain role, profile,
@@ -68,7 +69,7 @@ public static class CreateCaptainEndpoint
                 resourceType: "captain", resourceId: identity.UserId.ToString("D"));
             await db.SaveChangesAsync(ct);
 
-            var dto = new AdminCaptainDto(identity.UserId, identity.Username, fullName, phone!, true, false, 0, null, null, now);
+            var dto = new AdminCaptainDto(identity.UserId, identity.Username, fullName, phone!, true, false, 0, "0", CaptainWalletRules.AllowsNewWork(0), null, null, now);
             return new CommandSuccess(StatusCodes.Status201Created, dto, $"/api/v1/admin/captains/{identity.UserId:D}");
         });
     }

@@ -129,22 +129,22 @@ Source: `backend/shahm/Modules/{Catalogue,Accounts,Pricing}`; task record [`../c
 | `POST /api/v1/admin/areas/bundles/preview` | Admin; no key, no write | `{governorateId, areas:[{nameAr, aliases?, adminNotes?, subdivisions?:[{nameAr}]}]}`, ≤ 500 entries, body ≤ 128 KiB | `200 AreaBundlePlan {governorateId, governorateName, isValid, counts, areas[] (status new/existing/error, existingAreaId?, detailsIgnored, errors, subdivisions[]), errors{path:[codes]}, catalogueVersion}` |
 | `POST /api/v1/admin/areas/bundles` | Admin | Same draft + `catalogueVersion` from the preview | `201 AreaBundleReceipt {governorateId, counts, createdAreaIds}` + `Location: /api/v1/admin/areas?governorateId=…`. All or nothing; existing areas are reused, never modified (their aliases/notes in the draft are reported as `detailsIgnored`); no coverage or prices |
 | `GET /api/v1/admin/merchant-categories` | Admin | — | `MerchantCategoryDto[] {code, nameAr, sortOrder, isSelectable}`, in `sortOrder` |
-| `GET /api/v1/admin/merchants` · `GET …/{merchantId}` | Admin | — | `AdminMerchantDto {merchantId, userId, username, storeName, categoryCode?, categorySelectable, storePhoneNumber, merchantActive, loginActive, pickup?, createdAt, updatedAt}`; `pickup = {areaId, governorateId, latitude, longitude, isActive, updatedAt}` |
+| `GET /api/v1/admin/merchants` · `GET …/{merchantId}` | Admin | — | `AdminMerchantDto {merchantId, userId, username, storeName, categoryCode?, categorySelectable, storePhoneNumber, merchantActive, loginActive, pickup?, createdAt, updatedAt, categoryLabel?, pickupAreaLabel?, pickupGovernorateName?, orderCount, openOrderCount}` (the last five added 2026-12-08, see below); `pickup = {areaId, governorateId, latitude, longitude, isActive, updatedAt}`. The list stays an unpaged array ordered by store name |
 | `POST /api/v1/admin/merchants` | Admin. **Registered only when Merchant provisioning is enabled** (below) | `{storeName, categoryCode, phoneNumber, username, password, pickup:{areaId, latitude, longitude}}` | `201 AdminMerchantDto` + `Location: /api/v1/admin/merchants/{id}`. One transaction: login (role Merchant, username reservation), merchant row, pickup point |
-| `PATCH /api/v1/admin/merchants/{merchantId}` | Admin | `{storeName, categoryCode, phoneNumber, isActive}`. An unchanged legacy or null category is kept; a new value must be selectable | `200 AdminMerchantDto`. `merchantActive` is separate from the login's `isActive` (use the R1 status route for the login) |
-| `PATCH /api/v1/admin/merchants/{merchantId}/pickup` | Admin | `{areaId, latitude, longitude}` | `200 AdminMerchantDto` |
+| `PATCH /api/v1/admin/merchants/{merchantId}` | Admin | `{storeName, categoryCode, phoneNumber, isActive, expectedUpdatedAt?}`. An unchanged legacy or null category is kept; a new value must be selectable. `expectedUpdatedAt` (2026-12-08, optional) refuses a stale save | `200 AdminMerchantDto`. `merchantActive` is separate from the login's `isActive` (use the R1 status route for the login) |
+| `PATCH /api/v1/admin/merchants/{merchantId}/pickup` | Admin | `{areaId, latitude, longitude}` | `200 AdminMerchantDto`. For an older branch with no pickup row it creates one (2026-12-08; it previously failed with a server error) |
 | `GET /api/v1/admin/merchants/{merchantId}/pricing` | Admin | — | `MerchantPricingView {merchantId, counters{destinations, activeDestinations, covered, priced, orderable}, rows[{areaId, governorateId, parentAreaId?, label, areaActive, covered, deliveryFeeFils?, priceActive?, orderable}]}` |
 | `PUT /api/v1/admin/merchants/{merchantId}/pricing/{areaId}` | Admin | `{deliveryFeeFils, isActive?}` (default `true`): > 0, multiple of 500 fils | `200 PricingRowDto`. Never changes coverage |
 | `PUT /api/v1/admin/merchants/{merchantId}/coverage` | Admin; body ≤ 64 KiB | `{action, areaIds?}`: `enable`/`disable` with ids (≤ 2000), `enable_all_active` / `disable_all` without ids | `200 CoverageReceipt {merchantId, added, removed, coveredCount}`. Never changes prices. `enable_all_active` is computed on the server from active area chains |
-| `POST /api/v1/admin/merchants/{merchantId}/pricing/copy/preview` | Admin; no key, no write | `{sourceMerchantId}` | `200 PricingCopyPlan {sourceMerchantId, targetMerchantId, new, updated, unchanged, rows[{areaId, label, sourceFeeFils, sourceActive, targetFeeFils?, targetActive?, change: new/update/same}], planVersion}` |
-| `POST /api/v1/admin/merchants/{merchantId}/pricing/copy` | Admin | `{sourceMerchantId, planVersion}` | `200 PricingCopyReceipt {…, new, updated, unchanged}`. Upserts the target's prices only; coverage untouched; nothing deleted |
+| `POST /api/v1/admin/merchants/{merchantId}/pricing/copy/preview` | Admin; no key, no write | `{sourceMerchantId, mode?}` | `200 PricingCopyPlan {sourceMerchantId, targetMerchantId, new, updated, unchanged, rows[{areaId, label, sourceFeeFils, sourceActive, targetFeeFils?, targetActive?, change: new/update/same/kept}], planVersion, mode, kept}` (`mode`/`kept` 2026-12-08) |
+| `POST /api/v1/admin/merchants/{merchantId}/pricing/copy` | Admin | `{sourceMerchantId, planVersion, mode?}` | `200 PricingCopyReceipt {…, new, updated, unchanged, mode, kept}`. Writes the target's prices only (new rows; `update` rows only in `overwrite`); coverage untouched; nothing deleted. An omitted `mode` is `overwrite`, the original behaviour |
 | `GET /api/v1/admin/captains` | Admin | — | `AdminCaptainDto[]` (as R1 create; no notes) |
 | `GET /api/v1/admin/captains/{captainId}` | Admin | — | `AdminCaptainDetailDto {…AdminCaptainDto, ratedByUserId?, adminNotes?, updatedAt}`. Never a password or hash |
 | `PATCH /api/v1/admin/captains/{captainId}` | Admin | `{username, fullName, phoneNumber}`; **no password field** (reset stays the separate R1 route) | `200 AdminCaptainDetailDto`. A rename keeps the old username reservation and reserves the new one in the same transaction |
 | `PUT /api/v1/admin/captains/{captainId}/rating` | Admin | `{rating?, adminNotes?}`: rating 0–5 with at most 2 decimals, `null` clears; 0 is a real rating; notes ≤ 2000 | `200 AdminCaptainDetailDto`. `ratedAt`/`ratedByUserId` change only when the value changes; a notes-only edit leaves them |
-| `GET /api/v1/merchant/account` | Merchant (own) | — | `MerchantAccountDto {merchantId, username, storeName, categoryCode?, storePhoneNumber, merchantActive, pickup?}`. No user id, no Admin data |
+| `GET /api/v1/merchant/account` | Merchant (own) | — | `MerchantAccountDto {merchantId, username, storeName, categoryCode?, storePhoneNumber, merchantActive, pickup?, userNumber}`. No user id, no Admin data. `userNumber` (`U-n`) added in R4 (D-A106) |
 | `GET /api/v1/merchant/destinations` | Merchant (own) | — | `MerchantDestinations {orderingAvailable, blockers[], destinations[{areaId, label, deliveryFeeFils}]}`. Blockers: `merchant_inactive`, `pickup_missing`, `pickup_inactive`, `no_orderable_destination`. A destination needs an active area chain, coverage and an active price. Labels look like `خلدا › الحي الشرقي` |
-| `GET /api/v1/captain/profile` | Captain (own) | — | `CaptainProfileDto {userId, username, fullName, phoneNumber, isActive, isAvailable, walletBalanceFils, rating?, ratedAt?}`. No notes and no rating Admin |
+| `GET /api/v1/captain/profile` | Captain (own) | — | `CaptainProfileDto {userId, username, fullName, phoneNumber, isActive, isAvailable, walletBalanceFils, rating?, ratedAt?, userNumber}`. No notes and no rating Admin. `userNumber` (`U-n`) added in R4 (D-A106) |
 
 Own-resource reads resolve the merchant or Captain from the session user, never from a client-supplied id. A signed-in user of another role gets `403 forbidden`.
 
@@ -187,6 +187,43 @@ Owner decision **D-A103** (2026-12-06). Implemented source with real PostgreSQL 
 
 **Pending/rejected applicants get no session:** sign-in answers the generic `401 invalid_credentials` (the user is inactive and has no role); Admin account routes (`/admin/accounts/{userId}/…`, `/admin/captains/{id}`) answer `404 account_not_found` for them.
 
+## Implemented — Merchant orders, honored quotes and display numbers (R4, D-A104–D-A106)
+
+Owner decisions **D-A104–D-A106** (2026-12-06, `SHAHM_MERCHANT_SLICE_B_OWNER_DECISIONS.md`). Implemented with PostgreSQL integration tests and a local live run ([task record](../changes/2026-12-06-merchant-slice-b.md)). Local only; no hosted rollout. Immediate orders only; dispatch, offers, transitions and the assignment route are not built, so orders stay `pending_dispatch`.
+
+### Routes
+
+| Route | Auth | Request | Success | Errors |
+|---|---|---|---|---|
+| `POST /api/v1/merchant/delivery-quotes` | Merchant (own branch). No `Idempotency-Key` (a quote changes no order) | `{destinationAreaId}` | `201 DeliveryQuoteDto {quoteId, destinationAreaId, destinationLabel, deliveryFeeFils, expiresAt}`. Bound to the signed-in branch and that destination; fee = the current Merchant + area price; `expiresAt` = now + `Orders:QuoteLifetimeMinutes` (15, **provisional**) | `invalid_request`, `validation_failed` (`destinationAreaId`: `destination_required`), `ordering_unavailable` (409; `errors.ordering` = the `GET /merchant/destinations` blockers, or `errors.destinationAreaId = destination_not_orderable`), `authentication_required`, `invalid_session`, `forbidden`, `not_found`, `payload_too_large`, `unsupported_media_type`, `service_unavailable` |
+| `POST /api/v1/merchant/orders` | Merchant (own branch); `Idempotency-Key` (command `merchant.order.create`) | `CreateOrderRequest {quoteId, destinationAreaId, customerName?, customerPhone?, deliveryNotes?, goodsAmountFils?}`. **No fee field.** Blank optional text = absent. Phone normalized, must be `07` + 8 digits. `goodsAmountFils`: integer 0–99,999,999; omitted ≠ 0 | `201 MerchantOrderDto` + `Location: /api/v1/merchant/orders/{orderId}`. `deliveryFeeFils` = the quote's fee even if the price changed after the quote (D-A104). Audit `order.created` (no customer data). Same key + same body → the original response with `Idempotent-Replayed: true` | `validation_failed` (`quoteId`: `quote_required` / `quote_invalid` — unknown or another branch's quote; `destinationAreaId`: `destination_required` / `quote_destination_mismatch`; `customerName`: `customer_name_too_long`; `customerPhone`: `customer_phone_invalid`; `deliveryNotes`: `delivery_notes_too_long`; `goodsAmountFils`: `goods_amount_negative` / `goods_amount_too_large`), `quote_already_used` (409), `quote_expired` (409; get a new quote), `ordering_unavailable` (409, current eligibility at submission), `invalid_idempotency_key`, `idempotency_conflict`, `concurrent_update`, `invalid_request`, `authentication_required`, `invalid_session`, `forbidden`, `not_found`, `payload_too_large`, `unsupported_media_type`, `service_unavailable` |
+| `GET /api/v1/merchant/orders` | Merchant (own branch) | — | `200 MerchantOrderDto[]`, newest 50 | `authentication_required`, `invalid_session`, `forbidden`, `not_found`, `service_unavailable` |
+| `GET /api/v1/merchant/orders/{orderRef}` | Merchant (own branch) | `orderRef` = UUID, `SH-n` (case-insensitive) or `n` | `200 MerchantOrderDto` | `404 not_found` for a malformed reference and for another branch's order by **any** identifier; others as above |
+| `GET /api/v1/captain/orders/{orderRef}` | Captain holding the order's **active assignment** | as above | `200 CaptainOrderDto {orderId, orderNumber, status, storeName, pickup {latitude, longitude}, destinationLabel, customerName?, customerPhone?, deliveryNotes?, deliveryFeeFils, goodsAmountFils?, createdAt}` — the goods amount is the amount to collect, shown separately from the fee (D-A105) | `404 not_found` when unassigned, assignment ended, another Captain's, or unknown; `authentication_required`, `invalid_session`, `forbidden`, `service_unavailable` |
+
+`MerchantOrderDto {orderId, orderNumber, status, orderKind, destinationAreaId, destinationLabel, customerName?, customerPhone?, deliveryNotes?, deliveryFeeFils, goodsAmountFils?, createdAt}` — no Captain data (none is assigned yet). `orderNumber` = `SH-n`; the format is **provisional** and produced only by `OrderReferences`.
+
+**Rules:** the quote row is locked `FOR UPDATE` inside the idempotency transaction; a quote serves one order. Eligibility (active Merchant, active pickup, coverage, active area chain, active price) is evaluated by the same function as `GET /merchant/destinations`. Authorization never depends on a display number. The goods amount never feeds fee, commission, earnings or wallet, and no payment is processed. Not yet: Admin order lists, scheduled orders (D-P49), commission snapshot (D-P47), assignment writes (dispatch).
+
+## Implemented — Admin Merchant management (2026-12-08)
+
+Owner brief `SHAHM_ADMIN_MERCHANT_MANAGEMENT_FOR_CLAUDE.md`; design review [`2026-12-08-admin-merchant-design-review.md`](../changes/2026-12-08-admin-merchant-design-review.md); [task record](../changes/2026-12-08-admin-merchant-management.md). No migration: every read is a projection of R1–R4 tables. All routes are Admin-only (`401` without a token, `403` for Merchant and Captain).
+
+### Routes
+
+| Route | Auth | Request | Success | Errors |
+|---|---|---|---|---|
+| `GET /api/v1/admin/merchants/directory` | Admin | Query: `q?` (≤ 100; store name, phone digits incl. Arabic-Indic, pickup area, parent area or governorate; `%`/`_` literal), `categoryCode?` (a code, or `review` = null/legacy), `status?` (`active`/`inactive`, commercial), `page?` (≥ 1, default 1), `pageSize?` (1–100, default 25) | `200 AdminMerchantDirectory {items: AdminMerchantDto[], total, allMerchants, page, pageSize}`, newest first then id (stable pages) | `validation_failed` (`page_invalid`, `pageSize_too_large`, `status_invalid`, `q_too_long`…), auth codes |
+| `PUT /api/v1/admin/merchants/{merchantId}/username` | Admin; `Idempotency-Key` (`admin.merchant.rename`). **Registered only with Merchant provisioning** (never under `staging`; it writes a permanent reservation, D-P45) | `{username}` | `200 AdminMerchantDto`. User id and user number unchanged; the old name stays reserved; a case-only change is allowed; password and sessions untouched; audited `account.username_changed` | `username_unavailable` (409), `validation_failed`, `not_found` |
+| `GET /api/v1/admin/merchants/{merchantId}/orders` | Admin | Query: `page?` (≥ 1), `pageSize?` (1–50, default 20) | `200 AdminMerchantOrderPage {merchantId, items[{orderId, orderNumber (SH-…), status, orderKind, destinationLabel, deliveryFeeFils, createdAt}], total, open, page, pageSize}`, newest first. Snapshots as stored; no customer data | `not_found`, `validation_failed` |
+| `GET /api/v1/admin/merchants/{merchantId}/pricing/copy-history` | Admin | Query: `limit?` (1–50, default 20) | `200 PricingCopyHistoryEntry[] {copiedAt, sourceMerchantId?, sourceStoreName?, actorUsername?, new, updated, unchanged, mode?, kept?}` from `system.audit_events` (`pricing.prices_copied`, this target), newest first. `mode`/`kept` are null for copies made before modes existed. No raw audit JSON | `not_found`, `validation_failed` |
+
+**Changed existing contracts (additive):**
+- `AdminMerchantDto` gains `categoryLabel` (the catalogue's Arabic name, null for a null/unknown code), `pickupAreaLabel` («منطقة › تفرع»), `pickupGovernorateName` (both null without a pickup), `orderCount` and `openOrderCount`. Open = neither `delivered` nor `cancelled` (`dispatch_expired` counts as open). Totals come from one grouped Orders query (`IMerchantOrderReader`), not one query per row.
+- `PATCH …/{merchantId}`: optional `expectedUpdatedAt`. When sent and the branch's `updatedAt` differs (microsecond precision), `409 concurrent_update` with field `expectedUpdatedAt: merchant_changed`; nothing is written. Omitted keeps last-write-wins. It is in the idempotency fingerprint only when sent.
+- `PATCH …/{merchantId}/pickup` creates the pickup row for a branch that has none (area chain validated; audited with `created: true`).
+- Price copy `mode`: `overwrite` (default; replaces differing target prices) or `fill_missing` (adds missing prices; differing target prices are reported `kept`). The plan version covers the mode for `fill_missing`, and is unchanged for `overwrite`, so a pre-mode preview still confirms. A preview made for one mode cannot confirm the other (`preview_outdated`). `mode_invalid` for another value. The audit row records `Mode` and `Kept`.
+
 ## Proposed business routes (not implemented)
 
 **Sources:**
@@ -212,9 +249,39 @@ Owner decision **D-A103** (2026-12-06). Implemented source with real PostgreSQL 
 | Merchant cancel | `POST /api/v1/merchant/orders/{orderId}/cancel` | Merchant (own branch) | `200` | `captain_arrived`, `order_final`, `not_found` (also other branches) | D-A91 |
 | Admin cancel | `POST /api/v1/admin/orders/{orderId}/cancel` | Admin | `200` | `order_final`, `delivered_settlement_undecided` | D-A91; delivered case D-P48 |
 | Confirm scheduled commitment | `POST /api/v1/admin/orders/{orderId}/commitment` | Admin | `200` | `not_scheduled`, `captain_inactive` | D-A92 |
-| Recharge wallet | `POST /api/v1/admin/captains/{captainId}/recharges` | Admin | `201` recharge + new balance | `amount_invalid`, `balance_ceiling_exceeded`, `idempotency_payload_mismatch` | D-A84 resulting balance ≤ 5,000 fils |
+| Recharge wallet | `POST /api/v1/admin/captains/{captainId}/recharges` | Admin | `201` wallet operation receipt | `validation_failed`, `not_found`, `idempotency_conflict` | D-A109 positive verified recharge, including amounts and balances above 5,000 fils. **Implemented local/test (R5)** |
+| Admin wallet debit | `POST /api/v1/admin/captains/{captainId}/debits` | Admin | `201` wallet operation receipt | `validation_failed`, `not_found`, `idempotency_conflict` | D-A109 audited manual adjustment. The balance can be negative and may cross the work threshold. **Implemented local/test (R5)** |
 | Set Captain rating | `PUT /api/v1/admin/captains/{captainId}/rating` | Admin | `200` | `rating_out_of_range` | D-A86, D-A101 |
 | Copy merchant pricing | `POST /api/v1/admin/merchants/{targetId}/pricing/copy` | Admin | `200` changed rows | `same_merchant`, `preview_stale` | D-A95 |
+
+### Captain wallet commands and work eligibility (D-A109)
+
+**Implemented in local/test (2026-12-09, migration `FinanceWalletR5`; not deployed).** `GET /api/v1/admin/captains` and `GET /api/v1/admin/captains/{captainId}` (and the Captain's own `GET /api/v1/captain/profile`) return the signed `walletBalanceFils` and, additively, `walletBalanceFilsExact` — the same stored bigint as signed base-10 text — and, on the Admin reads, the server's balance check `walletAllowsNewWork` (`balance_fils > -1000`; one wallet criterion, not a dispatch authorization or account activation). **Exact balances:** R5 preserves every existing signed `bigint`. A value beyond ±(2^53 − 1) is still written exactly as a JSON number, but a JSON-number client (JavaScript `JSON.parse`) cannot read it exactly, so such clients read the `…Exact` string. Nothing is rounded, clamped or rewritten. The two POST commands need an Admin session and a UUID `Idempotency-Key`. Problem Details use the existing vocabulary, including `invalid_request` (body that cannot bind), `invalid_idempotency_key` and `concurrent_update` (same key still processing). OpenAPI tag «Admin captain wallets», operation ids `RechargeCaptainWallet` and `DebitCaptainWallet`.
+
+| Command | Body | Receipt |
+|---|---|---|
+| Recharge | `{amountFils, transferMethod, externalReference?}` after Admin verifies receipt externally. `transferMethod` ∈ `cliq`, `bank_transfer`, `e_wallet` (implementation choice); reference trimmed, ≤ 100, not unique | `201 {entryId, captainUserId, kind, amountFils, deltaFils, balanceBeforeFils, balanceAfterFils, balanceBeforeFilsExact, balanceAfterFilsExact, walletAllowsNewWork, amountNeededForWorkFils, rechargeId, recordedAt}` with `kind = recharge_credit`. `balanceBeforeFils` can be a preserved legacy value beyond ±(2^53 − 1) (read `balanceBeforeFilsExact`); `balanceAfterFils` is always within the range |
+| Admin debit | `{amountFils, reason}`; reason trimmed, required, ≤ 500 | Same receipt with `kind = manual_adjustment`, `deltaFils = −amountFils`, `rechargeId = null` |
+
+**Accepted amount shape:** `amountFils` is a plain JSON integer literal from 1 to 9,007,199,254,740,991 (OpenAPI `integer`, `int64`, `minimum 1`, `maximum 2^53 − 1`). The server classifies the original token before any numeric conversion, so nothing is narrowed or rounded. The wire amount is a positive whole number of fils for either command. Stored balance and the balance fields are signed. There is no 5,000-fils limit on the amount or the resulting balance, and neither the balance nor the work threshold caps a debit. `captainUserId`, `deltaFils`, `walletAllowsNewWork`, `amountNeededForWorkFils` and `rechargeId` are additive to the planned receipt.
+
+| Field error (`400 validation_failed`) | When |
+|---|---|
+| `amountFils: amount_required` | missing or JSON `null` |
+| `amountFils: amount_not_integer` | a fraction or exponent literal, even when its value is whole: `1000.5`, `1000.0`, `1000.00000000000000000000000001`, `1e3` (never rounded) |
+| `amountFils: amount_must_be_number` | a quoted value (`"1000"`), boolean, array or object |
+| `amountFils: amount_must_be_positive` | `0`, `-0` or negative |
+| `amountFils: amount_out_of_range` | above 2^53 − 1 (9,007,199,254,740,991), the largest integer a JSON-number client holds exactly |
+| `amountFils: balance_out_of_range` | the resulting balance would leave ±(2^53 − 1); checked under the wallet lock, nothing written |
+| `transferMethod: transfer_method_required` / `transfer_method_invalid` | blank / unknown value |
+| `externalReference: external_reference_too_long`, `reason: reason_required` / `reason_too_long` | length rules above |
+| `captainId: captain_id_invalid` | route id is not a UUID |
+
+`404 not_found`: no wallet for that Captain. Both commands share one idempotency command type, and the fingerprint holds the operation kind, Captain, amount and method/reference or reason. The same key with the same payload replays the stored receipt (`Idempotent-Replayed: true`). The same key reused for another amount, reason, Captain or the other operation returns `409 idempotency_conflict`. Each success writes, in one transaction: the wallet row locked `FOR UPDATE`, one `finance.wallet_entries` row (plus one `finance.wallet_recharges` row for a recharge), the balance update and one audit event (`wallet.recharged` / `wallet.debited`, with entry, kind, amounts and before/after balances; the debit reason is the audit reason). Any failure rolls back all of it, including the idempotency record. A body that is not valid JSON, or an unexpected type for the other fields, still gives `invalid_request`. Every amount refusal happens before the idempotency record, so no balance, ledger, audit or replay row is written.
+
+Work eligibility reuses actual balance and requires **`balance_fils > -1000`**. The server rule lives in one place (`CaptainWalletRules.AllowsNewWork`), and `ICaptainWorkEligibility.CheckWalletAsync(captainUserId, lockWallet)` is the check offer, acceptance, manual assignment and scheduled activation must call (with the lock, after the order lock) once those flows exist; no dispatch or assignment route exists yet. In a future eligibility/assignment contract, use a typed `wallet_balance_blocked` reason under the existing `not_eligible` pattern. Give the affected Captain their own balance and the amount needed to reach −999 fils, when safe to represent. Re-evaluate before new assignment under lock. A started trip still uses its assigned-owner transitions, and Merchant responses carry no wallet information. [D-A109 designs and tests](../changes/2026-12-09-captain-wallet-policy.md).
+
+**Review status.** Codex verified the exact JSON amount validation and signed balance fields and closed the local Finance review on 2026-12-09. The Admin wallet page is read-only. [Final verification](../changes/2026-12-09-captain-wallet-policy.md#codex-final-verification-2026-12-09).
 
 ### Reads, lookups and previews (proposed; no `Idempotency-Key`, no writes)
 
@@ -233,10 +300,10 @@ There is **no** Captain decline/reject/cancel command and **no** pickup PIN endp
 | Captain profile | `GET /admin/captains`, `GET /admin/captains/{id}`, `PATCH /admin/captains/{captainId}` (name, phone, username; never password), `GET /captain/profile` | D-A101 |
 | Catalogue | governorates, merchant categories, areas, area bundles | D-A94, D-A100 |
 | Pricing and coverage | `GET …/pricing`, `PUT …/pricing/{areaId}`, `PUT …/coverage`, `GET /merchant/destinations` | D-A95 |
-| Orders | `POST /merchant/orders` (C6 `expectedFeeFils` open), Admin order lists | D-A88, D-A95 |
+| Orders | ~~`POST /merchant/orders` (C6 `expectedFeeFils` open)~~ — implemented in R4 with a server quote instead (D-A104, C6 superseded for quoted orders); Admin order lists still proposed | D-A88, D-A95, D-A104 |
 | Dispatch | private offer, release queued order, queue, settings, broadcast | D-A93; values D-P46 |
 | Tracking | `PUT /captain/location` (no idempotency key; late or duplicate samples are ignored), `PUT/GET /captain/availability`, `GET …/pickup-route` | D-A57, D-A96; E8/C7 open |
-| Finance | recharges list, wallet entries, commission get/set | D-A84; D-P38, D-P41, D-P47 |
+| Finance | recharges list, wallet entries, commission get/set | D-A84 and D-A109. D-P47 remains open |
 | Identity extras | `PUT /captain/push-registration`, `POST/GET /captain/account/deletion-request` | D-A72, D-A78; D-P39 |
 | Operations | audit, alerts, dashboard | D-P52 (alert detail open) |
 
@@ -245,7 +312,7 @@ There is **no** Captain decline/reject/cancel command and **no** pickup PIN endp
 | Topic | This file | R4.1 catalog | Status |
 |---|---|---|---|
 | Idempotency mismatch code | Implemented R1: `idempotency_conflict`. Recharge row above: `idempotency_payload_mismatch` | `idempotency_payload_mismatch` | Conflict. R1 is the implemented contract; align the proposed names before the next slice's OpenAPI |
-| Per-route error codes | Proposed per command (e.g. `offer_unavailable`, `captain_arrived`) | Typical statuses only, plus `plan_changed` and `not_orderable`/`fee_changed` (C6 candidates) | Not frozen; set per operation in OpenAPI |
+| Per-route error codes | Proposed per command (e.g. `offer_unavailable`, `captain_arrived`) | Typical statuses only, plus `plan_changed` and `not_orderable`/`fee_changed` (C6 candidates; for Merchant order creation superseded by the R4 quote codes `quote_expired`, `quote_already_used`, `ordering_unavailable`) | Not frozen; set per operation in OpenAPI |
 | Pricing copy | Commit only, `preview_stale` | Separate `…/copy/preview` read + commit; `plan_changed` | The catalog shape is more complete; codes differ |
 | Captain command responses | "order" / receipt | `CaptainActiveOrderDto`; complete → `DeliveryReceipt` | Compatible; DTO names from the catalog |
 | Rating response | `200` | `AdminCaptainDto` | Compatible |

@@ -6,13 +6,19 @@ import { Button, Dialog, Field, Input, Textarea } from '@/shared/components/ui';
 import { reportResult } from '@/shared/components/toast';
 import { GovernorateSelect } from './GovernorateSelect';
 
-export type ZoneEditing = { mode: 'new' } | { mode: 'section'; parent: ServiceArea } | { mode: 'edit'; zone: ServiceArea };
+/**
+ * What the dialog edits: a row's area or subdivision, or a new subdivision under a row's area.
+ * Top-level areas are created only through «إضافة حزمة مناطق» (D-A107, 2026-12-08), so there is no
+ * standalone "new area" mode.
+ */
+export type ZoneEditing = { mode: 'section'; parent: ServiceArea } | { mode: 'edit'; zone: ServiceArea };
 
 const EMPTY = { governorateId: '', name: '', aliases: '', notes: '' };
 
 /**
- * Create / edit an area or a subdivision (owner decision 2026-12-02, D-A94: Governorate → Area →
- * Subdivision, no City). An area takes its Governorate; a subdivision inherits it from its parent.
+ * Edit an area or a subdivision, or add a subdivision to an area (owner decision 2026-12-02, D-A94:
+ * Governorate → Area → Subdivision, no City). An area takes its Governorate; a subdivision inherits it
+ * from its parent. New top-level areas come from the bundle dialog (D-A107).
  * Names only — no map, polygon or boundary. Aliases/spellings and internal notes are kept.
  */
 export function ZoneDialog({ editing, onClose }: { editing: ZoneEditing | null; onClose: () => void }) {
@@ -22,7 +28,7 @@ export function ZoneDialog({ editing, onClose }: { editing: ZoneEditing | null; 
   const [form, setForm] = useState(EMPTY);
   const [lastKey, setLastKey] = useState<string | null>(null);
 
-  const key = !editing ? null : editing.mode === 'edit' ? editing.zone.id : editing.mode === 'section' ? `s-${editing.parent.id}` : 'new';
+  const key = !editing ? null : editing.mode === 'edit' ? editing.zone.id : `s-${editing.parent.id}`;
   if (key !== lastKey) {
     setLastKey(key);
     const z = editing?.mode === 'edit' ? editing.zone : null;
@@ -39,11 +45,11 @@ export function ZoneDialog({ editing, onClose }: { editing: ZoneEditing | null; 
     const result =
       editing.mode === 'edit'
         ? updateZone(editing.zone.id, isSection ? { name: base.name, aliases: base.aliases, notes: base.notes } : base)
-        : createZone({ ...base, parentId: parent?.id ?? null });
-    if (reportResult(result, editing.mode === 'edit' ? 'تم الحفظ' : isSection ? 'تمت إضافة التفرع' : 'تمت إضافة المنطقة')) onClose();
+        : createZone({ ...base, parentId: editing.parent.id });
+    if (reportResult(result, editing.mode === 'edit' ? 'تم الحفظ' : 'تمت إضافة التفرع')) onClose();
   };
 
-  const title = editing.mode === 'edit' ? (isSection ? 'تعديل التفرع' : 'تعديل المنطقة') : isSection ? 'تفرع جديد' : 'منطقة توصيل جديدة';
+  const title = editing.mode === 'edit' ? (isSection ? 'تعديل التفرع' : 'تعديل المنطقة') : 'تفرع جديد';
 
   return (
     <Dialog

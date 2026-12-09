@@ -6,6 +6,7 @@ import { useAppStore } from '@/app/state';
 import { merchantOrderOverview } from '@/application/dashboard';
 import { Card, CardHeader, EmptyState, PageHeader, SearchField, Tabs } from '@/shared/components/ui';
 import { HistoryItem } from './MerchantOrderItems';
+import { DEMO_LOGIN } from '@/app/routes';
 
 type Filter = 'all' | 'delivered' | 'cancelled';
 
@@ -17,7 +18,7 @@ export function MerchantOrdersPage() {
   const [filter, setFilter] = useState<Filter>('all');
   const [q, setQ] = useState('');
   const { history } = useMemo(() => merchantOrderOverview(allOrders, merchantId), [allOrders, merchantId]);
-  if (!merchant) return <Navigate to="/login" replace />;
+  if (!merchant) return <Navigate to={DEMO_LOGIN} replace />;
   const needle = q.trim().toLowerCase();
   const shown = history.filter(
     (o) => (filter === 'all' || o.status === filter) && (!needle || [o.reference, o.areaName, o.destination.label, o.customerPhone].some((v) => v?.toLowerCase().includes(needle))),

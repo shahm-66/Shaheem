@@ -17,6 +17,7 @@ import { MerchantCategoryBadge } from '@/features/merchants/MerchantCategoryBadg
 import { CATEGORY_LABEL, needsCategoryReview } from '@/features/merchants/categories';
 import { MerchantFormDialog } from './merchants/MerchantFormDialog';
 import { DuplicateUsernamesNotice } from './DuplicateUsernamesNotice';
+import { DEMO_ADMIN } from '@/app/routes';
 
 const HEADERS = ['النشاط التجاري', 'الفئة', 'الهاتف', 'العنوان', 'الطلبات', 'الحالة'];
 const LEGEND = [
@@ -91,8 +92,8 @@ export function MerchantsPage() {
                 </td>
                 <RowActions>
                   <IconAction icon={<Eye />} label="عرض التفاصيل" onClick={() => setDetailId(m.id)} />
-                  <IconAction icon={<Tags />} label="المناطق والأسعار" tone="primary" to={`/admin/merchants/${m.id}/zones`} />
-                  <IconAction icon={<History />} label="طلبات التاجر" to={`/admin/orders?merchant=${m.id}`} />
+                  <IconAction icon={<Tags />} label="المناطق والأسعار" tone="primary" to={`${DEMO_ADMIN}/merchants/${m.id}/zones`} />
+                  <IconAction icon={<History />} label="طلبات التاجر" to={`${DEMO_ADMIN}/orders?merchant=${m.id}`} />
                   <IconAction icon={<Pencil />} label="تعديل البيانات" onClick={() => setEditing(m)} />
                   <IconAction icon={<Power />} label={m.status === 'active' ? 'إيقاف الحساب' : 'تفعيل الحساب'} tone={m.status === 'active' ? 'danger' : 'secondary'} onClick={() => setToggling(m)} />
                 </RowActions>
@@ -145,7 +146,7 @@ function MerchantDetailDrawer({ merchantId, onClose, onEdit }: { merchantId: str
       subtitle={<Badge tone={merchant.status === 'active' ? 'success' : 'danger'} dot>{merchant.status === 'active' ? 'مفعّل' : 'غير مفعّل'}</Badge>}
       footer={
         <>
-          <Link to={`/admin/merchants/${merchant.id}/zones`} className="inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-bold text-white hover:bg-primary-600">
+          <Link to={`${DEMO_ADMIN}/merchants/${merchant.id}/zones`} className="inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-bold text-white hover:bg-primary-600">
             <Tags className="h-4 w-4" /> مناطق التوصيل والأسعار
           </Link>
           <Button variant="outline" icon={<Pencil className="h-4 w-4" />} onClick={() => onEdit(merchant)}>تعديل</Button>

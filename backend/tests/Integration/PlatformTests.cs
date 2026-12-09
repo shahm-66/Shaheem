@@ -114,7 +114,8 @@ public sealed class ContractTests(ShahmApiFactory factory) : IClassFixture<Shahm
         using var client = factory.Client();
         var doc = JsonDocument.Parse(await client.GetStringAsync("/openapi/v1.json")).RootElement;
         var codes = doc.GetProperty("info").GetProperty("x-shahm-error-codes").EnumerateArray().Select(e => e.GetProperty("code").GetString()).ToList();
-        foreach (var code in new[] { "invalid_credentials", "invalid_refresh_token", "csrf_failed", "username_unavailable", "rate_limited", "service_unavailable" })
+        foreach (var code in new[] { "invalid_credentials", "invalid_refresh_token", "csrf_failed", "username_unavailable", "rate_limited", "service_unavailable",
+                     "ordering_unavailable", "quote_expired", "quote_already_used" })
             Assert.Contains(code, codes);
         var paths = doc.GetProperty("paths").EnumerateObject().Select(p => p.Name).OrderBy(p => p).ToList();
         Assert.Equal(
@@ -122,15 +123,20 @@ public sealed class ContractTests(ShahmApiFactory factory) : IClassFixture<Shahm
              "/api/v1/admin/areas", "/api/v1/admin/areas/{areaId}", "/api/v1/admin/areas/bundles", "/api/v1/admin/areas/bundles/preview",
              "/api/v1/admin/captain-registration-requests", "/api/v1/admin/captain-registration-requests/{requestId}/approve",
              "/api/v1/admin/captain-registration-requests/{requestId}/reject",
-             "/api/v1/admin/captains", "/api/v1/admin/captains/{captainId}", "/api/v1/admin/captains/{captainId}/rating",
+             "/api/v1/admin/captains", "/api/v1/admin/captains/{captainId}", "/api/v1/admin/captains/{captainId}/debits",
+             "/api/v1/admin/captains/{captainId}/rating", "/api/v1/admin/captains/{captainId}/recharges",
              "/api/v1/admin/governorates", "/api/v1/admin/governorates/{governorateId}", "/api/v1/admin/merchant-categories",
              "/api/v1/admin/merchants", "/api/v1/admin/merchants/{merchantId}", "/api/v1/admin/merchants/{merchantId}/coverage",
+             "/api/v1/admin/merchants/{merchantId}/orders",
              "/api/v1/admin/merchants/{merchantId}/pickup", "/api/v1/admin/merchants/{merchantId}/pricing",
              "/api/v1/admin/merchants/{merchantId}/pricing/{areaId}", "/api/v1/admin/merchants/{merchantId}/pricing/copy",
-             "/api/v1/admin/merchants/{merchantId}/pricing/copy/preview",
+             "/api/v1/admin/merchants/{merchantId}/pricing/copy-history", "/api/v1/admin/merchants/{merchantId}/pricing/copy/preview",
+             "/api/v1/admin/merchants/{merchantId}/username", "/api/v1/admin/merchants/directory",
              "/api/v1/auth/login", "/api/v1/auth/logout", "/api/v1/auth/me", "/api/v1/auth/refresh",
-             "/api/v1/captain/profile", "/api/v1/captain/registration-requests", "/api/v1/captain/registration-requests/{requestId}/status",
-             "/api/v1/merchant/account", "/api/v1/merchant/destinations"],
+             "/api/v1/captain/orders/{orderRef}", "/api/v1/captain/profile", "/api/v1/captain/registration-requests",
+             "/api/v1/captain/registration-requests/{requestId}/status",
+             "/api/v1/merchant/account", "/api/v1/merchant/delivery-quotes", "/api/v1/merchant/destinations", "/api/v1/merchant/orders",
+             "/api/v1/merchant/orders/{orderRef}"],
             paths.Where(p => p.StartsWith("/api/", StringComparison.Ordinal)).ToList());
 
         // Every API operation publishes its own error mapping; logout includes the browser CSRF rejection.
@@ -175,6 +181,24 @@ public sealed class ContractTests(ShahmApiFactory factory) : IClassFixture<Shahm
         Assert.Equal(["X-Shahm-Csrf"], Headers(Op("/api/v1/auth/logout", "post")));
         Assert.Empty(Headers(Op("/api/v1/auth/login", "post")));
         Assert.Empty(Headers(Op("/api/v1/admin/captains", "get")));
+        // Admin Merchant management (2026-12-08): writes carry Idempotency-Key; the reads carry none.
+        foreach (var (path, method) in new[] { ("/api/v1/admin/merchants", "post"), ("/api/v1/admin/merchants/{merchantId}", "patch"),
+                     ("/api/v1/admin/merchants/{merchantId}/pickup", "patch"), ("/api/v1/admin/merchants/{merchantId}/username", "put"),
+                     ("/api/v1/admin/merchants/{merchantId}/pricing/copy", "post") })
+        {
+            Assert.Equal(["Idempotency-Key"], Headers(Op(path, method)));
+            Assert.True(Op(path, method).TryGetProperty("security", out _), $"{method} {path} must require the Bearer token");
+        }
+        foreach (var path in new[] { "/api/v1/admin/merchants/directory", "/api/v1/admin/merchants/{merchantId}/orders", "/api/v1/admin/merchants/{merchantId}/pricing/copy-history" })
+        {
+            Assert.Empty(Headers(Op(path, "get")));
+            Assert.True(Op(path, "get").TryGetProperty("security", out _), $"get {path} must require the Bearer token");
+            Assert.True(Op(path, "get").GetProperty("responses").TryGetProperty("200", out _));
+            Assert.True(Op(path, "get").GetProperty("responses").TryGetProperty("403", out _));
+        }
+        Assert.True(Op("/api/v1/admin/merchants", "post").GetProperty("responses").TryGetProperty("201", out _));
+        Assert.Contains("username_unavailable", Op("/api/v1/admin/merchants/{merchantId}/username", "put").GetProperty("x-shahm-error-codes").EnumerateArray().Select(e => e.GetProperty("code").GetString()));
+        Assert.Contains("preview_outdated", Op("/api/v1/admin/merchants/{merchantId}/pricing/copy", "post").GetProperty("x-shahm-error-codes").EnumerateArray().Select(e => e.GetProperty("code").GetString()));
         Assert.Equal("Sign in", Op("/api/v1/auth/login", "post").GetProperty("summary").GetString());
 
         // The spec never names the Staging team-access header or carries a credential.

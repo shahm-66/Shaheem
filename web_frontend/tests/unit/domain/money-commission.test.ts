@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { filsToJod, formatJodInput, formatMoney, formatMoneyExact, jodToFils, parseJodAmount, parseJodInput } from '@/domain/money';
+import { filsToJod, formatJodInput, formatMoney, formatExactFils, formatMoneyExact, formatSignedFils, jodToFils, parseJodAmount, parseJodInput } from '@/domain/money';
 import { DEFAULT_COMMISSION_BP, commissionFils, formatPercentBp, isValidCommissionBp } from '@/domain/commission';
 
 describe('money (integer fils)', () => {
@@ -12,6 +12,30 @@ describe('money (integer fils)', () => {
   it('formats with two to three decimals and the JOD sign', () => {
     expect(formatMoney(1_500)).toBe('1.50 د.أ');
     expect(formatMoney(12_125)).toBe('12.125 د.أ');
+  });
+
+  it('formatSignedFils prints exact signed balances with three decimals (D-A109)', () => {
+    expect(formatSignedFils(-2000)).toBe('-2.000 د.أ');
+    expect(formatSignedFils(-1001)).toBe('-1.001 د.أ');
+    expect(formatSignedFils(-999)).toBe('-0.999 د.أ');
+    expect(formatSignedFils(-1)).toBe('-0.001 د.أ');
+    expect(formatSignedFils(0)).toBe('0.000 د.أ');
+    expect(formatSignedFils(10_000)).toBe('10.000 د.أ');
+    expect(formatSignedFils(1_234_567)).toBe('1,234.567 د.أ');
+    // The largest exact value prints every digit; a float path would round the last fils.
+    expect(formatSignedFils(Number.MAX_SAFE_INTEGER)).toBe('9,007,199,254,740.991 د.أ');
+    expect(formatSignedFils(-Number.MAX_SAFE_INTEGER)).toBe('-9,007,199,254,740.991 د.أ');
+    expect(formatSignedFils(1.5)).toBeNull();
+    expect(formatSignedFils(2 ** 53)).toBeNull();
+  });
+
+  it('formatExactFils prints every signed bigint balance exactly from its digits', () => {
+    expect(formatExactFils('-9223372036854775808')).toBe('-9,223,372,036,854,775.808 د.أ');
+    expect(formatExactFils('9223372036854775807')).toBe('9,223,372,036,854,775.807 د.أ');
+    expect(formatExactFils('9007199254741000')).toBe('9,007,199,254,741.000 د.أ');
+    expect(formatExactFils('-1')).toBe('-0.001 د.أ');
+    expect(formatExactFils('0')).toBe('0.000 د.أ');
+    for (const bad of ['-0', '1.5', '1e3', '', '+5', '007', ' 1']) expect(formatExactFils(bad)).toBeNull();
   });
 
   it('formatMoneyExact always shows three decimals', () => {

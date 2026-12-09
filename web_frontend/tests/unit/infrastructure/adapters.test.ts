@@ -79,7 +79,7 @@ describe('session (per-tab demo login)', () => {
   });
 
   it('routes each role to its home', () => {
-    expect(homePathFor({ role: 'admin', id: 'admin' })).toBe('/admin');
+    expect(homePathFor({ role: 'admin', id: 'admin' })).toBe('/demo/admin'); // The demo Admin area (2026-12-07); `/admin` is the real one.
     expect(homePathFor({ role: 'merchant', id: 'm' })).toBe('/merchant');
     expect(homePathFor({ role: 'captain', id: 'c' })).toBe('/login'); // captains use the mobile app (owner 2026-12-06)
   });
