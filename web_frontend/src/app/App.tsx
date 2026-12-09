@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { enableCrossTabSync } from '@/app/state';
 import { useSimulationClock } from '@/shared/hooks/application';
@@ -16,6 +16,7 @@ import { LiveAdminNotFound } from '@/features/admin/live/LiveAdminNotFound';
 import { LiveMerchantsPage } from '@/features/admin/live/merchants/LiveMerchantsPage';
 import { AdminMerchantOrdersPage } from '@/features/admin/live/merchants/AdminMerchantOrdersPage';
 import { LiveMerchantPricingPage } from '@/features/admin/live/merchants/LiveMerchantPricingPage';
+import { LiveCaptainWalletsPage } from '@/features/admin/live/wallets/LiveCaptainWalletsPage';
 import { DEMO_ADMIN, DEMO_LOGIN, REAL_LOGIN } from '@/app/routes';
 import { AdminLayout } from '@/features/admin/AdminLayout';
 import { DashboardPage } from '@/features/admin/dashboard/DashboardPage';
@@ -42,6 +43,8 @@ import { LiveMerchantOrdersPage } from '@/features/merchant/live/LiveMerchantOrd
 import { LiveMerchantAreasPage } from '@/features/merchant/live/LiveMerchantAreasPage';
 import { LiveMerchantSettingsPage } from '@/features/merchant/live/LiveMerchantSettingsPage';
 import { CaptainApp } from '@/features/captain/CaptainApp';
+
+const ExternalDeliveryPage = lazy(() => import('@/features/admin/external-delivery/ExternalDeliveryPage'));
 
 export function App() {
   useSimulationClock();
@@ -81,7 +84,12 @@ export function AppRoutes() {
         <Route path="merchants" element={<LiveMerchantsPage />} />
         <Route path="merchants/:merchantId/orders" element={<AdminMerchantOrdersPage />} />
         <Route path="merchants/:merchantId/pricing" element={<LiveMerchantPricingPage />} />
+        <Route
+          path="orders/external/new"
+          element={<Suspense fallback={<p role="status" className="p-4">جارٍ تحميل معاينة التوصيل…</p>}><ExternalDeliveryPage /></Suspense>}
+        />
         <Route path="captain-registrations" element={<CaptainRegistrationsPage />} />
+        <Route path="wallets" element={<LiveCaptainWalletsPage />} />
         <Route path="settings" element={<LiveAdminSettingsPage />} />
         {/* Stale paths (e.g. old demo bookmarks): a notice, never an automatic move into the demo. */}
         <Route path="*" element={<LiveAdminNotFound />} />

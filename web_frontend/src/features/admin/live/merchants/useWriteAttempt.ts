@@ -7,6 +7,9 @@ import { mayHaveBeenApplied, type AdminWrite } from '@/application/adminMerchant
  * and body, so the server replays the first result instead of acting twice. A definitive answer
  * (success or refusal) ends the attempt; the next write gets a new key.
  *
+ * Only the call that owns the stored attempt may end it: a late answer for an older attempt (one
+ * already replaced by `reset` and a newer write) leaves the newer attempt and its key in place.
+ *
  * Bodies may hold a password: they stay in this ref only, for this screen's lifetime, and are cleared
  * by `reset` (completion, cancel, unmount). They are never stored or logged.
  */
@@ -21,7 +24,7 @@ export function useWriteAttempt<B>() {
     const attempt = pending.current && pending.current.text === text ? pending.current : { key: crypto.randomUUID(), body, text };
     pending.current = attempt;
     const out = await send(attempt.body, attempt.key);
-    if (out.ok || !mayHaveBeenApplied(out.failure)) pending.current = null;
+    if (pending.current === attempt && (out.ok || !mayHaveBeenApplied(out.failure))) pending.current = null;
     return out;
   }, []);
 

@@ -73,6 +73,9 @@ export function LiveMerchantPricingPage() {
       });
   }, [view, search, filter]);
 
+  /** Destinations that take new orders today, so the copy review can flag a copied inactive price that stops them. */
+  const orderableAreaIds = useMemo(() => new Set(view?.rows.filter((r) => r.orderable).map((r) => r.areaId) ?? []), [view]);
+
   const name = merchant.state.status === 'ok' ? merchant.state.value.storeName : '…';
   const refresh = () => { pricing.reload(true); history.reload(true); };
 
@@ -236,7 +239,9 @@ export function LiveMerchantPricingPage() {
       <LiveCopyPricingDialog
         target={{ merchantId, storeName: name }}
         open={copying}
+        orderableAreaIds={view ? orderableAreaIds : undefined}
         onClose={() => setCopying(false)}
+        onMaybeChanged={refresh}
         onCopied={(r) => {
           setCopying(false);
           toast.success(`تم نسخ الأسعار: ${r.new} جديد، ${r.update} مستبدل${r.kept ? `، ${r.kept} بقي كما هو` : ''}.`);

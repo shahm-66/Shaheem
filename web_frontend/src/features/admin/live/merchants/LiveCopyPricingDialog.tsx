@@ -1,43 +1,78 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { useBackend } from '@/app/backend';
 import type { AdminMerchantView, CopyMode, CopyPlan, CopyReceipt } from '@/application/adminMerchants';
-import { formatMoney } from '@/domain/money';
 import { Badge, Button, Dialog, Field, SearchField, Toggle } from '@/shared/components/ui';
+import { CopyPlanReview, COPY_MODE_LABEL } from './CopyPlanReview';
 import { readFailureMessage, writeFailureMessage } from './messages';
 import { useWriteAttempt } from './useWriteAttempt';
 
-const MODES: Array<[CopyMode, string, string]> = [
-  ['fill_missing', 'إكمال الناقص فقط', 'تُضاف أسعار المناطق التي لا سعر لها عند هذا الفرع، وتبقى أسعاره الحالية كما هي.'],
-  ['overwrite', 'استبدال الأسعار المختلفة', 'تُستبدل أسعار هذا الفرع المختلفة بأسعار المصدر. يتطلب تأكيداً منفصلاً.'],
+const MODES: Array<[CopyMode, string]> = [
+  ['fill_missing', 'تُضاف أسعار المناطق التي لا سعر لها عند هذا الفرع، وتبقى أسعاره الحالية كما هي.'],
+  ['overwrite', 'تُضاف الأسعار الناقصة وتُستبدل أسعار هذا الفرع المختلفة وحالتها بأسعار المصدر. يتطلب تأكيداً منفصلاً.'],
 ];
 
-const CHANGE_LABEL: Record<CopyPlan['rows'][number]['change'], [string, 'success' | 'warning' | 'neutral']> = {
-  new: ['جديد', 'success'],
-  update: ['سيُستبدل', 'warning'],
-  same: ['مطابق', 'neutral'],
-  kept: ['يبقى كما هو', 'neutral'],
-};
+/**
+ * A server preview tied to the exact target, source and mode it was asked for. Only this is ever shown
+ * or committed. The target is bound here because the plan version is a hash of price rows and mode
+ * only: two targets with no prices can share a version, so the server cannot catch a swapped target.
+ */
+interface BoundPreview { targetId: string; targetName: string; sourceId: string; sourceName: string; mode: CopyMode; plan: CopyPlan }
+
+/** The exact commit command, kept with its Idempotency-Key until the server's answer is known. */
+interface CopyCommand { targetId: string; sourceId: string; mode: CopyMode; planVersion: string }
 
 /**
- * «نسخ الأسعار من تاجر» on the real API (2026-12-08): choose a source branch, a mode, preview, then
- * confirm with the preview's plan version. A copy only writes prices: it never covers an area and never
- * removes a price the source does not have (D-A95). If prices changed since the preview, the server
- * refuses (`preview_outdated`) and the dialog shows the refreshed preview instead of writing.
+ * «نسخ الأسعار من تاجر» on the real API (2026-12-08, approved review UI): choose a source branch and a
+ * mode, preview, review the compact summary (and the row detail on demand), then confirm.
+ *
+ * - A copy only writes prices: it never changes coverage and never removes a target-only price (D-A95).
+ * - Every preview is bound to the source, target and mode it was requested for. A late answer for an
+ *   earlier selection is dropped, and any selection change clears the preview and its confirmation.
+ *   The commit sends the bound preview's target, source, mode and plan version, never the live selection.
+ * - `preview_outdated` re-previews the same selection once and asks for a new confirmation.
+ * - While a commit is running or its outcome is unknown, the inputs are frozen and «إعادة المحاولة»
+ *   resends the identical command (target included) with the same key. Closing then tells the page to
+ *   reload, since the copy may have been applied.
+ * - The page can switch to another branch while this dialog stays mounted (same route, new
+ *   `:merchantId`). A target change drops the preview, its approval and any pending command, ignores
+ *   answers still on the way for the old target, and ends the dialog, so no review or retry for one
+ *   branch is ever offered under another branch's name.
+ * - Each dialog lifecycle has an identity (`lifecycle`), renewed on every target change and on unmount.
+ *   An answer is acted on only if its lifecycle is still current and its bound target still matches,
+ *   so a late answer from an earlier visit to the same branch (A → B → A) cannot touch a newer dialog.
  */
-export function LiveCopyPricingDialog({ target, open, onClose, onCopied }: { target: { merchantId: string; storeName: string }; open: boolean; onClose: () => void; onCopied: (r: CopyReceipt) => void }) {
+export function LiveCopyPricingDialog({ target, open, onClose, onCopied, onMaybeChanged, orderableAreaIds }: {
+  target: { merchantId: string; storeName: string };
+  open: boolean;
+  onClose: () => void;
+  onCopied: (r: CopyReceipt) => void;
+  /** Called when the dialog closes while a copy's outcome is unknown, so the page can reload honestly. */
+  onMaybeChanged?: () => void;
+  /** The target's currently orderable destinations, to flag rows where a copied inactive price stops orders. */
+  orderableAreaIds?: ReadonlySet<string>;
+}) {
   const backend = useBackend();
   const port = backend?.adminMerchants;
-  const attempt = useWriteAttempt<{ sourceId: string; mode: CopyMode; planVersion: string }>();
+  const attempt = useWriteAttempt<CopyCommand>();
   const [search, setSearch] = useState('');
   const [sources, setSources] = useState<AdminMerchantView[] | null>(null);
   const [sourceError, setSourceError] = useState<string | null>(null);
   const [source, setSource] = useState<AdminMerchantView | null>(null);
   const [mode, setMode] = useState<CopyMode>('fill_missing');
-  const [plan, setPlan] = useState<CopyPlan | null>(null);
+  const [bound, setBound] = useState<BoundPreview | null>(null);
   const [approved, setApproved] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
+  const [committing, setCommitting] = useState(false);
+  const [uncertain, setUncertain] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  /** Increments on every preview request and selection change; an answer with an older number is dropped. */
+  const previewSeq = useRef(0);
+  /** The target this dialog currently serves; answers for any other target are ignored. */
+  const targetRef = useRef(target.merchantId);
+  /** Identity of the current dialog lifecycle; renewed on target change and unmount, so older answers are ignored. */
+  const lifecycle = useRef(0);
+  useEffect(() => () => { lifecycle.current += 1; }, []);
 
   useEffect(() => {
     if (!open || !port) return;
@@ -52,53 +87,98 @@ export function LiveCopyPricingDialog({ target, open, onClose, onCopied }: { tar
     return () => { live = false; window.clearTimeout(t); };
   }, [open, port, search, target.merchantId]);
 
+  const frozen = committing || uncertain;
+
+  /** Drops the shown preview, its confirmation and any preview still on the way. */
+  const invalidate = () => {
+    previewSeq.current += 1;
+    setBound(null);
+    setApproved(false);
+    setPreviewing(false);
+    setMessage(null);
+  };
+
   const reset = () => {
+    invalidate();
     setSearch('');
     setSource(null);
     setMode('fill_missing');
-    setPlan(null);
-    setApproved(false);
-    setMessage(null);
+    setUncertain(false);
     attempt.reset();
   };
-  const close = () => { if (busy) return; reset(); onClose(); };
 
-  const preview = async (from = source, copyMode = mode) => {
-    if (!from || !port) return;
-    setBusy(true);
-    setMessage(null);
+  const close = () => {
+    if (committing) return;
+    const maybe = uncertain;
+    reset();
+    onClose();
+    if (maybe) onMaybeChanged?.();
+  };
+
+  // A new target (same route, different branch) ends everything bound to the previous one.
+  useEffect(() => {
+    if (targetRef.current === target.merchantId) return;
+    targetRef.current = target.merchantId;
+    lifecycle.current += 1;
+    setCommitting(false);
+    reset();
+    if (open) onClose();
+    // Only a target change should run this; `reset`, `open` and `onClose` are read as they are then.
+  }, [target.merchantId]);
+
+  const choose = (next: { source?: AdminMerchantView; mode?: CopyMode }) => {
+    if (frozen) return;
+    invalidate();
+    if (next.source) setSource(next.source);
+    if (next.mode) setMode(next.mode);
+  };
+
+  /** Asks the server for a plan for exactly this source and mode; returns whether it is now shown. */
+  const preview = async (to: { targetId: string; targetName: string }, from: { sourceId: string; sourceName: string }, copyMode: CopyMode): Promise<boolean> => {
+    if (!port) return false;
+    const seq = ++previewSeq.current;
+    const life = lifecycle.current;
+    setPreviewing(true);
+    setBound(null);
     setApproved(false);
-    const out = await port.previewCopy(target.merchantId, from.merchantId, copyMode);
-    setBusy(false);
-    if (out.ok) setPlan(out.value);
-    else {
-      if (out.failure.kind === 'session') void backend!.client.signOut();
-      setPlan(null);
-      setMessage(writeFailureMessage(out.failure));
+    const out = await port.previewCopy(to.targetId, from.sourceId, copyMode);
+    if (seq !== previewSeq.current || life !== lifecycle.current || to.targetId !== targetRef.current) return false; // the selection, lifecycle or target changed meanwhile
+    setPreviewing(false);
+    if (out.ok) {
+      setBound({ ...to, ...from, mode: copyMode, plan: out.value });
+      return true;
     }
+    if (out.failure.kind === 'session') void backend!.client.signOut();
+    setMessage(writeFailureMessage(out.failure));
+    return false;
   };
 
   const confirm = async () => {
-    if (!plan || !source || !port || busy) return;
-    setBusy(true);
+    if (!bound || !port || committing || previewing || bound.targetId !== targetRef.current) return;
+    const command: CopyCommand = { targetId: bound.targetId, sourceId: bound.sourceId, mode: bound.mode, planVersion: bound.plan.planVersion };
+    const life = lifecycle.current;
+    setCommitting(true);
     setMessage(null);
-    const out = await attempt.run({ sourceId: source.merchantId, mode: plan.mode, planVersion: plan.planVersion },
-      (b, key) => port.commitCopy(target.merchantId, b.sourceId, b.mode, b.planVersion, key));
-    setBusy(false);
+    const out = await attempt.run(command, (c, key) => port.commitCopy(c.targetId, c.sourceId, c.mode, c.planVersion, key));
+    if (life !== lifecycle.current || command.targetId !== targetRef.current) return; // this dialog lifecycle has ended
+    setCommitting(false);
     if (out.ok) {
       reset();
       onCopied(out.value);
       return;
     }
+    setUncertain(attempt.unresolved() !== null);
     if (out.failure.kind === 'session') void backend!.client.signOut();
     if (out.failure.kind === 'preview_outdated') {
-      await preview(source, plan.mode);
-      setMessage(writeFailureMessage(out.failure));
+      if (await preview({ targetId: bound.targetId, targetName: bound.targetName }, { sourceId: bound.sourceId, sourceName: bound.sourceName }, bound.mode)) setMessage(writeFailureMessage(out.failure));
       return;
     }
     setMessage(writeFailureMessage(out.failure));
   };
 
+  // Never show a review bound to another target, even for the one render before the target effect runs.
+  const shown = bound && bound.targetId === target.merchantId ? bound : null;
+  const plan = shown?.plan ?? null;
   const writes = plan ? plan.counts.new + plan.counts.update : 0;
   const needsApproval = plan?.mode === 'overwrite' && plan.counts.update > 0;
 
@@ -111,12 +191,12 @@ export function LiveCopyPricingDialog({ target, open, onClose, onCopied }: { tar
       description="تُنسخ الأسعار فقط. لا تتغير تغطية المناطق، ولا يُحذف أي سعر موجود عند هذا الفرع فقط."
       footer={
         <>
-          <Button variant="outline" onClick={close} disabled={busy}>إلغاء</Button>
-          {plan
-            ? <Button variant={plan.mode === 'overwrite' ? 'danger' : 'primary'} loading={busy} disabled={writes === 0 || (needsApproval && !approved)} onClick={() => void confirm()}>
-                {attempt.unresolved() ? 'إعادة المحاولة' : 'تأكيد النسخ'}
+          <Button variant="outline" onClick={close} disabled={committing}>{uncertain ? 'إغلاق وتحديث الجدول' : 'إلغاء'}</Button>
+          {shown
+            ? <Button variant={shown.mode === 'overwrite' ? 'danger' : 'primary'} loading={committing} disabled={writes === 0 || (needsApproval && !approved)} onClick={() => void confirm()}>
+                {uncertain ? 'إعادة المحاولة' : 'تأكيد النسخ'}
               </Button>
-            : <Button loading={busy} disabled={!source} onClick={() => void preview()}>معاينة</Button>}
+            : <Button loading={previewing} disabled={!source || frozen} onClick={() => source && void preview({ targetId: target.merchantId, targetName: target.storeName }, { sourceId: source.merchantId, sourceName: source.storeName }, mode)}>معاينة</Button>}
         </>
       }
     >
@@ -126,9 +206,10 @@ export function LiveCopyPricingDialog({ target, open, onClose, onCopied }: { tar
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /> {message}
           </p>
         )}
+        {uncertain && <p className="text-xs text-ink-muted">المصدر والطريقة مثبّتان حتى تُعرف نتيجة هذا النسخ.</p>}
         <Field label="التاجر المصدر" required>
           <div className="space-y-2">
-            <SearchField label="بحث عن التاجر المصدر" placeholder="ابحث باسم التاجر أو هاتفه" value={search} onChange={(e) => { setSearch(e.target.value); }} />
+            <SearchField label="بحث عن التاجر المصدر" placeholder="ابحث باسم التاجر أو هاتفه" value={search} disabled={frozen} onChange={(e) => { setSearch(e.target.value); }} />
             {sourceError && <p role="alert" className="text-sm text-red-800">{sourceError}</p>}
             {sources && (
               <ul className="max-h-44 divide-y divide-cream-dark overflow-y-auto rounded-xl border border-cream-deep" aria-label="نتائج البحث">
@@ -137,10 +218,11 @@ export function LiveCopyPricingDialog({ target, open, onClose, onCopied }: { tar
                     <button
                       type="button"
                       aria-pressed={source?.merchantId === m.merchantId}
-                      className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-start text-sm hover:bg-cream focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary-300 ${source?.merchantId === m.merchantId ? 'bg-secondary-50 font-bold' : ''}`}
-                      onClick={() => { setSource(m); setPlan(null); setMessage(null); }}
+                      disabled={frozen}
+                      className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-start text-sm hover:bg-cream focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary-300 disabled:cursor-not-allowed disabled:opacity-60 ${source?.merchantId === m.merchantId ? 'bg-secondary-50 font-bold' : ''}`}
+                      onClick={() => choose({ source: m })}
                     >
-                      <span>{m.storeName}</span>
+                      <span className="min-w-0 truncate">{m.storeName}</span>
                       {!m.active && <Badge tone="danger">الطلبات موقوفة</Badge>}
                     </button>
                   </li>
@@ -150,41 +232,21 @@ export function LiveCopyPricingDialog({ target, open, onClose, onCopied }: { tar
             )}
           </div>
         </Field>
-        <fieldset className="space-y-2">
+        <fieldset className="space-y-2" disabled={frozen}>
           <legend className="mb-1 text-sm font-bold">طريقة النسخ</legend>
-          {MODES.map(([value, label, hint]) => (
-            <label key={value} className="flex cursor-pointer items-start gap-2 rounded-xl border border-cream-deep p-3 text-sm has-[:checked]:border-secondary-400">
-              <input type="radio" name="copy-mode" value={value} checked={mode === value} onChange={() => { setMode(value); setPlan(null); }} className="mt-1" />
-              <span><b>{label}</b><span className="block text-ink-muted">{hint}</span></span>
+          {MODES.map(([value, hint]) => (
+            <label key={value} className="flex cursor-pointer items-start gap-2 rounded-xl border border-cream-deep p-3 text-sm has-[:checked]:border-secondary-400 has-[:disabled]:cursor-not-allowed">
+              <input type="radio" name="copy-mode" value={value} checked={mode === value} onChange={() => choose({ mode: value })} className="mt-1" />
+              <span><b>{COPY_MODE_LABEL[value]}</b><span className="block text-ink-muted">{hint}</span></span>
             </label>
           ))}
         </fieldset>
-        {plan && (
+        {previewing && <p role="status" className="text-sm text-ink-muted">جارٍ تحضير المعاينة…</p>}
+        {shown && (
           <div className="space-y-3">
-            <p className="text-sm" aria-live="polite">
-              جديد: <b>{plan.counts.new}</b> · سيُستبدل: <b>{plan.counts.update}</b> · يبقى كما هو: <b>{plan.counts.kept}</b> · مطابق: <b>{plan.counts.same}</b>
-            </p>
-            {writes === 0 && <p className="rounded-xl bg-cream px-3 py-2 text-sm">لا يوجد ما يُنسخ بهذه الطريقة.</p>}
-            <div className="max-h-56 overflow-y-auto rounded-xl border border-cream-deep">
-              <table className="w-full text-sm">
-                <thead className="bg-cream text-xs text-ink-muted">
-                  <tr><th className="px-3 py-2 text-start">المنطقة</th><th className="px-3 py-2 text-start">سعر المصدر</th><th className="px-3 py-2 text-start">السعر الحالي</th><th className="px-3 py-2 text-start">النتيجة</th></tr>
-                </thead>
-                <tbody className="divide-y divide-cream-dark">
-                  {plan.rows.map((r) => (
-                    <tr key={r.areaId}>
-                      <td className="px-3 py-2">{r.label}</td>
-                      <td className="whitespace-nowrap px-3 py-2">{formatMoney(r.sourceFee)}{!r.sourceActive && ' (موقوف)'}</td>
-                      <td className="whitespace-nowrap px-3 py-2">{r.targetFee === null ? '—' : formatMoney(r.targetFee)}</td>
-                      <td className="px-3 py-2"><Badge tone={CHANGE_LABEL[r.change][1]}>{CHANGE_LABEL[r.change][0]}</Badge></td>
-                    </tr>
-                  ))}
-                  {plan.rows.length === 0 && <tr><td colSpan={4} className="px-3 py-3 text-center text-ink-muted">لا توجد أسعار عند التاجر المصدر</td></tr>}
-                </tbody>
-              </table>
-            </div>
+            <CopyPlanReview plan={shown.plan} sourceName={shown.sourceName} targetName={shown.targetName} orderableAreaIds={orderableAreaIds} />
             {needsApproval && (
-              <Toggle checked={approved} onChange={setApproved} label={`أؤكد استبدال ${plan.counts.update} سعر حالي لهذا الفرع`} />
+              <Toggle checked={approved} onChange={setApproved} disabled={frozen} label={`أؤكد استبدال ${shown.plan.counts.update} سعر حالي لهذا الفرع`} />
             )}
           </div>
         )}

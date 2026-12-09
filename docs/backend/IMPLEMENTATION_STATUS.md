@@ -1,5 +1,7 @@
 # Backend implementation status
 
+**2026-12-09 — D-A109** covers recharges above 5.000 JOD, manual debits into negative balance and a new-work threshold. The Finance slice is **implemented and reviewed in local/test, uncommitted**: migration `FinanceWalletR5`, `POST /admin/captains/{id}/recharges` and `/debits`, the server rule and lockable eligibility check, and `walletAllowsNewWork` on the Admin Captain reads. Dispatch enforcement is planned. [Decision and implementation scope](../changes/2026-12-09-captain-wallet-policy.md) · [Final verification](../changes/2026-12-09-captain-wallet-policy.md#codex-final-verification-2026-12-09).
+
 Checked 2026-12-05 against branch `merge/yousef-omar`, `HEAD` `488c579`, plus the uncommitted working tree, which now includes the R2 backend slice ([task record](../changes/2026-12-05-backend-implementation-r2.md)). Test counts below are **dated evidence** from [`../quality/VERIFICATION.md`](../quality/VERIFICATION.md).
 
 ## What is where
@@ -74,6 +76,8 @@ Checked 2026-12-05 against branch `merge/yousef-omar`, `HEAD` `488c579`, plus th
 | 2026-12-06 | R3 Captain self-registration and review (D-A103), migration R2 → R3 | **115 passed, 0 failed, 0 skipped** on PostgreSQL + PostGIS (Docker); live local acceptance 23/23 | same |
 | 2026-12-06 | OpenAPI security and contract headers, local Swagger UI, frontend API integration ([task](../changes/2026-12-06-frontend-api-integration-and-swagger.md)) | **117 passed, 0 failed, 0 skipped**; Flutter and React live client tests against a local API 2/2 each | same |
 | 2026-12-08 | Admin Merchant management (directory, labels and totals, guarded edits, rename, branch orders, copy modes and history) ([task](../changes/2026-12-08-admin-merchant-management.md)) | **138 passed, 0 failed, 0 skipped** on PostgreSQL + PostGIS (Docker); Swagger UI and browser runs on an isolated database | same |
+| 2026-12-09 | Wallet review fixes: exact amount token, exact legacy balances ([task](../changes/2026-12-09-captain-wallet-policy.md#review-fixes-2026-12-09-claude-uncommitted)) | **176 total: 175 passed, 1 failed** (same flaky copy-history test); Finance/migration/contract 54/54; Swagger UI 9 operations | same |
+| 2026-12-09 | Captain wallet Finance slice (D-A109), migration R4 → R5 ([task](../changes/2026-12-09-captain-wallet-policy.md)) | **157 total: 156 passed, 1 failed** (pre-existing flaky copy-history test); wallet + migration 24/24; live isolated API 24/24 | same |
 | 2026-12-06 | R4 Merchant orders, honored quotes, goods amount, display numbers (D-A104–D-A106), migration R3 → R4 ([task](../changes/2026-12-06-merchant-slice-b.md)) | **127 passed, 0 failed, 0 skipped** on PostgreSQL + PostGIS (Docker); React live tests 4/4 against a local API | same |
 
 ## Capabilities

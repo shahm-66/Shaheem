@@ -19,7 +19,8 @@ Status: design only. Generated FK list from the R2 baseline (63 FKs) plus the co
 | One commission debit per order (D-A84) | `UNIQUE (order_id) WHERE entry_type = 'commission_debit'` on `finance.wallet_entries`, plus `UNIQUE (financial_effect_id)` |
 | One credit per recharge (D-A84) | `UNIQUE (recharge_id) WHERE entry_type = 'recharge_credit'` |
 | Ledger sign rules | `CHECK` per `entry_type`: recharge > 0, commission ≤ 0, manual ≠ 0 |
-| Recharge amount positive | `CHECK (amount_fils > 0)`; the resulting-balance ceiling (≤ 5,000) is checked **inside the transaction** after locking the wallet row — not a table CHECK (existing over-cap balances must stay valid) |
+| Admin manual debit and eligibility (D-A109) | The debit is `manual_adjustment` with a negative delta, actor and reason. `balance_fils` can cross −1,000 fils. Eligibility uses `balance_fils > -1000`; keep it out of balance CHECK constraints |
+| Recharge amount positive (D-A109) | `CHECK (amount_fils > 0)` plus checked signed arithmetic inside the wallet transaction. Recharge amount and resulting balance may exceed 5,000 fils |
 | Arrival set once (D-A90) | Application rule under the order row lock (`UPDATE … SET pickup_arrived_at = now() WHERE id = $1 AND pickup_arrived_at IS NULL`); never cleared by reassignment |
 | Commission snapshot pair | `CHECK ((commission_rate_bps_snapshot IS NULL) = (commission_amount_fils_snapshot IS NULL))`, amount ≤ `delivery_fee_fils` |
 | Delivery fee steps | `CHECK (delivery_fee_fils > 0 AND delivery_fee_fils % 500 = 0)` on prices; orders keep their snapshot |
@@ -184,3 +185,21 @@ Read from the migrated database's catalog on 2026-12-06. The migration adds **10
 | Merchant order list | Index `ix_orders_merchant_created` (`merchant_id`, `created_at`) |
 
 Application rules (transactional, not constraints): order creation runs inside the idempotency runner's transaction, locks the quote row `FOR UPDATE`, checks branch, destination, single use and expiry, then re-evaluates current eligibility. The row lock serializes concurrent submissions on one quote, so the second sees the first order and gets `409 quote_already_used`; `uq_orders_quote_id` is the database backstop. Reads by `SH-n`, `n` or UUID always add the owner filter (Merchant: own branch; Captain: own active assignment).
+
+## Implemented R5 (`FinanceWalletR5`)
+
+Read from the migrated database's catalog on 2026-12-09. The migration adds **6 FKs** (53 in total), all `ON DELETE RESTRICT` with explicit names; nothing cascades and no API updates or deletes a ledger row.
+
+| Rule | Implemented constraint |
+|---|---|
+| Recharge references | `fk_wallet_recharges_wallet`, `fk_wallet_recharges_confirmed_by` |
+| Positive recharge, known method, bounded reference | `ck_wallet_recharges_amount_positive`, `ck_wallet_recharges_transfer_method`, `ck_wallet_recharges_reference_length` |
+| Entry references | `fk_wallet_entries_wallet`, `fk_wallet_entries_recharge`, `fk_wallet_entries_order`, `fk_wallet_entries_actor` |
+| Entry kinds and shapes | `ck_wallet_entries_type`, `ck_wallet_entries_recharge_shape`, `ck_wallet_entries_commission_shape`, `ck_wallet_entries_adjustment_shape`, `ck_wallet_entries_reason_length` |
+| One effect per financial identity | `uq_wallet_entries_financial_effect` |
+| One credit per recharge | Partial unique `uq_wallet_entries_recharge` (`recharge_id`) `WHERE recharge_id IS NOT NULL` |
+| One commission debit per order (D-A84) | Partial unique `uq_wallet_entries_commission_order` (`order_id`) `WHERE entry_type = 'commission_debit'` |
+| Ledger history read | Index `ix_wallet_entries_wallet_created` (`wallet_id`, `created_at DESC`) |
+| Signed balance | **No** CHECK on `finance.wallets.balance_fils` (D-A109: negative balances are valid) |
+
+Application rules (transactional, not constraints): each Admin recharge or debit runs inside the idempotency runner's transaction, locks the wallet row `FOR UPDATE`, applies the exact change with an overflow and ±(2^53 − 1) check, inserts the entry (and the recharge), updates `balance_fils` and `updated_at`, and adds one audit event; any failure rolls back everything, including the idempotency record. Different keys on one wallet serialize on the row lock. The work rule `balance_fils > -1000` is application logic in one function (`CaptainWalletRules.AllowsNewWork`); future assignment flows take the order lock, then the wallet lock (`ICaptainWorkEligibility` with `lockWallet: true`).

@@ -5,22 +5,41 @@ import { MemoryRouter } from 'react-router-dom';
 import { useAppStore } from '@/app/state';
 import { useSession } from '@/app/session';
 import { LoginPage } from '@/features/auth/LoginPage';
+import { DemoLoginPage } from '@/features/auth/DemoLoginPage';
+import { setBackendForTests } from '@/app/backend';
+import { fakeSession, wiring } from './backendFakes';
 import { DashboardPage } from '@/features/admin/dashboard/DashboardPage';
 import { scheduledForToday } from '@/application/dashboard';
 
 describe('login brand copy and car', () => {
-  beforeEach(() => useSession.getState().signOut());
+  // The real /login shows its form only with an API configured (since 2026-12-07); a signed-out fake keeps the form check meaningful.
+  beforeEach(() => { useSession.getState().signOut(); setBackendForTests(wiring({ client: fakeSession(null) })); });
+  afterEach(() => setBackendForTests(null));
 
-  it('shows «شهم درايف» and the unvocalized tagline; the old line is gone', () => {
-    render(<MemoryRouter><LoginPage /></MemoryRouter>);
-    expect(screen.getAllByText('شهم درايف').length).toBeGreaterThan(0);
+  // Owner decision 2026-12-08 (D-A108): «DELIVERY» under the SHAHM logo, then the unvocalized tagline,
+  // on both the real (/login) and demo (/demo/login) entries, in the desktop panel and the phone header.
+  it.each([['/login', LoginPage], ['/demo/login', DemoLoginPage]] as const)('%s shows «DELIVERY» under the logo and the unvocalized tagline', async (_path, Page) => {
+    render(<MemoryRouter><Page /></MemoryRouter>);
+    const titles = screen.getAllByText('Delivery'); // shown in capitals by CSS
+    expect(titles).toHaveLength(2); // desktop panel + phone header
+    for (const t of titles) {
+      expect(t).toHaveAttribute('lang', 'en');
+      expect(t).toHaveAttribute('dir', 'ltr');
+      expect(t).toHaveClass('uppercase', 'text-secondary');
+      // Directly beneath the logo: the title follows the logo image in the same lockup.
+      expect(t.previousElementSibling).toHaveAttribute('alt', 'شهم — SHAHM');
+    }
+    expect(screen.queryByText(/Shaheem Delivery|شهم درايف/)).not.toBeInTheDocument();
     const taglines = screen.getAllByText('نوصلها بشهامة ونحفظها بأمانة');
-    expect(taglines.length).toBeGreaterThan(0);
+    expect(taglines).toHaveLength(2);
     // No Arabic tashkeel anywhere in the rendered tagline (U+064B–U+0652, incl. shadda and sukun).
-    for (const t of taglines) expect(t.textContent).not.toMatch(/[ً-ْ]/);
+    for (const t of taglines) {
+      expect(t.textContent).not.toMatch(/[\u064B-\u0652]/);
+      expect(t).toHaveClass('text-secondary');
+    }
     expect(screen.queryByText(/منصة تشغيل التوصيل للأعمال/)).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: 'تسجيل الدخول' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'دخول' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'دخول' })).toBeInTheDocument();
   });
 
   it('keeps the original driving SHAHM car (decorative, behind the copy) and no framed photo', () => {

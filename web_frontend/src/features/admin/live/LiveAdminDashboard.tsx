@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CloudOff, RefreshCw, UserCheck } from 'lucide-react';
+import { CloudOff, Plus, RefreshCw, UserCheck } from 'lucide-react';
 import { useBackend, type BackendWiring } from '@/app/backend';
 import type { ReviewFailure } from '@/application/captainRegistrations';
 import { DEMO_LOGIN, REAL_ADMIN } from '@/app/routes';
@@ -60,7 +60,15 @@ function Dashboard({ backend }: { backend: BackendWiring }) {
 
   return (
     <>
-      <PageHeader title="لوحة التحكم" description="بيانات حية من خادم شهم. تظهر هنا الأقسام المرتبطة بالخادم فقط." />
+      <PageHeader
+        title="لوحة التحكم"
+        description="بيانات حية من خادم شهم. تظهر هنا الأقسام المرتبطة بالخادم فقط."
+        actions={(
+          <Link to={`${REAL_ADMIN}/orders/external/new`} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-bold text-white hover:bg-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary-300">
+            <Plus className="h-4 w-4" aria-hidden /> معاينة التوصيل الخارجي
+          </Link>
+        )}
+      />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <Link
           to={registrationsPath}

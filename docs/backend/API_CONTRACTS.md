@@ -249,9 +249,39 @@ Owner brief `SHAHM_ADMIN_MERCHANT_MANAGEMENT_FOR_CLAUDE.md`; design review [`202
 | Merchant cancel | `POST /api/v1/merchant/orders/{orderId}/cancel` | Merchant (own branch) | `200` | `captain_arrived`, `order_final`, `not_found` (also other branches) | D-A91 |
 | Admin cancel | `POST /api/v1/admin/orders/{orderId}/cancel` | Admin | `200` | `order_final`, `delivered_settlement_undecided` | D-A91; delivered case D-P48 |
 | Confirm scheduled commitment | `POST /api/v1/admin/orders/{orderId}/commitment` | Admin | `200` | `not_scheduled`, `captain_inactive` | D-A92 |
-| Recharge wallet | `POST /api/v1/admin/captains/{captainId}/recharges` | Admin | `201` recharge + new balance | `amount_invalid`, `balance_ceiling_exceeded`, `idempotency_payload_mismatch` | D-A84 resulting balance ≤ 5,000 fils |
+| Recharge wallet | `POST /api/v1/admin/captains/{captainId}/recharges` | Admin | `201` wallet operation receipt | `validation_failed`, `not_found`, `idempotency_conflict` | D-A109 positive verified recharge, including amounts and balances above 5,000 fils. **Implemented local/test (R5)** |
+| Admin wallet debit | `POST /api/v1/admin/captains/{captainId}/debits` | Admin | `201` wallet operation receipt | `validation_failed`, `not_found`, `idempotency_conflict` | D-A109 audited manual adjustment. The balance can be negative and may cross the work threshold. **Implemented local/test (R5)** |
 | Set Captain rating | `PUT /api/v1/admin/captains/{captainId}/rating` | Admin | `200` | `rating_out_of_range` | D-A86, D-A101 |
 | Copy merchant pricing | `POST /api/v1/admin/merchants/{targetId}/pricing/copy` | Admin | `200` changed rows | `same_merchant`, `preview_stale` | D-A95 |
+
+### Captain wallet commands and work eligibility (D-A109)
+
+**Implemented in local/test (2026-12-09, migration `FinanceWalletR5`; not deployed).** `GET /api/v1/admin/captains` and `GET /api/v1/admin/captains/{captainId}` (and the Captain's own `GET /api/v1/captain/profile`) return the signed `walletBalanceFils` and, additively, `walletBalanceFilsExact` — the same stored bigint as signed base-10 text — and, on the Admin reads, the server's balance check `walletAllowsNewWork` (`balance_fils > -1000`; one wallet criterion, not a dispatch authorization or account activation). **Exact balances:** R5 preserves every existing signed `bigint`. A value beyond ±(2^53 − 1) is still written exactly as a JSON number, but a JSON-number client (JavaScript `JSON.parse`) cannot read it exactly, so such clients read the `…Exact` string. Nothing is rounded, clamped or rewritten. The two POST commands need an Admin session and a UUID `Idempotency-Key`. Problem Details use the existing vocabulary, including `invalid_request` (body that cannot bind), `invalid_idempotency_key` and `concurrent_update` (same key still processing). OpenAPI tag «Admin captain wallets», operation ids `RechargeCaptainWallet` and `DebitCaptainWallet`.
+
+| Command | Body | Receipt |
+|---|---|---|
+| Recharge | `{amountFils, transferMethod, externalReference?}` after Admin verifies receipt externally. `transferMethod` ∈ `cliq`, `bank_transfer`, `e_wallet` (implementation choice); reference trimmed, ≤ 100, not unique | `201 {entryId, captainUserId, kind, amountFils, deltaFils, balanceBeforeFils, balanceAfterFils, balanceBeforeFilsExact, balanceAfterFilsExact, walletAllowsNewWork, amountNeededForWorkFils, rechargeId, recordedAt}` with `kind = recharge_credit`. `balanceBeforeFils` can be a preserved legacy value beyond ±(2^53 − 1) (read `balanceBeforeFilsExact`); `balanceAfterFils` is always within the range |
+| Admin debit | `{amountFils, reason}`; reason trimmed, required, ≤ 500 | Same receipt with `kind = manual_adjustment`, `deltaFils = −amountFils`, `rechargeId = null` |
+
+**Accepted amount shape:** `amountFils` is a plain JSON integer literal from 1 to 9,007,199,254,740,991 (OpenAPI `integer`, `int64`, `minimum 1`, `maximum 2^53 − 1`). The server classifies the original token before any numeric conversion, so nothing is narrowed or rounded. The wire amount is a positive whole number of fils for either command. Stored balance and the balance fields are signed. There is no 5,000-fils limit on the amount or the resulting balance, and neither the balance nor the work threshold caps a debit. `captainUserId`, `deltaFils`, `walletAllowsNewWork`, `amountNeededForWorkFils` and `rechargeId` are additive to the planned receipt.
+
+| Field error (`400 validation_failed`) | When |
+|---|---|
+| `amountFils: amount_required` | missing or JSON `null` |
+| `amountFils: amount_not_integer` | a fraction or exponent literal, even when its value is whole: `1000.5`, `1000.0`, `1000.00000000000000000000000001`, `1e3` (never rounded) |
+| `amountFils: amount_must_be_number` | a quoted value (`"1000"`), boolean, array or object |
+| `amountFils: amount_must_be_positive` | `0`, `-0` or negative |
+| `amountFils: amount_out_of_range` | above 2^53 − 1 (9,007,199,254,740,991), the largest integer a JSON-number client holds exactly |
+| `amountFils: balance_out_of_range` | the resulting balance would leave ±(2^53 − 1); checked under the wallet lock, nothing written |
+| `transferMethod: transfer_method_required` / `transfer_method_invalid` | blank / unknown value |
+| `externalReference: external_reference_too_long`, `reason: reason_required` / `reason_too_long` | length rules above |
+| `captainId: captain_id_invalid` | route id is not a UUID |
+
+`404 not_found`: no wallet for that Captain. Both commands share one idempotency command type, and the fingerprint holds the operation kind, Captain, amount and method/reference or reason. The same key with the same payload replays the stored receipt (`Idempotent-Replayed: true`). The same key reused for another amount, reason, Captain or the other operation returns `409 idempotency_conflict`. Each success writes, in one transaction: the wallet row locked `FOR UPDATE`, one `finance.wallet_entries` row (plus one `finance.wallet_recharges` row for a recharge), the balance update and one audit event (`wallet.recharged` / `wallet.debited`, with entry, kind, amounts and before/after balances; the debit reason is the audit reason). Any failure rolls back all of it, including the idempotency record. A body that is not valid JSON, or an unexpected type for the other fields, still gives `invalid_request`. Every amount refusal happens before the idempotency record, so no balance, ledger, audit or replay row is written.
+
+Work eligibility reuses actual balance and requires **`balance_fils > -1000`**. The server rule lives in one place (`CaptainWalletRules.AllowsNewWork`), and `ICaptainWorkEligibility.CheckWalletAsync(captainUserId, lockWallet)` is the check offer, acceptance, manual assignment and scheduled activation must call (with the lock, after the order lock) once those flows exist; no dispatch or assignment route exists yet. In a future eligibility/assignment contract, use a typed `wallet_balance_blocked` reason under the existing `not_eligible` pattern. Give the affected Captain their own balance and the amount needed to reach −999 fils, when safe to represent. Re-evaluate before new assignment under lock. A started trip still uses its assigned-owner transitions, and Merchant responses carry no wallet information. [D-A109 designs and tests](../changes/2026-12-09-captain-wallet-policy.md).
+
+**Review status.** Codex verified the exact JSON amount validation and signed balance fields and closed the local Finance review on 2026-12-09. The Admin wallet page is read-only. [Final verification](../changes/2026-12-09-captain-wallet-policy.md#codex-final-verification-2026-12-09).
 
 ### Reads, lookups and previews (proposed; no `Idempotency-Key`, no writes)
 
@@ -273,7 +303,7 @@ There is **no** Captain decline/reject/cancel command and **no** pickup PIN endp
 | Orders | ~~`POST /merchant/orders` (C6 `expectedFeeFils` open)~~ — implemented in R4 with a server quote instead (D-A104, C6 superseded for quoted orders); Admin order lists still proposed | D-A88, D-A95, D-A104 |
 | Dispatch | private offer, release queued order, queue, settings, broadcast | D-A93; values D-P46 |
 | Tracking | `PUT /captain/location` (no idempotency key; late or duplicate samples are ignored), `PUT/GET /captain/availability`, `GET …/pickup-route` | D-A57, D-A96; E8/C7 open |
-| Finance | recharges list, wallet entries, commission get/set | D-A84; D-P38, D-P41, D-P47 |
+| Finance | recharges list, wallet entries, commission get/set | D-A84 and D-A109. D-P47 remains open |
 | Identity extras | `PUT /captain/push-registration`, `POST/GET /captain/account/deletion-request` | D-A72, D-A78; D-P39 |
 | Operations | audit, alerts, dashboard | D-P52 (alert detail open) |
 

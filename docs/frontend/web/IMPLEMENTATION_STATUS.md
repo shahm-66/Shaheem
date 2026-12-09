@@ -1,6 +1,22 @@
-# Web implementation status (2026-12-08)
+# Web implementation status (2026-12-09)
 
-Branch `merge/yousef-omar`. Latest verification (2026-12-08, live Admin Merchant management): `npx tsc --noEmit` passed; `npm test` → **878 passed, 1 failed** (the pre-existing brand-copy test), 5 skipped (opt-in live tests); `npm run build` passed; coverage without the brand test 96.08 / 93.77 / 96.58 / 98.07; browser run against an isolated local API passed. Log: [`../../quality/VERIFICATION.md`](../../quality/VERIFICATION.md).
+**D-A109 (2026-12-09).** The live `/admin/wallets` «محافظ الكباتن» is implemented **read-only** (server balances with three decimals, the server's work badge, refresh). Recharge and debit controls wait for Codex to accept the Finance slice. The current demo wallet remains a dated baseline. [Wallet record](../../changes/2026-12-09-captain-wallet-policy.md).
+
+**Commission settings card (2026-12-09).** The real `/admin/settings` shows «إعدادات العمولة» read-only: unavailable status and one fixed example at the default rate; the commission API does not exist yet. `npm test` → **923 passed, 0 failed**, 5 skipped; build passed; coverage 92.49 / 91.54 / 94.04 / 93.88; RTL browser check at 1280/375 px against an isolated API passed. [Task record](../../changes/2026-12-09-admin-commission-settings.md)
+
+Branch `merge/yousef-omar`. Login brand (2026-12-08, D-A108): «DELIVERY» under the logo on `/login` and `/demo/login`; `npm test` → **905 passed, 0 failed**, 5 skipped (the long-standing `login-dashboard-brand` failure is resolved by the approved wording); build passed; browser check at 375/768/1280 px and two short landscape viewports passed. [Task record](../../changes/2026-12-08-login-brand-delivery.md).
+
+Delivery areas header (2026-12-08, D-A107, demo): one «إضافة حزمة مناطق» header action; `ZoneDialog` keeps edit and subdivision modes only; `npm test` → **903 passed, 1 failed** (pre-existing brand test), 5 skipped; build passed; RTL browser check at 1280/375 px passed. [Task record](../../changes/2026-12-08-delivery-areas-top-level-add.md).
+
+Price-copy review UI (2026-12-08, approved option 1): `LiveCopyPricingDialog` + new `CopyPlanReview`; `npx tsc --noEmit` passed; `npm test` → **892 passed, 1 failed** (the same pre-existing brand-copy test), 5 skipped; `npm run build` passed; coverage without the brand test 92.39 / 91.34 / 93.95 / 93.80; Arabic RTL browser run at 1280 px and 375 px against an isolated API passed. [Task record](../../changes/2026-12-08-merchant-price-copy-design.md).
+
+Verification for live Admin Merchant management (2026-12-08): `npx tsc --noEmit` passed; `npm test` → **878 passed, 1 failed** (the pre-existing brand-copy test), 5 skipped (opt-in live tests); `npm run build` passed; coverage without the brand test 96.08 / 93.77 / 96.58 / 98.07; browser run against an isolated local API passed. Log: [`../../quality/VERIFICATION.md`](../../quality/VERIFICATION.md).
+
+## Changed on 2026-12-08 — Selective Omar web integration ([task](../../changes/2026-12-08-omar-web-interface-integration.md))
+
+- `/admin/orders/external/new` is a protected preview reached from the real Admin dashboard. It reads the current Merchant directory and branch pricing through the existing Admin port.
+- Google Maps and Places are optional, scoped to the preview. With no key, the preview displays the map availability message. Order submission and dispatch are unavailable.
+- Existing server auth, orders, pricing, the demo routes and Flutter keep their current scope. See the [verification log](../../quality/VERIFICATION.md) for this port's runs.
 
 ## Changed on 2026-12-08 — Live Admin Merchant management ([task](../../changes/2026-12-08-admin-merchant-management.md))
 
@@ -59,7 +75,7 @@ Branch `merge/yousef-omar`. Latest verification (2026-12-08, live Admin Merchant
  ([task](../../changes/2026-12-06-selective-web-integration-omar.md))
 
 - **Ported:** the «أسعار التجار» priced-zone filters (`application/merchantPricingFilters.ts`, a376dd1). The page has a labelled filter card, «عدد المناطق المسعّرة» من/إلى with inline validation, an invalid range that is not applied, and «مسح الفلاتر» that leaves the name search alone. Tests: `tests/unit/application/merchant-pricing-filters.test.ts` and `tests/unit/features/merchant-pricing-filters.test.tsx`.
-- **Not ported** (reasons in the task record): one-step price copy, removal of «منطقة جديدة» and the `outline-primary` button, and the login «Delivery» lockup.
+- **Deferred in this historical pass.** Later reviews verified the [price-copy review UI](../../changes/2026-12-08-merchant-price-copy-design.md), [single bundle header](../../changes/2026-12-08-delivery-areas-top-level-add.md) and [DELIVERY login brand](../../changes/2026-12-08-login-brand-delivery.md).
 - `npm test`: 750 passed, 1 failed (the brand test, unchanged from the baseline), 2 skipped.
 
 ## Changed on 2026-12-06 — shared API layer ([task](../../changes/2026-12-06-frontend-api-integration-and-swagger.md))

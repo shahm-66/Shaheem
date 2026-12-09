@@ -2,6 +2,169 @@
 
 Record actual runs only, with the date, the command and the result. Planned checks are labelled as planned.
 
+## 2026-12-09 — Real Admin settings: commission card
+
+[Task record](../changes/2026-12-09-admin-commission-settings.md). Isolated ports and scratch database as in the wallet entries below; the user's API on 5147 was not touched.
+
+| Check | Command / method | Result |
+|---|---|---|
+| Focused | From `web_frontend/`: `npx vitest run tests/unit/features/admin-live-commission-settings.test.tsx` | **5 passed** |
+| Web | `npm test`, `npm run build`, `npm run coverage` | **923 passed, 0 failed, 5 skipped**; build OK; coverage 92.49 / 91.54 / 94.04 / 93.88 |
+| Browser | Headless Chrome (CDP 9334) → Vite 5199 → API 5151, scratch DB `shahm_commission_ui`, synthetic Admin via `/login` | 1280 and 375 px: RTL, no horizontal scroll, card inside viewport, three example rows, nothing focusable in the card; Tab reaches sign-out (visible ring), Enter opens / Escape closes the confirmation; sign-out → `/login`; no secret in storage; no console errors |
+| Precision (reproduction only) | Node, same expressions as `commissionFils` / `formatMoneyExact` vs BigInt | `commissionFils(9007199254740967, 2000)` one fils high; `MAX_SAFE_INTEGER` fils formatted one fils low — recorded, not fixed |
+| Cleanup | logs grep; drop DB; remove secret files | 0 credential matches; DB dropped; ports free; container stopped |
+
+## 2026-12-09 — Codex verification of the FinanceWalletR5 review fixes
+
+[Final verification](../changes/2026-12-09-captain-wallet-policy.md#codex-final-verification-2026-12-09).
+
+| Check | Command / method | Result |
+|---|---|---|
+| JSON binding and work threshold | Reflection against the local Debug API assembly. Deserialized streamed JSON into the two compiled request DTOs with `JsonSerializerOptions.Web` and ran the compiled amount validator and work rule. | **32/32** binding and validation cases. The rule blocked −1,001 and −1,000 fils and allowed −999 fils. |
+| Web | From `web_frontend`, `vitest run --configLoader runner` on Node 24.14.1 and `tsc --noEmit`. | **918 passed, 5 skipped, 0 failed** at the reviewed snapshot. TypeScript passed. |
+| Class Diagram | Parsed the draw.io XML. Validated card bounds, local connector references and navigation. | All 134 pages retained. |
+
+The live Swagger UI, browser and PostgreSQL integration checks below were run by Claude Code.
+
+## 2026-12-09 — Captain wallet review fixes (D-A109)
+
+[Review fixes](../changes/2026-12-09-captain-wallet-policy.md#review-fixes-2026-12-09-claude-uncommitted). Same environment and secret handling as the Finance slice entry below; the user's API on 5147 was not touched.
+
+| Check | Command / method | Result |
+|---|---|---|
+| Finance, migration, contract, Captain admin | From `backend/`: `SHAHM_TEST_POSTGRES=… dotnet test tests/Integration --filter "FullyQualifiedName~WalletTests\|FullyQualifiedName~MigrationTests\|FullyQualifiedName~ContractTests\|FullyQualifiedName~CaptainAdminTests"` | **54 passed, 0 failed** |
+| Full backend suite | `SHAHM_TEST_POSTGRES=… dotnet test tests/Integration` | **176 total: 175 passed, 1 failed** — the known flaky `Copy_modes_are_bound_to_the_preview…` (documented separately) |
+| Mutation | Whole-valued fractions/exponents narrowed through `decimal` again | 4 raw-literal rows fail (`1000.0`, `1000.00000000000000000000000001`, `1e3`, `1E+3`); restored |
+| Web | From `web_frontend/`: `npm test`, `npm run build`, `npm run coverage` | **918 passed, 5 skipped**; build OK; coverage 92.49 / 91.54 / 94.04 / 93.88 |
+| Swagger UI (real clicks; headless Chrome, CDP 9334) | API on `http://localhost:5151`, scratch DB `shahm_wallet_fix`, bootstrapped synthetic Admin, Captains created by API, one legacy balance set by SQL | 9 operations: 5 × 201 with receipts and exact strings (including one replay with `Idempotent-Replayed: true`), 4 × 400 (`amount_not_integer` ×3, `amount_must_be_number`); DB state matched the receipts; no idempotency record for refusals |
+| Browser | Vite 5199 → API 5151, real `/login` | `/admin/wallets`: 6 rows incl. `-9,223,372,036,854,775.808 د.أ`; no write buttons; storage empty |
+| Logs and cleanup | grep API and Vite logs | 0 credential matches; scratch DB dropped, secrets deleted, ports free, container stopped |
+
+## 2026-12-09 — Codex review of FinanceWalletR5
+
+[Findings and acceptance cases](../changes/2026-12-09-captain-wallet-policy.md#codex-implementation-review-2026-12-09).
+
+| Check | Observed result |
+|---|---|
+| Web and TypeScript | Node 24.14.1, `vitest run --configLoader runner` and `tsc --noEmit` → **914 passed, 5 skipped** and clean typecheck. |
+| Fractional amount | Deserialized each compiled DTO using ASP.NET web JSON defaults and called `ValidateAmount` from the compiled API. Raw and quoted `1000.00000000000000000000000001` passed as 1,000 whole fils on both commands. Binding/validation reproduction only. |
+| Legacy balance | Called the real web parser and adapter with one normal and one unsafe `bigint` balance. The entire read returned `malformed`. |
+| R5 SQL and diagrams | Applied reviewed R1–R5 SQL on a disposable PostGIS container and queried the catalog → **29 tables, 202 columns, 53 FKs, 0 non-RESTRICT**. Verified working draw.io XML, page links, bounds and connectors. |
+| Independent integration attempt | Synthetic Admin bootstrap stalled before authentication. The xUnit host timed out building `IHost`. No independent authenticated HTTP run or Swagger clicks completed. Review container removed. |
+
+## 2026-12-09 — Captain wallet Finance slice (D-A109)
+
+[Task record](../changes/2026-12-09-captain-wallet-policy.md#implementation-result-2026-12-09-claude-uncommitted-for-codex-review). macOS (Darwin 25.6), .NET 10, Node 24.14.1, PostGIS container `shahm-pg-postgis-test` on 127.0.0.1:55433 (Docker Desktop started for this run). Passwords and the connection string were kept in mode-600 scratch files, never printed, and deleted afterwards. The user's API on 5147 was not touched.
+
+| Check | Command / method | Result |
+|---|---|---|
+| Wallet + migration tests | From `backend/`: `SHAHM_TEST_POSTGRES=… dotnet test tests/Integration --filter "FullyQualifiedName~WalletTests\|FullyQualifiedName~MigrationTests"` | **24 passed, 0 failed** |
+| Full backend suite | `SHAHM_TEST_POSTGRES=… dotnet test tests/Integration` (two runs) | **157 total: 156 passed, 1 failed** both times. The failure is the pre-existing, intermittent `AdminMerchantManagementTests.Copy_modes_are_bound_to_the_preview…` (frozen fake clock → tie in `OccurredAt DESC, Id`; 1 of 4 isolated reruns failed). `ContractTests` 7/7 after adding the two paths. `tests/Architecture` has no project |
+| Mutation checks | Rule changed to `>=`; `FOR UPDATE` removed from the command lock | 2 tests fail (−1,000 boundary, recovery); the concurrent-debit chain test fails. Both restored |
+| Isolated API | Scratch DB `shahm_wallet_d109` migrated R1→R5, `bootstrap-admin --password-stdin`, API in Development on `http://localhost:5151`; scenario script by HTTP | **24/24**: 6.000 on +4.000 → 10.000; 12.000 debit from 10.000 → −2.000 (`manual_adjustment`, needs 1.001); −1.001 / −1.000 blocked, −0.999 and 0 allowed (receipt and list); Captain token 403, anonymous 401; same-key replay (`Idempotent-Replayed: true`, same entry); conflicts for other amount, other kind, other Captain; 6 concurrent debits → one serialized chain to −4.200; `amount_not_integer`, `amount_must_be_positive`, `amount_out_of_range` (2^53), `transfer_method_invalid`, `reason_required`, `balance_out_of_range`, `not_found` |
+| Ledger and audit | `psql` on the scratch DB | 8 `manual_adjustment` (Σ −17,700), 7 `recharge_credit`, 7 recharge rows; 8 `wallet.debited` + 7 `wallet.recharged` audit events |
+| OpenAPI / Swagger UI | `/openapi/v1.json`; headless Chrome `--dump-dom /swagger/index.html` | `RechargeCaptainWallet`, `DebitCaptainWallet` with `201/400/401/403/404/409/413/415/503`, `Idempotency-Key` header; receipt schema fields as documented; `AdminCaptainDto.walletAllowsNewWork`. Tag «Admin captain wallets» rendered; no load error. "Try it out" not clicked by hand |
+| API log | grep for password / bearer / token patterns | 0 matches |
+| Rollback | `WalletTests` trigger on `finance.wallet_entries` for one wallet | 500 without detail; balance, entries, audit and idempotency record unchanged; same key then succeeds |
+| Web | From `web_frontend/`: `npm test`, `npm run build`, `npm run coverage` | **914 passed, 5 skipped**; build OK; coverage 92.44 / 91.45 / 94.02 / 93.87 (floors unchanged) |
+| Browser | Vite `--port 5199` with `VITE_SHAHM_API_BASE_URL=http://localhost:5151` (process env; `.env.local` untouched), headless Chrome CDP 9334, real `/login` | `/admin/wallets` reached from the sidebar; 4 rows equal to the server (−4.200, 9,007,199,254,740.991, 0.000, −1.500 د.أ), balances in `dir="ltr"`, no recharge/debit button, local and session storage empty |
+| Flutter | From `mobile_frontend/`: `flutter analyze`, `flutter test` (no Flutter code changed; the app consumes no wallet endpoint yet) | No issues; **1,141 passed, 2 skipped** |
+| ERD | `generate_implemented_erd.py` on throwaway DB `shahm_erd_r5` | 29 tables, 202 columns, 53 FKs, 0 non-RESTRICT; well-formed XML; not opened in draw.io |
+| Cleanup | — | Scratch DBs dropped, password files deleted, ports 5151/5199/9334 free, container stopped |
+
+**Not run:** stale-offer and active-trip scenarios (no dispatch routes exist); hosted or Staging run; Swagger clicks by hand.
+
+## 2026-12-09 — Captain wallet policy (D-A109)
+
+[Task record](../changes/2026-12-09-captain-wallet-policy.md). This was a documentation and diagram update. Finance integration and Swagger checks are planned in the task record.
+
+| Check | Result |
+|---|---|
+| Existing web baseline | Node 24.14.1, `node node_modules/vitest/vitest.mjs run --configLoader runner` from `web_frontend` → **905 passed, 5 skipped**. This does not exercise the new policy. |
+| Editable diagrams | Parsed both draw.io files and checked new card bounds, connector targets, page IDs and links. Class Diagram 134 pages and ERD 16 pages. Existing pages were preserved apart from the contents links. No draw.io visual pass. |
+| Dated backend package | `shasum -a 256 -c SHA256SUMS.txt` in `backend/shahm/docs` → 38 matched and one pre-existing mismatch for `05_DECISIONS_AND_REVIEWS.md`. Its working-tree SHA-256 equals the Git `HEAD` version. The active addendum lives outside the manifest. |
+
+## 2026-12-08 — Login brand: «DELIVERY» under the logo (D-A108)
+
+[Task record](../changes/2026-12-08-login-brand-delivery.md). Node 24.14.1. Presentation-only change; no backend change.
+
+| Check | Command and result |
+|---|---|
+| Baseline (Codex) | `login-dashboard-brand`, `admin-login`, `merchant-live` → 57 passed, 1 failed (the «شهم درايف» assertion) |
+| Focused suites | From `web_frontend/`: `npx vitest run tests/unit/features/login-dashboard-brand.test.tsx tests/unit/features/admin-login.test.tsx tests/unit/features/merchant-live.test.tsx` → **59 passed** (the brand test now runs once per entry) |
+| Typecheck and build | `npx tsc --noEmit` → passed; `npm run build` → passed |
+| Full web suite | `npm test` → **905 passed, 0 failed, 5 skipped** |
+| Browser (Arabic RTL) | Vite on 5199, headless Chrome (throwaway profile). `/login` and `/demo/login` at 375×812, 768×1024, 1280×900, 1024×500 (short landscape, desktop panel) and 740×360 (phone landscape, phone header). In all 10: «DELIVERY» (text-transform uppercase) directly under the logo and centred on it, the tagline below it and fully in view, both `rgb(38, 61, 52)`, the title `ltr` in an `rtl` page, logo alt «شهم — SHAHM», no horizontal overflow; at ≥768 px the lockup sits inside the panel. Links: `/login` → «دخول التجار» `/merchant/connect` and «النسخة التجريبية» `/demo/login`; `/demo/login` → «العودة إلى تسجيل الدخول» `/login`. Demo tab order from the auto-focused username: password, show password, forgot password, «دخول», demo tools, back link, then the preview-only background switcher («الافتراضي» shown active). Reduced motion: title and car animations `none` (normal: `rise`, `shahm-car-drive`). Console errors: 0 |
+| API coverage | `web_frontend/.env.local` points to `http://localhost:5149`, an API started outside this session (PID 89546). `/login` therefore ran its usual session check there; with no session it showed the form. No sign-in or write was made; 5147 untouched |
+| Cleanup | Stopped Vite and Chrome; deleted the Chrome profile |
+
+## 2026-12-08 — Delivery areas: one header action (D-A107)
+
+[Task record](../changes/2026-12-08-delivery-areas-top-level-add.md). Node 24.14.1, demo route only (local store; no API or database).
+
+| Check | Command and result |
+|---|---|
+| Baseline (Codex) | 41 tests across `areas-captains-2026-12-02.test.tsx`, `area-bundle.test.ts`, `owner-ui-2026-11-25.test.tsx` |
+| Focused suites | From `web_frontend/`: `npx vitest run tests/unit/features/areas-captains-2026-12-02.test.tsx tests/unit/application/area-bundle.test.ts tests/unit/features/owner-ui-2026-11-25.test.tsx` → **43 passed** (2 new; header assertion updated) |
+| Typecheck and build | `npx tsc --noEmit` → passed; `npm run build` → passed |
+| Full web suite | `npm test` → **903 passed, 1 failed, 5 skipped**; the failure is the pre-existing `login-dashboard-brand` test |
+| Browser (Arabic RTL) | Vite on 5199, headless Chrome (throwaway profile), demo Admin via «الدخول كـالإدارة», `/demo/admin/areas` at 1280 px and 375 px. **Results:** RTL; the header held exactly one button, «إضافة حزمة مناطق», with the primary fill; no page overflow on the page or in the dialog; a one-area bundle with aliases and notes passed review and was created; focusing the new row's «إضافة تفرع إلى …» and «تعديل …» and pressing Enter opened «تفرع جديد» and «تعديل المنطقة», and Escape closed them; console errors: 0. The script's first keyboard attempt targeted «خلدا», which was hidden by the post-create governorate filter; rerun on the new row |
+| Cleanup | Stopped Vite and Chrome; deleted the Chrome profile. 5147 and 5149 (processes outside this session) untouched |
+
+## 2026-12-08 — Merchant price-copy late commit responses
+
+[Change record](../changes/2026-12-08-merchant-price-copy-design.md). Node 24.14.1, mocked Admin port only.
+
+| Check | Command and result |
+|---|---|
+| Typecheck | From `web_frontend/`: `npx tsc --noEmit` → passed |
+| Focused suites | `npx vitest run tests/unit/features/admin-merchants.test.tsx tests/unit/infrastructure/data/api/admin-merchants-api.test.ts tests/unit/infrastructure/data/api/admin-merchants-repository.test.ts` → **59 passed** (31 + 4 + 24) |
+| Regression check | Ownership check removed alone → only the retry-key test failed; lifecycle check removed alone → only the return-to-A test failed; both restored → all pass |
+| Full web suite | `npm test` → **901 passed, 1 failed, 5 skipped**; the failure is the pre-existing `login-dashboard-brand` test |
+
+## 2026-12-08 — Merchant price-copy review fixes
+
+[Review fixes](../changes/2026-12-08-merchant-price-copy-design.md). Node 24.14.1, mocked Admin port only (no API, database or browser run).
+
+| Check | Command and result |
+|---|---|
+| Typecheck | From `web_frontend/`: `npx tsc --noEmit` → passed |
+| Focused suites | `npx vitest run tests/unit/features/admin-merchants.test.tsx tests/unit/infrastructure/data/api/admin-merchants-api.test.ts tests/unit/infrastructure/data/api/admin-merchants-repository.test.ts` → **57 passed** (29 + 4 + 24) |
+| Regression check | With the old behaviour temporarily restored in both components, 8 tests failed (the 7 new regression tests and the updated summary test); after restoring the fix, all 29 feature tests pass |
+| Full web suite | `npm test` → **899 passed, 1 failed, 5 skipped**; the failure is the pre-existing `login-dashboard-brand` test |
+
+## 2026-12-08 — Merchant price-copy review UI
+
+[Task record](../changes/2026-12-08-merchant-price-copy-design.md). Node 24.14.1, branch `merge/yousef-omar`, uncommitted. Isolated API on 5151 (5147 and 5149 belong to processes outside this session and were left untouched), Vite on 5199, headless Chrome on 9334 with a throwaway profile, scratch database `shahm_copy_e2e` on the test PostGIS container (55433).
+
+| Check | Command and result |
+|---|---|
+| Focused suites | From `web_frontend/`: `npx vitest run tests/unit/features/admin-merchants.test.tsx tests/unit/infrastructure/data/api/admin-merchants-api.test.ts tests/unit/infrastructure/data/api/admin-merchants-repository.test.ts` → **50 passed** (22 + 4 + 24; 7 new feature tests) |
+| Typecheck | `npx tsc --noEmit` → passed |
+| Full web suite | `npm test` → **892 passed, 1 failed, 5 skipped**. The failure is the pre-existing `login-dashboard-brand` test, which still cannot find «شهم درايف» |
+| Coverage | `npx vitest run --coverage --exclude tests/unit/features/login-dashboard-brand.test.tsx` → 92.39 / 91.34 / 93.95 / 93.80. The thresholds are met; the earlier 96% figure predates the imported external-delivery code |
+| Build | `npm run build` → passed (existing chunk-size warning) |
+| Lint | `npx eslint …` → cannot run: no ESLint configuration in `web_frontend` (pre-existing) |
+| Scratch setup | `CREATE DATABASE shahm_copy_e2e`; `dotnet ef database update`; `bootstrap-admin --password-stdin` with a mode-600 synthetic password; API with `ASPNETCORE_ENVIRONMENT=Development --urls http://localhost:5151`; `VITE_SHAHM_API_BASE_URL=http://localhost:5151 npx vite --port 5199` |
+| Browser (Arabic RTL, real API) | The CDP script seeded the design record's example through the API, then ran the live dialog. **Results:** `dir` is RTL. At 1280 px, «إكمال الناقص فقط» showed 1 new and 2 kept, Enter opened the detail, and the commit closed the dialog. A mode change cleared the preview. «استبدال الأسعار المختلفة» showed 2 updated and 1 unchanged, with the stop-orders warning; confirmation stayed disabled until approval, then the commit succeeded. The history row appeared. **Server state afterwards:** Khalda 3.000 active; Abdoun 2.000 active and covered (target-only, untouched); Marj 2.500 active and still uncovered; Jubeiha 3.000 inactive, covered, not orderable. History rows were `overwrite` 0/2/1/0 and `fill_missing` 1/0/0/2. At 375 px the zero-write preview showed its message with confirmation disabled, Enter opened the detail, the page did not overflow and the dialog fitted. Storage held no token or password. Console errors: 0 |
+| Logs | Fixed-string search for both synthetic passwords in the API, Vite and Chrome logs and the script output → 0 matches |
+| Cleanup | Stopped the API (5151), Vite and Chrome; `DROP DATABASE shahm_copy_e2e WITH (FORCE)`; deleted the password files, API log and Chrome profile |
+
+
+## 2026-12-08 — Selective Omar web interface integration
+
+[Task record](../changes/2026-12-08-omar-web-interface-integration.md). Node 24.14.1, current local Admin session and API, no database or API source change.
+
+| Check | Method and result |
+|---|---|
+| Source reference | `git ls-remote --exit-code origin refs/heads/Omar-Shaheem` matched the local source object `56655d8`. |
+| Web baseline | In `web_frontend`, `node node_modules/vitest/vitest.mjs run --configLoader runner`: 881 passed, 1 failed, 5 skipped. Failure is the known «شهم درايف» assertion. |
+| Web after port | Same test command: 885 passed, 1 failed, 5 skipped. Four new feature tests cover the real guard, explicit choice and bounded search, missing pickup and Google configuration, displayed server fee, cleared area confirmation and disabled order creation. |
+| Typecheck and build | `node node_modules/typescript/bin/tsc --noEmit` and `node node_modules/vite/bin/vite.js build --configLoader runner --outDir /tmp/shahm-omar-web-dist-final-20261208` passed. The preview has a 15.00 kB lazy bundle. The main chunk still triggers Vite's 500 kB advisory. |
+| Coverage | Same test runner with `--coverage --exclude tests/unit/features/login-dashboard-brand.test.tsx --coverage.reportsDirectory /tmp/shahm-omar-coverage-20261208`: 882 passed, 5 skipped. Statements 92.39%, branches 91.34%, functions 93.95%, lines 93.80%. Configured floors passed. |
+| Browser preview | Opened `/admin/orders/external/new` with a real Admin session and verified empty search, Google missing-key notice, disabled creation and zero console errors. At width 375 px, RTL document and content were both 375 px. The map with a configured key was exercised with a mock in the feature tests; no real Google Maps key was configured for this run. |
+| Diagrams and scope | XML and navigation checked for both editable diagrams. `git diff --check` clean. The API code, database migrations and Flutter sources did not change. |
+
 ## 2026-12-08 — Live Admin Merchant management (task [`../changes/2026-12-08-admin-merchant-management.md`](../changes/2026-12-08-admin-merchant-management.md))
 
 **Environment:**

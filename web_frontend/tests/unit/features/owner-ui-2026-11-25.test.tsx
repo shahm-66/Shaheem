@@ -71,8 +71,10 @@ describe('6 · «مسار توصيل جديد» is gone from مناطق التو
     inRouter(<ServiceAreasPage />);
     expect(screen.queryByRole('button', { name: /مسار توصيل جديد/ })).not.toBeInTheDocument();
     expect(screen.queryByText(/مسارات التوصيل/)).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'منطقة جديدة' })).toBeInTheDocument();
+    // One header action since D-A107 (2026-12-08): the bundle button; no standalone top-level create.
     expect(screen.getByRole('button', { name: 'إضافة حزمة مناطق' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'منطقة جديدة' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^منطقة/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'استيراد مناطق' })).not.toBeInTheDocument();
   });
 });

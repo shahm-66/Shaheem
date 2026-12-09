@@ -1,4 +1,6 @@
-# Schema overview (proposed; R1, R2 and R3 subsets implemented)
+# Schema overview (proposed; R1–R5 subsets implemented)
+
+**D-A109 (2026-12-09) — Finance design.** The signed `finance.wallets.balance_fils` represents zero, positive and negative balances. Finance implements the approved threshold. Dispatch and assignment integration is planned. The target recharge and ledger tables were implemented in migration `FinanceWalletR5` (2026-12-09, local/test; section below). [Wallet task record](../changes/2026-12-09-captain-wallet-policy.md).
 
 **32 storage tables + 6 read models** — the R2 starting point, unchanged in count by the 2026-12-02 alignment (three columns were added, no table). The editable ERD R3 in [`erd/`](erd/README.md) shows the same 32 + 6 and 63 FKs. The number is not a target: add a table only for a proven need.
 
@@ -54,6 +56,17 @@ The fourth migration, `20261206170449_OrdersR4`, adds **3 tables** in schema `or
 | **New column (D-A106)** | `auth.users.user_number` | Stable display number, backfilled for existing users by creation order from 1001 |
 
 Sequences `orders.order_number_seq` (10001) and `auth.user_number_seq` (1001). Details: [`DATA_DICTIONARY.md` → Implemented R4](DATA_DICTIONARY.md#implemented-r4-ordersr4--orders-subset-quotes-assignments-display-numbers) and [`RELATIONSHIPS_AND_CONSTRAINTS.md` → Implemented R4](RELATIONSHIPS_AND_CONSTRAINTS.md#implemented-r4-ordersr4).
+
+## Implemented subset — migration `FinanceWalletR5` (2026-12-09, local/test)
+
+The fifth migration, `20261209122231_FinanceWalletR5`, adds **2 tables** in schema `finance` (29 tables in total, 202 columns, 53 FKs — all RESTRICT) for D-A109 Admin recharges and debits. R1–R4 and their reviewed SQL are unchanged; no existing column changed. Applied only to disposable local databases. Editable diagram: [`erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-09_R5-finance-wallet.drawio`](erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-09_R5-finance-wallet.drawio). Reviewed SQL: `backend/shahm/Platform/Persistence/Migrations/sql/FinanceWalletR5.idempotent.sql` (apply after the R4 file).
+
+| Group | Table | Relation to the design |
+|---|---|---|
+| **Designed** | `finance.wallet_recharges` | As designed; `transfer_method` limited to `cliq`, `bank_transfer`, `e_wallet`; reference ≤ 100 and not unique |
+| **Designed** | `finance.wallet_entries` | As designed (append-only ledger, three kinds, shape checks, one commission per order); `reason` ≤ 500. Before/after balances live in the receipt and audit, not in columns. Only recharges and Admin debits write it; commission posting comes with delivery completion |
+
+Details: [`DATA_DICTIONARY.md` → Implemented R5](DATA_DICTIONARY.md#implemented-r5-financewalletr5--wallet-recharges-and-ledger) and [`RELATIONSHIPS_AND_CONSTRAINTS.md` → Implemented R5](RELATIONSHIPS_AND_CONSTRAINTS.md#implemented-r5-financewalletr5).
 
 ## Storage tables (design)
 

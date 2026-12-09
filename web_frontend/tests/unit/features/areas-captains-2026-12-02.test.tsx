@@ -94,6 +94,54 @@ describe('«إضافة حزمة مناطق»', () => {
   });
 });
 
+describe('one header action for top-level areas (D-A107, 2026-12-08)', () => {
+  it('a single area with aliases and notes is added through the bundle and shown in its governorate', async () => {
+    const user = userEvent.setup();
+    inRouter(<ServiceAreasPage />);
+    await user.type(screen.getByLabelText('بحث في المناطق والتفرعات'), 'لا شيء يطابق');
+    await user.click(screen.getByRole('button', { name: 'إضافة حزمة مناطق' }));
+    await user.selectOptions(within(dialog()).getByLabelText(/المحافظة/), 'amman');
+    await user.type(within(dialog()).getByLabelText(/^اسم المنطقة/), 'الروابي');
+    await user.type(within(dialog()).getByLabelText(/^أسماء بديلة/), 'Rawabi، روابي');
+    await user.type(within(dialog()).getByLabelText(/^ملاحظات/), 'قرب الدوار');
+    await user.click(within(dialog()).getByRole('button', { name: 'إنشاء' }));
+    expect(screen.getByRole('heading', { name: 'مراجعة حزمة المناطق' })).toBeInTheDocument();
+    await user.click(within(dialog()).getByRole('button', { name: 'تأكيد الإنشاء' }));
+    const saved = S().areas.find((a) => a.name === 'الروابي');
+    expect(saved).toMatchObject({ governorateId: 'amman', parentId: null, aliases: ['Rawabi', 'روابي'], notes: 'قرب الدوار' });
+    // The saved governorate is selected and the search cleared, so the new row is visible.
+    expect(screen.getByLabelText('المحافظة')).toHaveValue('amman');
+    expect(screen.getByLabelText('بحث في المناطق والتفرعات')).toHaveValue('');
+    expect(screen.getByText('الروابي')).toBeInTheDocument();
+  });
+
+  it('row edit and a direct subdivision with aliases and notes still work from the keyboard', async () => {
+    const user = userEvent.setup();
+    inRouter(<ServiceAreasPage />);
+    const khalda = S().areas.find((a) => a.name === 'خلدا' && !a.parentId)!;
+
+    screen.getByRole('button', { name: 'إضافة تفرع إلى خلدا' }).focus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('heading', { name: 'تفرع جديد' })).toBeInTheDocument();
+    await user.type(within(dialog()).getByLabelText(/اسم التفرع/), 'الحي الغربي');
+    await user.type(within(dialog()).getByLabelText(/أسماء بديلة/), 'West Khalda');
+    await user.type(within(dialog()).getByLabelText(/ملاحظات داخلية/), 'خلف المدارس');
+    await user.click(within(dialog()).getByRole('button', { name: 'حفظ' }));
+    expect(S().areas.find((a) => a.name === 'الحي الغربي')).toMatchObject({ parentId: khalda.id, governorateId: khalda.governorateId, aliases: ['West Khalda'], notes: 'خلف المدارس' });
+
+    screen.getByRole('button', { name: 'تعديل خلدا' }).focus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('heading', { name: 'تعديل المنطقة' })).toBeInTheDocument();
+    const notes = within(dialog()).getByLabelText(/ملاحظات داخلية/);
+    await user.clear(notes);
+    await user.type(notes, 'ملاحظة معدلة');
+    await user.click(within(dialog()).getByRole('button', { name: 'حفظ' }));
+    expect(S().areas.find((a) => a.id === khalda.id)?.notes).toBe('ملاحظة معدلة');
+
+    expect(screen.getByRole('switch', { name: 'تفعيل خلدا' })).toBeInTheDocument(); // status stays a keyboard control
+  });
+});
+
 describe('Captain admin dialogs', () => {
   it('edit never shows or sends the password; reset is a separate action', async () => {
     const user = userEvent.setup();

@@ -621,6 +621,143 @@ namespace Shahm.Platform.Persistence.Migrations
                     b.ToTable("wallets", "finance");
                 });
 
+            modelBuilder.Entity("Shahm.Modules.Finance.Domain.WalletEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("ActorUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_user_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<long>("DeltaFils")
+                        .HasColumnType("bigint")
+                        .HasColumnName("delta_fils");
+
+                    b.Property<string>("EntryType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("entry_type");
+
+                    b.Property<Guid>("FinancialEffectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("financial_effect_id");
+
+                    b.Property<Guid?>("OrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_id");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid?>("RechargeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recharge_id");
+
+                    b.Property<Guid>("WalletId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("wallet_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_wallet_entries");
+
+                    b.HasIndex("ActorUserId")
+                        .HasDatabaseName("ix_wallet_entries_actor_user_id");
+
+                    b.HasIndex("FinancialEffectId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_wallet_entries_financial_effect");
+
+                    b.HasIndex("OrderId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_wallet_entries_commission_order")
+                        .HasFilter("entry_type = 'commission_debit'");
+
+                    b.HasIndex("RechargeId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_wallet_entries_recharge")
+                        .HasFilter("recharge_id IS NOT NULL");
+
+                    b.HasIndex("WalletId", "CreatedAt")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_wallet_entries_wallet_created");
+
+                    b.ToTable("wallet_entries", "finance", t =>
+                        {
+                            t.HasCheckConstraint("ck_wallet_entries_adjustment_shape", "entry_type <> 'manual_adjustment' OR (delta_fils <> 0 AND actor_user_id IS NOT NULL AND reason IS NOT NULL AND recharge_id IS NULL AND order_id IS NULL)");
+
+                            t.HasCheckConstraint("ck_wallet_entries_commission_shape", "entry_type <> 'commission_debit' OR (delta_fils <= 0 AND order_id IS NOT NULL AND recharge_id IS NULL)");
+
+                            t.HasCheckConstraint("ck_wallet_entries_reason_length", "reason IS NULL OR char_length(reason) BETWEEN 1 AND 500");
+
+                            t.HasCheckConstraint("ck_wallet_entries_recharge_shape", "entry_type <> 'recharge_credit' OR (delta_fils > 0 AND recharge_id IS NOT NULL AND order_id IS NULL AND actor_user_id IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_wallet_entries_type", "entry_type IN ('recharge_credit', 'commission_debit', 'manual_adjustment')");
+                        });
+                });
+
+            modelBuilder.Entity("Shahm.Modules.Finance.Domain.WalletRecharge", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<long>("AmountFils")
+                        .HasColumnType("bigint")
+                        .HasColumnName("amount_fils");
+
+                    b.Property<DateTimeOffset>("ConfirmedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("confirmed_at");
+
+                    b.Property<Guid>("ConfirmedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("confirmed_by_user_id");
+
+                    b.Property<string>("ExternalReference")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("external_reference");
+
+                    b.Property<string>("TransferMethod")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("transfer_method");
+
+                    b.Property<Guid>("WalletId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("wallet_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_wallet_recharges");
+
+                    b.HasIndex("ConfirmedByUserId")
+                        .HasDatabaseName("ix_wallet_recharges_confirmed_by_user_id");
+
+                    b.HasIndex("WalletId", "ConfirmedAt")
+                        .HasDatabaseName("ix_wallet_recharges_wallet_confirmed");
+
+                    b.ToTable("wallet_recharges", "finance", t =>
+                        {
+                            t.HasCheckConstraint("ck_wallet_recharges_amount_positive", "amount_fils > 0");
+
+                            t.HasCheckConstraint("ck_wallet_recharges_reference_length", "external_reference IS NULL OR char_length(external_reference) BETWEEN 1 AND 100");
+
+                            t.HasCheckConstraint("ck_wallet_recharges_transfer_method", "transfer_method IN ('cliq', 'bank_transfer', 'e_wallet')");
+                        });
+                });
+
             modelBuilder.Entity("Shahm.Modules.Identity.Domain.RefreshToken", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1563,6 +1700,51 @@ namespace Shahm.Platform.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_wallets_captain");
+                });
+
+            modelBuilder.Entity("Shahm.Modules.Finance.Domain.WalletEntry", b =>
+                {
+                    b.HasOne("Shahm.Modules.Identity.Domain.ShahmUser", null)
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_wallet_entries_actor");
+
+                    b.HasOne("Shahm.Modules.Orders.Domain.Order", null)
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_wallet_entries_order");
+
+                    b.HasOne("Shahm.Modules.Finance.Domain.WalletRecharge", null)
+                        .WithMany()
+                        .HasForeignKey("RechargeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_wallet_entries_recharge");
+
+                    b.HasOne("Shahm.Modules.Finance.Domain.Wallet", null)
+                        .WithMany()
+                        .HasForeignKey("WalletId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_wallet_entries_wallet");
+                });
+
+            modelBuilder.Entity("Shahm.Modules.Finance.Domain.WalletRecharge", b =>
+                {
+                    b.HasOne("Shahm.Modules.Identity.Domain.ShahmUser", null)
+                        .WithMany()
+                        .HasForeignKey("ConfirmedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_wallet_recharges_confirmed_by");
+
+                    b.HasOne("Shahm.Modules.Finance.Domain.Wallet", null)
+                        .WithMany()
+                        .HasForeignKey("WalletId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_wallet_recharges_wallet");
                 });
 
             modelBuilder.Entity("Shahm.Modules.Identity.Domain.RefreshToken", b =>

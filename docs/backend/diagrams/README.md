@@ -13,9 +13,33 @@ Open the .drawio files in draw.io. The diagram contents pages link to the releva
 
 ## Live Admin Merchant management (2026-12-08)
 
-Open both editable files at **00 START** and follow the **Admin Merchants** links. The ERD has 15 pages. Its focused R4 view shows the tables and query projections used by the live directory, branch orders and price-copy history. The Class Diagram has 129 pages. Its implemented commands and reads views show the current React wiring, C# endpoints, DTOs, Orders read port and pricing contracts. Earlier R1, R2, R3 and R4.1 pages describe their dated baselines or proposed designs.
+Open both editable files at **00 START** and follow the **Admin Merchants** links. The ERD has 16 pages. Its focused R4 view shows the tables and query projections used by the live directory, branch orders and price-copy history. The Class Diagram’s implemented commands and reads views show the current React wiring, C# endpoints, DTOs, Orders read port and pricing contracts. Earlier R1, R2, R3 and R4.1 pages describe their dated baselines or proposed designs.
 
 Use the [implementation and review record](../../changes/2026-12-08-admin-merchant-management.md) for current behaviour and the [screenshot study](../../changes/2026-12-08-admin-merchant-design-review.md) for the original plan. The [catalog-generated implemented R4 ERD](../../database/erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-06_R4-orders.drawio) remains the physical baseline.
+
+## Admin external delivery preview (2026-12-08)
+
+From **00 START** open **Admin external delivery · web preview**. The view shows the new Admin screen and its existing Merchant directory and pricing reads. The R4 Admin Merchant ERD view notes the reused tables. Follow the [review and scope record](../../changes/2026-12-08-omar-web-interface-integration.md) for the remaining service work.
+
+## Merchant price copy (implemented UI and review, 2026-12-08)
+
+From **00 START** open **Merchant price copy · implementation and review**. The view shows the live preview and confirmation components alongside the implemented backend commands. It documents the reviewed target, the warning based on the last pricing-table read, the reply checks for the active dialog and ownership of the pending retry key. The focused Admin Merchant ERD documents the current write scope. See the [implementation and review record](../../changes/2026-12-08-merchant-price-copy-design.md).
+
+## Delivery areas demo UI (D-A107, 2026-12-08)
+
+From **00 START** open **Delivery areas · demo UI (D-A107)**. The view shows the single top-level add action, the bundle review and the row-level edit, subdivision and status actions. It links to the existing R2 Catalogue classes for the separate Admin API. The delivery-area tables and relationships are covered by the current ERD. [Implementation and review record](../../changes/2026-12-08-delivery-areas-top-level-add.md).
+
+## Login brand (D-A108)
+
+From **00 START** open **Login brand · implemented UI (D-A108)**. The class view traces the shared title and tagline through the desktop and mobile presentations on both web login entries. [Review record](../../changes/2026-12-08-login-brand-delivery.md).
+
+## Captain wallet and work eligibility (D-A109)
+
+From **00 START** open **Captain wallet · R5 implementation and review** or **Captain wallet · R5 implemented storage**. They show the read-only Admin UI, Finance commands and two R5 tables. The work rule is implemented in Finance, with dispatch wiring still planned. The class view shows the exact amount converter, the OpenAPI schema and exact signed balance fields in reads and receipts. [Physical R5 ERD](../../database/erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-09_R5-finance-wallet.drawio) · [Final verification](../../changes/2026-12-09-captain-wallet-policy.md#codex-final-verification-2026-12-09).
+
+## Admin commission settings (2026-12-09)
+
+From **00 START** open **Admin commission settings · read-only web card**. The view shows how `LiveAdminSettingsPage` renders `LiveCommissionSettingsSection`, with the shared settings UI and the commission and money helpers used for the fixed example. Its Finance link opens the target design. [Implementation and review record](../../changes/2026-12-09-admin-commission-settings.md#codex-review-and-diagram-alignment).
 
 ## Target design and implemented scope
 

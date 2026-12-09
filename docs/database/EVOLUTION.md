@@ -109,10 +109,27 @@ Task record: [`../changes/2026-12-06-merchant-slice-b.md`](../changes/2026-12-06
 
 `MigrationTests` on PostgreSQL + PostGIS (Docker, 127.0.0.1:55433): applied list R1–R4, R4 reviewed SQL equal to the EF script, and upgrade R3 → R4 with existing users (numbered in creation order from 1001; a user created afterwards gets the next number). A throwaway database migrated from empty to R4 gave 27 tables, 185 columns, 47 FKs, 0 non-RESTRICT FKs. See [`../quality/VERIFICATION.md`](../quality/VERIFICATION.md).
 
+## 2026-12-09 — fifth migration `FinanceWalletR5` (Captain wallet, D-A109)
+
+Task record: [`../changes/2026-12-09-captain-wallet-policy.md`](../changes/2026-12-09-captain-wallet-policy.md). Migration `20261209122231_FinanceWalletR5`, additive on R4 (R1–R4 and their reviewed SQL unchanged). Reviewed idempotent SQL: `backend/shahm/Platform/Persistence/Migrations/sql/FinanceWalletR5.idempotent.sql`, generated with `dotnet ef migrations script 20261206170449_OrdersR4 20261209122231_FinanceWalletR5 --idempotent`. Editable diagram: [`erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-09_R5-finance-wallet.drawio`](erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-09_R5-finance-wallet.drawio) (generator extended for the two tables).
+
+| Change | Reason |
+|---|---|
+| **New table** `finance.wallet_recharges` (7 columns, 2 FKs, 3 checks) — the designed table | D-A109: Admin records a verified external recharge with no 5,000-fils ceiling on the amount or the result |
+| **New table** `finance.wallet_entries` (10 columns, 4 FKs, 5 checks, 3 uniques) — the designed ledger | Every balance change has exactly one append-only entry; Admin debits are negative `manual_adjustment` rows, never commission |
+| **Superseded** the 2026-12-02 clarification "ceiling = resulting balance ≤ 5,000 fils, checked under the wallet lock" | D-A109 removed both 5,000-fils limits. The lock now guards exact arithmetic and the ±(2^53 − 1) technical range only |
+| **Unchanged** `finance.wallets` (signed `balance_fils`, no CHECK) | Negative balances are valid (D-A109). No backfill: existing balances stay exactly as stored |
+| No before/after balance columns | Returned in the receipt and kept in the audit event; adding columns would duplicate the ledger sum |
+| Staging runtime grants | `UPDATE` on `finance.wallets` (needed for `FOR UPDATE`), `SELECT, INSERT` only on the two new tables |
+
+### Verification
+
+`MigrationTests` on PostgreSQL + PostGIS (Docker, 127.0.0.1:55433): applied list R1–R5, R5 reviewed SQL equal to the EF script, and upgrade R4 → R5 with wallets at +4,000, 0 and −1,001 fils kept exactly, an empty ledger, all named constraints present, no wallet CHECK, no cascade, and down to R4 dropping only the two tables. A throwaway database migrated from empty to R5 gave 29 tables, 202 columns, 53 FKs, 0 non-RESTRICT FKs. See [`../quality/VERIFICATION.md`](../quality/VERIFICATION.md).
+
 ## Implementation status
 
 | Item | Status |
 |---|---|
-| PostgreSQL schema / migrations | **R1 + R2 + R3 + R4**: `AuthIdentityR1` (16 tables), `CatalogueMerchantsPricingR2` (+7 tables, PostGIS), `CaptainRegistrationR3` (+1 table) and `OrdersR4` (+3 tables, +1 column), applied to disposable local/test databases only. No hosted or production migration (the R3 and R4 hosted rollouts are separate tasks) |
+| PostgreSQL schema / migrations | **R1–R5**: `AuthIdentityR1` (16 tables), `CatalogueMerchantsPricingR2` (+7 tables, PostGIS), `CaptainRegistrationR3` (+1 table), `OrdersR4` (+3 tables, +1 column) and `FinanceWalletR5` (+2 tables), applied to disposable local/test databases only. No hosted or production migration (the R3–R5 hosted rollouts are separate tasks) |
 | Seed/reference data | Roles (R1) and Merchant categories (R2, 4 selectable + 6 legacy). Governorates and areas: none; the owner enters them manually (no official list invented) |
 | Legacy data migration (web prototype localStorage → DB) | Not applicable yet; the prototype's saved data is browser-only demo data |

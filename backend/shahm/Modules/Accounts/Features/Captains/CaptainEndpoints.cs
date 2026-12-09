@@ -32,12 +32,12 @@ public sealed record CaptainRatingRequest(decimal? Rating, string? AdminNotes);
 /// Never includes password data.
 /// </summary>
 public sealed record AdminCaptainDetailDto(
-    Guid UserId, string Username, string FullName, string PhoneNumber, bool IsActive, bool IsAvailable, long WalletBalanceFils,
+    Guid UserId, string Username, string FullName, string PhoneNumber, bool IsActive, bool IsAvailable, long WalletBalanceFils, string WalletBalanceFilsExact, bool WalletAllowsNewWork,
     decimal? Rating, DateTimeOffset? RatedAt, Guid? RatedByUserId, string? AdminNotes, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
 
 /// <summary>The signed-in Captain's own profile («حسابي»). Shows the rating, never the Admin notes (D-A86).</summary>
 public sealed record CaptainProfileDto(
-    Guid UserId, string Username, string FullName, string PhoneNumber, bool IsActive, bool IsAvailable, long WalletBalanceFils,
+    Guid UserId, string Username, string FullName, string PhoneNumber, bool IsActive, bool IsAvailable, long WalletBalanceFils, string WalletBalanceFilsExact,
     decimal? Rating, DateTimeOffset? RatedAt, string UserNumber);
 
 /// <summary>
@@ -72,7 +72,7 @@ public static class AdminCaptainEndpoints
         var rows = (await CaptainViews.Details(db, db.Set<Captain>().AsNoTracking()).ToListAsync(ct)).OrderBy(c => c.Username, StringComparer.Ordinal);
         // The list uses the creation DTO shape, which never carries Admin notes.
         return TypedResults.Ok(rows.Select(d => new AdminCaptainDto(d.UserId, d.Username, d.FullName, d.PhoneNumber, d.IsActive,
-            d.IsAvailable, d.WalletBalanceFils, d.Rating, d.RatedAt, d.CreatedAt)).ToList());
+            d.IsAvailable, d.WalletBalanceFils, d.WalletBalanceFilsExact, d.WalletAllowsNewWork, d.Rating, d.RatedAt, d.CreatedAt)).ToList());
     }
 
     private static async Task<IResult> GetAsync(string captainId, HttpContext http, ShahmDbContext db, CancellationToken ct)
@@ -186,7 +186,7 @@ public static class CaptainProfileEndpoint
         if (d is null) return ApiProblems.Result(ApiProblems.NotFound, http);
         // The user's own display number (Slice B §3); shown only in the own-account view.
         var userNumber = await db.Users.Where(u => u.Id == userId).Select(u => u.UserNumber).SingleAsync(ct);
-        return TypedResults.Ok(new CaptainProfileDto(d.UserId, d.Username, d.FullName, d.PhoneNumber, d.IsActive, d.IsAvailable, d.WalletBalanceFils,
+        return TypedResults.Ok(new CaptainProfileDto(d.UserId, d.Username, d.FullName, d.PhoneNumber, d.IsActive, d.IsAvailable, d.WalletBalanceFils, d.WalletBalanceFilsExact,
             d.Rating, d.RatedAt, OrderReferences.FormatUser(userNumber)));
     }
 }
@@ -203,5 +203,9 @@ internal static class CaptainViews
         join a in db.Set<CaptainAvailability>() on c.UserId equals a.CaptainUserId
         select new AdminCaptainDetailDto(
             c.UserId, u.UserName!, p.FullName ?? "", c.PhoneNumber, u.IsActive, a.IsAvailable, w.BalanceFils,
+            // Exact signed base-10 text of the stored bigint: preserved legacy balances may exceed 2^53 − 1.
+            w.BalanceFils.ToString(),
+            // The D-A109 rule, inlined so the database evaluates it (same constant as CaptainWalletRules.AllowsNewWork).
+            w.BalanceFils > CaptainWalletRules.WorkThresholdFils,
             c.AdminRating, c.RatedAt, c.RatedByUserId, c.AdminNotes, c.CreatedAt, c.UpdatedAt);
 }

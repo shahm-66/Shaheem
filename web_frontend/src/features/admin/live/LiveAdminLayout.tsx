@@ -1,5 +1,5 @@
 import { Outlet } from 'react-router-dom';
-import { LayoutDashboard, Settings, Store, UserCheck } from 'lucide-react';
+import { LayoutDashboard, Settings, Store, UserCheck, Wallet } from 'lucide-react';
 import { useBackend, useBackendAdmin } from '@/app/backend';
 import { REAL_ADMIN } from '@/app/routes';
 import { Logo } from '@/shared/components/Logo';
@@ -9,6 +9,7 @@ const NAV: ShellNavItem[] = [
   { to: REAL_ADMIN, label: 'لوحة التحكم', icon: LayoutDashboard, end: true },
   { to: `${REAL_ADMIN}/merchants`, label: 'التجار', icon: Store },
   { to: `${REAL_ADMIN}/captain-registrations`, label: 'طلبات تسجيل الكباتن', icon: UserCheck },
+  { to: `${REAL_ADMIN}/wallets`, label: 'محافظ الكباتن', icon: Wallet },
   { to: `${REAL_ADMIN}/settings`, label: 'الإعدادات', icon: Settings },
 ];
 

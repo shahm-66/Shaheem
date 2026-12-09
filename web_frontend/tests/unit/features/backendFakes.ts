@@ -2,6 +2,7 @@
 // fail loudly when a screen reads something it should not.
 import { vi } from 'vitest';
 import type { BackendRole, BackendSession, BackendUser, BackendWiring, RestoreOutcome } from '@/app/backend';
+import type { AdminCaptainWalletsPort } from '@/application/adminCaptainWallets';
 import type { AdminMerchantsPort } from '@/application/adminMerchants';
 import type { CaptainRegistrationReviewPort } from '@/application/captainRegistrations';
 import type { MerchantPortalPort } from '@/application/merchantPortal';
@@ -49,10 +50,13 @@ export const unusedAdminMerchants = new Proxy({} as AdminMerchantsPort, {
   get: (_target, name) => never(`admin merchants ${String(name)}`),
 });
 
+export const unusedAdminCaptainWallets: AdminCaptainWalletsPort = { list: never('admin captain wallets') };
+
 /** A full wiring from the parts a test cares about. */
 export const wiring = (parts: Partial<BackendWiring> & Pick<BackendWiring, 'client'>): BackendWiring => ({
   registrations: unusedRegistrations,
   merchant: unusedMerchant,
   adminMerchants: unusedAdminMerchants,
+  adminCaptainWallets: unusedAdminCaptainWallets,
   ...parts,
 });

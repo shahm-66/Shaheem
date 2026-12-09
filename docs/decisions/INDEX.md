@@ -4,7 +4,7 @@ There is **one approvals register**: [`mobile_frontend/docs/decisions/ARCHITECTU
 
 | Need | Go to |
 |---|---|
-| Is a rule approved, pending or rejected? | Register §1 (Approved, latest first: §1.9/§1.8 = 2026-12-06, §1.7/§1.6 = 2026-12-02), §2 (Rejected), §3 (resolution ledger) |
+| Is a rule approved, pending or rejected? | Register §1 (Approved, latest first: §1.12 = 2026-12-09, §1.11/§1.10 = 2026-12-08, §1.9/§1.8 = 2026-12-06, §1.7/§1.6 = 2026-12-02), §2 (Rejected), §3 (resolution ledger) |
 | What the 2026-12-02 and 2026-12-06 decisions changed in code | [`IMPLEMENTATION_ALIGNMENT.md`](IMPLEMENTATION_ALIGNMENT.md) |
 | What is still undecided and what it blocks | [`OPEN_QUESTIONS.md`](OPEN_QUESTIONS.md) |
 | Current business rules in prose | [`mobile_frontend/docs/project/PRODUCT_OVERVIEW.md`](../../mobile_frontend/docs/project/PRODUCT_OVERVIEW.md) |
@@ -14,12 +14,19 @@ There is **one approvals register**: [`mobile_frontend/docs/decisions/ARCHITECTU
 
 ## Precedence
 
-1. The latest explicit owner decision, within its stated scope (currently the 2026-12-06 Merchant Slice B decisions → register §1.9 and the 2026-12-06 Captain self-registration decision → §1.8, then the 2026-12-02 assignments → §1.7, §1.6).
+1. The latest explicit owner decision, within its stated scope (D-A109 for the 2026-12-09 wallet rules → §1.12, the 2026-12-08 UI decisions → §1.11/§1.10, the 2026-12-06 Merchant Slice B decisions → register §1.9 and the 2026-12-06 Captain self-registration decision → §1.8, then the 2026-12-02 assignments → §1.7, §1.6).
 2. Earlier approvals that it did not supersede (register §1.5 back to §1).
 3. Code and screenshots show what exists; they never cancel a newer decision.
 4. Proposals, prototype assumptions and R2 technical details are not approvals.
 
 A file's modification date alone never decides precedence. Superseded rows keep their text with a **Superseded** prefix; nothing is deleted.
+
+## Main supersessions of 2026-12-09
+
+| Old | New |
+|---|---|
+| 5.000 JOD ceiling after recharge (D-A75/D-A84), with over-cap handling open (D-P38) | Recharge and resulting balance may exceed 5.000 JOD. Keep signed historical balances as recorded (D-A109). |
+| Negative balance eligibility open (D-P41) | Server checks actual balance > −1.000 JOD for new work. Admin manual debit can cross this threshold (D-A109). |
 
 ## Main supersessions of 2026-12-06
 
@@ -44,9 +51,11 @@ A file's modification date alone never decides precedence. Superseded rows keep 
 | Earnings formula open (D-P36) | Net = fees − locked commissions (D-A84) |
 | Rating source open; web "rating internal" (D-P37, O-033) | Admin current rating, shown to Captain; notes internal (D-A86) |
 | Web: Admin cancels pre-acceptance only (O-029) | Merchant before first arrival; Admin any stage (D-A91) |
-| Web: recharge ≤ 5 JOD per transaction | Resulting balance ≤ 5 JOD (D-A75, D-A84 note) |
+| Web: recharge ≤ 5 JOD per transaction | Historical result ceiling under D-A75/D-A84. D-A109 superseded both 5 JOD limits on 2026-12-09. |
 | Web: no customer-name field | Optional name and delivery notes (D-A88) |
 | 90-day refresh inactivity (D-A53) | "One month", fixed vs sliding open (D-P44) |
 | Textarea / «منطقة / تقسيم» area import (D-A95 clause) | «إضافة حزمة مناطق» with review before writing (D-A100) |
 | Captain edit form pre-filled the password | Profile-only edit + separate «إعادة تعيين كلمة المرور» (D-A101) |
+| Login title «شهم درايف» / `Shaheem Delivery` | «DELIVERY» under the SHAHM logo, tagline below, forest colour (D-A108, 2026-12-08) |
+| Areas page header «منطقة جديدة» beside the bundle | One header action, «إضافة حزمة مناطق»; row edit and «إضافة تفرع إلى …» stay (D-A107, 2026-12-08) |
 | D-A99 documentation duty | Standing workflow: read docs first, record rule changes, one dated task record per task (D-A102) |

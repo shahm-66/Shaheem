@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import type { AdminCaptainWalletsPort } from '@/application/adminCaptainWallets';
 import type { AdminMerchantsPort } from '@/application/adminMerchants';
 import type { CaptainRegistrationReviewPort } from '@/application/captainRegistrations';
 import type { MerchantPortalPort } from '@/application/merchantPortal';
 import { parseApiBaseUrl } from '@/infrastructure/data/api/config';
+import { createAdminCaptainsApi } from '@/infrastructure/data/api/modules/adminCaptains/adminCaptainsApi';
 import { createAdminMerchantsApi } from '@/infrastructure/data/api/modules/adminMerchants/adminMerchantsApi';
 import { createAuthApi } from '@/infrastructure/data/api/modules/auth/authApi';
 import { createCaptainRegistrationsApi } from '@/infrastructure/data/api/modules/captainRegistrations/captainRegistrationsApi';
 import { createMerchantApi } from '@/infrastructure/data/api/modules/merchant/merchantApi';
 import { createBackendSession, type BackendAdmin, type BackendAdminSession, type BackendRole, type BackendSession, type BackendUser, type RestoreOutcome, type SignInFailure } from '@/infrastructure/data/api/session';
 import { createApiTransport } from '@/infrastructure/data/api/transport';
+import { createAdminCaptainWalletsRepository } from '@/infrastructure/data/repositories/adminCaptainWalletsRepository';
 import { createAdminMerchantsRepository } from '@/infrastructure/data/repositories/adminMerchantsRepository';
 import { createCaptainRegistrationReviewRepository } from '@/infrastructure/data/repositories/captainRegistrationReviewRepository';
 import { createMerchantPortalRepository } from '@/infrastructure/data/repositories/merchantPortalRepository';
@@ -36,6 +39,8 @@ export interface BackendWiring {
   merchant: MerchantPortalPort;
   /** Admin Merchant management (live `/admin/merchants`, 2026-12-08). */
   adminMerchants: AdminMerchantsPort;
+  /** Captain wallet balances, read-only (live `/admin/wallets`, D-A109, 2026-12-09). */
+  adminCaptainWallets: AdminCaptainWalletsPort;
 }
 
 /** Builds the wiring over one transport. Exported for the live acceptance test. */
@@ -47,6 +52,7 @@ export const createBackendWiring = (apiOrigin: string, fetchImpl?: typeof fetch)
     registrations: createCaptainRegistrationReviewRepository(createCaptainRegistrationsApi(client)),
     merchant: createMerchantPortalRepository(createMerchantApi(client)),
     adminMerchants: createAdminMerchantsRepository(createAdminMerchantsApi(client)),
+    adminCaptainWallets: createAdminCaptainWalletsRepository(createAdminCaptainsApi(client)),
   };
 };
 

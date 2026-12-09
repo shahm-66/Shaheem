@@ -1,5 +1,52 @@
 # Changelog
 
+## 2026-12-09 — Real Admin settings: read-only commission card
+
+- `/admin/settings` gains «إعدادات العمولة»: «تعديل العمولة غير متاح بعد» and one fixed, illustrative example at the default rate (2.500 د.أ × 20% = 0.500 د.أ); no input, no write, not the server's rate. Demo settings, dispatch, wallets and revenue unchanged; D-P47 stays open. The `commissionFils` / `formatMoneyExact` precision issue near 2^53 is reproduced and recorded, not fixed. [Task record](2026-12-09-admin-commission-settings.md)
+
+## 2026-12-09 — Captain wallet review fixes (D-A109)
+
+- Wallet amounts are validated from the original JSON token (plain integer 1 … 2^53 − 1; fractions, exponents and quoted values refused, never rounded; new code `amount_must_be_number`) and documented as `integer/int64` in OpenAPI. Preserved legacy balances stay exact: additive `walletBalanceFilsExact` and `balanceBefore/AfterFilsExact` strings; the web keeps every row and shows any signed bigint exactly. The badge reads as a balance criterion only. Verified on both endpoints with raw bodies and through Swagger UI. [Review fixes](2026-12-09-captain-wallet-policy.md#review-fixes-2026-12-09-claude-uncommitted)
+
+## 2026-12-09 — Captain wallet Finance slice (D-A109), for review
+
+- Backend (local/test, uncommitted): migration `FinanceWalletR5` (`finance.wallet_recharges`, `finance.wallet_entries`), `POST /admin/captains/{id}/recharges` and `/debits` (idempotent, wallet row lock, one ledger entry and one audit per write, exact fils, no 5.000 JOD limit, debits may go negative), one server rule `balance_fils > -1000` with a lockable eligibility check, and `walletAllowsNewWork` on the Admin Captain reads. Web: read-only live `/admin/wallets` «محافظ الكباتن» with exact signed balances and the server's work badge; no write controls yet. Dispatch scenarios not testable (no dispatch). [Task record](2026-12-09-captain-wallet-policy.md#implementation-result-2026-12-09-claude-uncommitted-for-codex-review)
+
+## 2026-12-09 — Captain wallet policy (D-A109)
+
+- Yousef approved recharges above 5.000 JOD, Admin debits into negative balances and a strict threshold above −1.000 JOD for new work. Updated the active contracts, decision register and editable diagrams. Finance operations are planned. [Task record](2026-12-09-captain-wallet-policy.md).
+
+## 2026-12-08 — Login brand: «DELIVERY» under the logo
+
+- Yousef approved D-A108. `/login` and `/demo/login` show the SHAHM logo, «DELIVERY» beneath it and the tagline, both lines in the forest colour, on desktop and phone. The brand test now asserts this on both entries, which resolves the long-standing «شهم درايف» failure; the full web suite passes. [Task record](2026-12-08-login-brand-delivery.md)
+
+## 2026-12-08 — Delivery areas: one header action
+
+- Yousef approved D-A107. The demo `/demo/admin/areas` header now has one primary «إضافة حزمة مناطق» button; «منطقة جديدة» is removed and `ZoneDialog` keeps only its edit and subdivision modes. Row edit, status and «إضافة تفرع إلى …» are unchanged. Live route, API and schema untouched. [Task record](2026-12-08-delivery-areas-top-level-add.md)
+
+## 2026-12-08 — Price-copy late commit responses
+
+- A late answer to an older copy no longer clears a newer retry key (`useWriteAttempt` clears only the attempt it owns) and can no longer close or refresh a newer copy dialog: each dialog lifecycle has an identity, renewed on target change and unmount. [Change record](2026-12-08-merchant-price-copy-design.md)
+
+## 2026-12-08 — Price-copy review fixes
+
+- The copy dialog binds the target branch to the reviewed preview, the command and the retry. A same-route switch to another branch ends the dialog and ignores late answers for the old one. The ordering warning now states only the definite inactive-price effect, plus a qualified snapshot hint, and no longer claims the branch accepts orders now. [Review fixes](2026-12-08-merchant-price-copy-design.md)
+
+## 2026-12-08 — Merchant price-copy review UI implemented
+
+- The live Admin copy dialog now shows a compact review (source, target, mode, server counts) with a keyboard-operable «تفاصيل المعاينة» of fee and active-flag changes. A copied inactive price that stops new orders on a currently orderable destination is flagged on its row. Previews are bound to their selection; uncertain commits freeze the inputs and retry with the same key. Same API, modes and storage. [Task record](2026-12-08-merchant-price-copy-design.md)
+
+## 2026-12-08 — Approved Merchant price-copy UI design
+
+- Compared the current confirmed price-copy workflow with Omar's replace-all design. Yousef approved keeping the current modes, target-only prices and coverage, with a compact review before confirmation. The [design record](2026-12-08-merchant-price-copy-design.md) and editable diagrams describe the approved scope. Web implementation is pending.
+
+
+## 2026-12-08 — Selective web integration from Omar
+
+- Ported Omar's external delivery interface as a protected real Admin preview. It reuses the existing Merchant directory and pricing reads. Optional Google Maps and Places support is limited to this preview.
+- Reviewed conflicting or unsupported incoming work against the current approval register and API. The [task record](2026-12-08-omar-web-interface-integration.md) lists the outcomes and links to the editable diagrams and verification.
+
+
 ## 2026-12-08 — Admin Merchant management design review
 
 - Compared the five Admin Merchant screenshots with the prototype, active contracts, R4 database schema and design documentation. Existing provisioning, editing, catalogue and pricing endpoints were confirmed in local Swagger; real Admin web integration, branch-order reads, counters and copy-history behavior are mapped for implementation.

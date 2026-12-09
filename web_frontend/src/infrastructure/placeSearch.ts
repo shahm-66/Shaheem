@@ -71,3 +71,22 @@ export async function searchPlaces(query: string, signal?: AbortSignal, options:
     })
     .filter((r) => r.name);
 }
+
+/**
+ * A search result before its exact point is known. Some providers (Google Places) return
+ * suggestions first and the coordinates only when one is chosen, so the point is read by `locate()`.
+ */
+export interface PlaceCandidate {
+  id: string;
+  name: string;
+  context: string;
+  /** The result's coordinates; rejects when the provider cannot give a point. */
+  locate: () => Promise<LatLng>;
+}
+
+/** One search provider: query → candidates. `bounded` limits results to Amman where supported. */
+export type PlaceSearcher = (query: string, signal: AbortSignal, options: { bounded: boolean }) => Promise<PlaceCandidate[]>;
+
+/** The OpenStreetMap/Photon provider as a `PlaceSearcher` (its results already carry a point). */
+export const searchPhotonCandidates: PlaceSearcher = async (query, signal, options) =>
+  (await searchPlaces(query, signal, options)).map((r) => ({ id: r.id, name: r.name, context: r.context, locate: async () => r.position }));

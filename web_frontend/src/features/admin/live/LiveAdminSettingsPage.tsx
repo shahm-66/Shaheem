@@ -3,12 +3,14 @@ import { LogOut, UserCog } from 'lucide-react';
 import { useBackend, useBackendAdmin } from '@/app/backend';
 import { Button, ConfirmDialog, PageHeader, SettingsRow, SettingsSection } from '@/shared/components/ui';
 import { markAdminSignOut } from '@/features/auth/backendSignIn';
+import { LiveCommissionSettingsSection } from './LiveCommissionSettingsSection';
 
 /**
  * Real Admin settings (`/admin/settings`, 2026-12-07): the signed-in account as the server reports
  * it, read-only, and sign-out. Sign-out asks first, then revokes the server session
- * (`POST /auth/logout`); the guard then returns to `/login`. Operating settings stay in the demo
- * until the API provides them.
+ * (`POST /auth/logout`); the guard then returns to `/login`. «إعدادات العمولة» is read-only until the
+ * server provides the setting (`LiveCommissionSettingsSection`, 2026-12-09). Operating settings stay
+ * in the demo until the API provides them.
  */
 export function LiveAdminSettingsPage() {
   const backend = useBackend();
@@ -27,6 +29,8 @@ export function LiveAdminSettingsPage() {
           </SettingsRow>
           <SettingsRow label="الدور" readOnly>مدير النظام</SettingsRow>
         </SettingsSection>
+
+        <LiveCommissionSettingsSection />
 
         <SettingsSection title="تسجيل الخروج" icon={<LogOut className="h-5 w-5" />}>
           <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">

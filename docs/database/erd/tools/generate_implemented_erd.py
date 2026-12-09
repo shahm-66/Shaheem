@@ -10,6 +10,7 @@ serves R1 and later migrations; add new tables to `grid` when a migration adds t
 reference and pricing added for migration CatalogueMerchantsPricingR2.
 2026-12-06: accounts.captain_registration_requests added for migration CaptainRegistrationR3 (D-A103).
 2026-12-06: schema orders (delivery_quotes, orders, order_assignments) added for migration OrdersR4 (D-A104–D-A106).
+2026-12-09: finance.wallet_recharges and finance.wallet_entries added for migration FinanceWalletR5 (D-A109).
 """
 import subprocess, sys, html
 
@@ -46,7 +47,8 @@ grid = [["auth.users", "auth.user_sessions", "auth.refresh_tokens", "system.audi
         ["reference.governorates", "reference.areas", "reference.merchant_categories"],
         ["accounts.merchants", "accounts.merchant_pickup_locations", "pricing.merchant_area_prices", "pricing.merchant_area_coverage"],
         ["accounts.captain_registration_requests"],
-        ["orders.delivery_quotes", "orders.orders", "orders.order_assignments"]]
+        ["orders.delivery_quotes", "orders.orders", "orders.order_assignments"],
+        ["finance.wallet_recharges", "finance.wallet_entries"]]
 laid_out = [t for row in grid for t in row]
 missing = set(tables) - set(laid_out)
 assert not missing, f"add to grid: {missing}"
@@ -58,7 +60,8 @@ draw_order = ["auth.users", "auth.roles", "auth.user_roles", "auth.username_rese
               "reference.governorates", "reference.areas", "reference.merchant_categories",
               "accounts.merchants", "accounts.merchant_pickup_locations", "pricing.merchant_area_prices", "pricing.merchant_area_coverage",
               "accounts.captain_registration_requests",
-              "orders.delivery_quotes", "orders.orders", "orders.order_assignments"]
+              "orders.delivery_quotes", "orders.orders", "orders.order_assignments",
+              "finance.wallet_recharges", "finance.wallet_entries"]
 assert set(draw_order) == set(laid_out)
 order = [t for t in draw_order if t in tables]
 

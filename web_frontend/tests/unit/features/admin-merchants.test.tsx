@@ -6,13 +6,15 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { setBackendForTests } from '@/app/backend';
 import { useSession } from '@/app/session';
 import { useAppStore } from '@/app/state';
 import { AppRoutes } from '@/app/App';
-import type { AdminMerchantsPort, AdminMerchantView, AdminWrite, CopyPlan, DirectoryPage, PricingView } from '@/application/adminMerchants';
+import type { AdminMerchantsPort, AdminMerchantView, AdminWrite, CopyPlan, CopyReceipt, DirectoryPage, PricingView } from '@/application/adminMerchants';
 import { clearAdminSignOut } from '@/features/auth/backendSignIn';
+import { formatMoney } from '@/domain/money';
+import { copyRowEffect, listedOrderable } from '@/features/admin/live/merchants/CopyPlanReview';
 import { ADMIN_USER, fakeSession, wiring } from './backendFakes';
 
 vi.mock('@/shared/components/map/BaseMap', () => ({
@@ -96,9 +98,16 @@ function Where() {
   return <div data-testid="where">{useLocation().pathname}</div>;
 }
 
+/** Lets a test drive the same MemoryRouter to another path, as an in-app link would. */
+let navigateTo: (path: string) => void = () => {};
+function Navigator() {
+  navigateTo = useNavigate();
+  return null;
+}
+
 function mount(path: string, port: AdminMerchantsPort) {
   setBackendForTests(wiring({ client: fakeSession(ADMIN_USER), adminMerchants: port }));
-  return render(<MemoryRouter initialEntries={[path]}><AppRoutes /><Where /></MemoryRouter>);
+  return render(<MemoryRouter initialEntries={[path]}><AppRoutes /><Where /><Navigator /></MemoryRouter>);
 }
 
 beforeEach(() => {
@@ -413,7 +422,9 @@ describe('branch orders and pricing', () => {
 
     await user.click(within(dialog).getByRole('radio', { name: /استبدال الأسعار المختلفة/ }));
     await user.click(within(dialog).getByRole('button', { name: 'معاينة' }));
-    expect(await within(dialog).findByText('سيُستبدل')).toBeInTheDocument();
+    const overwriteSummary = await within(dialog).findByRole('region', { name: 'ملخص المعاينة' });
+    expect(within(overwriteSummary).getByText('استبدال الأسعار المختلفة')).toBeInTheDocument();
+    expect(within(within(overwriteSummary).getByRole('list', { name: 'أعداد المعاينة' })).getByText('سيُستبدل').previousSibling).toHaveTextContent('1');
     expect(within(dialog).getByRole('button', { name: 'تأكيد النسخ' })).toBeDisabled();
     await user.click(within(dialog).getByRole('switch', { name: /أؤكد استبدال 1 سعر/ }));
     await user.click(within(dialog).getByRole('button', { name: 'تأكيد النسخ' }));
@@ -424,6 +435,361 @@ describe('branch orders and pricing', () => {
     await user.click(within(dialog).getByRole('button', { name: 'تأكيد النسخ' }));
     await waitFor(() => expect(port.commitCopy).toHaveBeenLastCalledWith('m-1', 'm-2', 'overwrite', 'v-overwrite', expect.any(String)));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: /نسخ الأسعار إلى/ })).not.toBeInTheDocument());
+  });
+});
+
+/** A promise the test resolves by hand, to deliver a server answer late. */
+function deferred<T>() {
+  let resolve!: (v: T) => void;
+  const promise = new Promise<T>((r) => { resolve = r; });
+  return { promise, resolve };
+}
+
+const copyPlan = (over: Partial<CopyPlan> = {}): CopyPlan => ({
+  sourceMerchantId: 'm-2', mode: 'overwrite', planVersion: 'v-review',
+  counts: { new: 1, update: 1, same: 1, kept: 0 },
+  rows: [
+    { areaId: 'd-2', label: 'الصويفية', sourceFee: 3000, sourceActive: false, targetFee: null, targetActive: null, change: 'new' },
+    { areaId: 'd-1', label: 'عبدون', sourceFee: 3500, sourceActive: false, targetFee: 2500, targetActive: true, change: 'update' },
+    { areaId: 'd-3', label: 'جبل عمّان', sourceFee: 2000, sourceActive: true, targetFee: 2000, targetActive: true, change: 'same' },
+  ],
+  ...over,
+});
+
+/** Opens the copy dialog on m-1's pricing page and selects the only source, m-2. */
+async function openCopy(port: AdminMerchantsPort) {
+  mount('/admin/merchants/m-1/pricing', port);
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: 'نسخ الأسعار من تاجر' }));
+  const dialog = await screen.findByRole('dialog', { name: /نسخ الأسعار إلى/ });
+  await user.click(await within(dialog).findByRole('button', { name: /حلويات الفرع الثاني/ }));
+  return { user, dialog };
+}
+
+describe('price copy review (approved option 1, 2026-12-08)', () => {
+  it('summarises the bound preview and shows fee and active-flag changes in a keyboard-operable detail', async () => {
+    const port = fakePort({ previewCopy: vi.fn(async () => wrote(copyPlan())) });
+    const { user, dialog } = await openCopy(port);
+    await user.click(within(dialog).getByRole('radio', { name: /استبدال الأسعار المختلفة/ }));
+    await user.click(within(dialog).getByRole('button', { name: 'معاينة' }));
+    const summary = await within(dialog).findByRole('region', { name: 'ملخص المعاينة' });
+    expect(within(summary).getByText('حلويات الفرع الثاني')).toBeInTheDocument();
+    expect(within(summary).getByText('مطعم الفرع الأول')).toBeInTheDocument();
+    const counts = within(within(summary).getByRole('list', { name: 'أعداد المعاينة' }));
+    expect(counts.getByText('سعر جديد').previousSibling).toHaveTextContent('1');
+    expect(counts.getByText('سيُستبدل').previousSibling).toHaveTextContent('1');
+    expect(counts.getByText('مطابق').previousSibling).toHaveTextContent('1');
+    expect(counts.getByText('مختلف ويبقى كما هو').previousSibling).toHaveTextContent('0');
+    // عبدون's copied price is inactive: a definite ordering effect, not a coverage change, and the
+    // snapshot hint stays qualified (the row flag does not know the branch status or pickup).
+    const warning = within(summary).getByText(/سعر واحد سيصبح موقوفاً، فلن تُقبل طلبات جديدة لمنطقته/);
+    expect(warning).toHaveTextContent('التغطية لا تتغير');
+    expect(warning).toHaveTextContent('في آخر قراءة لجدول الأسعار');
+    expect(summary).not.toHaveTextContent('تستقبل الطلبات الآن');
+    expect(within(summary).getByText(/الأسعار الموجودة عند هذا الفرع فقط لا تظهر هنا/)).not.toHaveTextContent(/[0-9]/);
+
+    const toggle = within(summary).getByText('تفاصيل المعاينة').closest('summary')!;
+    const details = toggle.closest('details')!;
+    expect(details.open).toBe(false);
+    toggle.focus();
+    expect(toggle).toHaveFocus();
+    await user.click(toggle);
+    expect(details.open).toBe(true);
+    const rows = within(details).getAllByRole('row');
+    const abdoun = rows.find((r) => r.textContent?.includes('عبدون'))!;
+    expect(abdoun).toHaveTextContent(`${formatMoney(2500)} · فعّال`);
+    expect(abdoun).toHaveTextContent(`${formatMoney(3500)} · موقوف`);
+    expect(abdoun).toHaveTextContent('فلن تُقبل طلبات جديدة لهذه المنطقة بعد النسخ');
+    expect(abdoun).toHaveTextContent('كانت مغطاة وسعرها فعّال في آخر قراءة لجدول الأسعار');
+    expect(rows.find((r) => r.textContent?.includes('الصويفية'))).toHaveTextContent('يُنسخ السعر موقوفاً');
+  });
+
+  it('classifies active-flag effects from the preview row; the orderable read is only a qualified hint', () => {
+    const row = (o: Partial<CopyPlan['rows'][number]>) => ({ areaId: 'd-1', label: 'عبدون', sourceFee: 3000, sourceActive: true, targetFee: 2500, targetActive: true, change: 'update' as const, ...o });
+    expect(copyRowEffect(row({ sourceActive: false }))).toBe('deactivates');
+    expect(listedOrderable(row({ sourceActive: false }), new Set(['d-1']))).toBe(true);
+    expect(listedOrderable(row({ sourceActive: false }), new Set())).toBe(false);
+    expect(listedOrderable(row({ sourceActive: false }))).toBe(false); // table not loaded
+    expect(listedOrderable(row({}), new Set(['d-1']))).toBe(false); // no deactivation, no hint
+    expect(copyRowEffect(row({ targetActive: false }))).toBe('activates');
+    expect(copyRowEffect(row({}))).toBeNull(); // fee only
+    expect(copyRowEffect(row({ change: 'kept', sourceActive: false }))).toBeNull(); // fill_missing keeps it
+    expect(copyRowEffect(row({ change: 'new', targetFee: null, targetActive: null, sourceActive: false }))).toBe('new_inactive');
+    expect(copyRowEffect(row({ change: 'new', targetFee: null, targetActive: null }))).toBeNull();
+  });
+
+  it('an empty source or a zero-write preview cannot be confirmed', async () => {
+    const previewCopy = vi.fn()
+      .mockResolvedValueOnce(wrote(copyPlan({ mode: 'fill_missing', counts: { new: 0, update: 0, same: 0, kept: 0 }, rows: [] })))
+      .mockResolvedValueOnce(wrote(copyPlan({ mode: 'fill_missing', counts: { new: 0, update: 0, same: 1, kept: 1 }, rows: [
+        { areaId: 'd-1', label: 'عبدون', sourceFee: 3500, sourceActive: true, targetFee: 2500, targetActive: true, change: 'kept' },
+        { areaId: 'd-3', label: 'جبل عمّان', sourceFee: 2000, sourceActive: true, targetFee: 2000, targetActive: true, change: 'same' },
+      ] })));
+    const port = fakePort({ previewCopy });
+    const { user, dialog } = await openCopy(port);
+    await user.click(within(dialog).getByRole('button', { name: 'معاينة' }));
+    expect(await within(dialog).findByText(/لا توجد أسعار عند التاجر المصدر/)).toBeInTheDocument();
+    expect(within(dialog).queryByText('تفاصيل المعاينة')).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'تأكيد النسخ' })).toBeDisabled();
+
+    await user.click(within(dialog).getByRole('radio', { name: /استبدال/ }));
+    await user.click(within(dialog).getByRole('radio', { name: /إكمال الناقص/ }));
+    await user.click(within(dialog).getByRole('button', { name: 'معاينة' }));
+    expect(await within(dialog).findByText(/لن يتغير أي سعر/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'تأكيد النسخ' })).toBeDisabled();
+    expect(port.commitCopy).not.toHaveBeenCalled();
+  });
+
+  it('a late preview for an earlier mode is dropped, and a selection change clears the shown preview', async () => {
+    const late = deferred<AdminWrite<CopyPlan>>();
+    const previewCopy = vi.fn()
+      .mockReturnValueOnce(late.promise)
+      .mockResolvedValueOnce(wrote(copyPlan({ mode: 'overwrite', planVersion: 'v-overwrite' })));
+    const port = fakePort({ previewCopy });
+    const { user, dialog } = await openCopy(port);
+    await user.click(within(dialog).getByRole('button', { name: 'معاينة' })); // fill_missing, answer delayed
+    await user.click(within(dialog).getByRole('radio', { name: /استبدال الأسعار المختلفة/ }));
+    await act(async () => { late.resolve(wrote(copyPlan({ mode: 'fill_missing', planVersion: 'v-late', counts: { new: 1, update: 0, same: 0, kept: 1 } }))); });
+    expect(within(dialog).queryByRole('region', { name: 'ملخص المعاينة' })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'تأكيد النسخ' })).not.toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('button', { name: 'معاينة' }));
+    const summary = await within(dialog).findByRole('region', { name: 'ملخص المعاينة' });
+    expect(within(summary).getByText('استبدال الأسعار المختلفة')).toBeInTheDocument();
+    expect(previewCopy).toHaveBeenLastCalledWith('m-1', 'm-2', 'overwrite');
+    await user.click(within(dialog).getByRole('switch', { name: /أؤكد استبدال/ }));
+    // Changing the mode again drops this preview and its confirmation.
+    await user.click(within(dialog).getByRole('radio', { name: /إكمال الناقص/ }));
+    expect(within(dialog).queryByRole('region', { name: 'ملخص المعاينة' })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('switch', { name: /أؤكد استبدال/ })).not.toBeInTheDocument();
+    expect(port.commitCopy).not.toHaveBeenCalled();
+  });
+
+  it('a stale preview refreshes exactly one preview of the bound selection and needs a new confirmation', async () => {
+    const previewCopy = vi.fn(async () => wrote(copyPlan()));
+    const port = fakePort({ previewCopy });
+    vi.mocked(port.commitCopy).mockResolvedValueOnce({ ok: false, failure: { kind: 'preview_outdated' } });
+    const { user, dialog } = await openCopy(port);
+    await user.click(within(dialog).getByRole('radio', { name: /استبدال الأسعار المختلفة/ }));
+    await user.click(within(dialog).getByRole('button', { name: 'معاينة' }));
+    await user.click(await within(dialog).findByRole('switch', { name: /أؤكد استبدال/ }));
+    await user.click(within(dialog).getByRole('button', { name: 'تأكيد النسخ' }));
+    expect(await within(dialog).findByText(/تغيّرت الأسعار بعد المعاينة/)).toBeInTheDocument();
+    expect(previewCopy).toHaveBeenCalledTimes(2);
+    expect(previewCopy).toHaveBeenLastCalledWith('m-1', 'm-2', 'overwrite');
+    expect(within(dialog).getByRole('switch', { name: /أؤكد استبدال/ })).not.toBeChecked();
+    expect(within(dialog).getByRole('button', { name: 'تأكيد النسخ' })).toBeDisabled();
+  });
+
+  it('a lost commit answer freezes the reviewed command; the retry sends the same key and body; success refreshes once', async () => {
+    const port = fakePort({ previewCopy: vi.fn(async (_t, sourceId, mode) => wrote(copyPlan({ sourceMerchantId: sourceId, mode, planVersion: `v-${mode}`, counts: { new: 1, update: 0, same: 1, kept: 0 } }))) });
+    vi.mocked(port.commitCopy).mockResolvedValueOnce({ ok: false, failure: { kind: 'network' } });
+    const { user, dialog } = await openCopy(port);
+    await user.click(within(dialog).getByRole('button', { name: 'معاينة' }));
+    await user.click(await within(dialog).findByRole('button', { name: 'تأكيد النسخ' }));
+    expect(await within(dialog).findByText(/تعذّر التأكد من نتيجة العملية/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('radio', { name: /استبدال/ })).toBeDisabled();
+    expect(within(dialog).getByRole('button', { name: /حلويات الفرع الثاني/ })).toBeDisabled();
+    expect(within(dialog).getByRole('searchbox', { name: 'بحث عن التاجر المصدر' })).toBeDisabled();
+    const pricingReads = vi.mocked(port.pricing).mock.calls.length;
+    const historyReads = vi.mocked(port.copyHistory).mock.calls.length;
+
+    await user.click(within(dialog).getByRole('button', { name: 'إعادة المحاولة' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /نسخ الأسعار إلى/ })).not.toBeInTheDocument());
+    const [first, second] = vi.mocked(port.commitCopy).mock.calls;
+    expect(first).toEqual(['m-1', 'm-2', 'fill_missing', 'v-fill_missing', expect.any(String)]);
+    expect(second).toEqual(first);
+    await waitFor(() => expect(port.pricing).toHaveBeenCalledTimes(pricingReads + 1));
+    expect(port.copyHistory).toHaveBeenCalledTimes(historyReads + 1);
+  });
+
+  it('closing while the outcome is unknown reloads the table and history instead of claiming either result', async () => {
+    const port = fakePort({ previewCopy: vi.fn(async () => wrote(copyPlan({ mode: 'fill_missing', counts: { new: 1, update: 0, same: 1, kept: 0 } }))) });
+    vi.mocked(port.commitCopy).mockResolvedValueOnce({ ok: false, failure: { kind: 'in_progress' } });
+    const { user, dialog } = await openCopy(port);
+    await user.click(within(dialog).getByRole('button', { name: 'معاينة' }));
+    await user.click(await within(dialog).findByRole('button', { name: 'تأكيد النسخ' }));
+    await within(dialog).findByRole('button', { name: 'إعادة المحاولة' });
+    const pricingReads = vi.mocked(port.pricing).mock.calls.length;
+    await user.click(within(dialog).getByRole('button', { name: 'إغلاق وتحديث الجدول' }));
+    await waitFor(() => expect(port.pricing).toHaveBeenCalledTimes(pricingReads + 1));
+    expect(port.commitCopy).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** Branch A is m-1, branch B is m-3; the copy source m-2 is neither. Names differ per branch. */
+function twoBranchPort(over: Partial<AdminMerchantsPort> = {}) {
+  return fakePort({
+    merchant: vi.fn(async (id: string) => ok(merchant({ merchantId: id, storeName: id === 'm-3' ? 'فرع باء' : 'فرع ألف' }))),
+    previewCopy: vi.fn(async (t, sourceId, mode) => wrote(copyPlan({ sourceMerchantId: sourceId, mode, planVersion: 'v-empty-target', counts: { new: 1, update: 0, same: 1, kept: 0 } }))),
+    ...over,
+  });
+}
+
+/** Opens copy on branch A and selects source m-2. */
+async function openCopyOnA(port: AdminMerchantsPort) {
+  mount('/admin/merchants/m-1/pricing', port);
+  const user = userEvent.setup();
+  await screen.findByRole('heading', { name: /فرع ألف/ });
+  await user.click(screen.getByRole('button', { name: 'نسخ الأسعار من تاجر' }));
+  const dialog = await screen.findByRole('dialog', { name: 'نسخ الأسعار إلى فرع ألف' });
+  await user.click(await within(dialog).findByRole('button', { name: /حلويات الفرع الثاني/ }));
+  return { user, dialog };
+}
+
+/** Moves the same router to branch B's pricing path and waits for B's page. */
+async function goToB() {
+  act(() => navigateTo('/admin/merchants/m-3/pricing'));
+  await screen.findByRole('heading', { name: /فرع باء/ });
+}
+
+describe('price copy stays bound to the reviewed target (review fix 1)', () => {
+  it('a reviewed preview for A never confirms on B after same-route navigation', async () => {
+    const port = twoBranchPort();
+    const { user, dialog } = await openCopyOnA(port);
+    await user.click(within(dialog).getByRole('button', { name: 'معاينة' }));
+    expect(within(await within(dialog).findByRole('region', { name: 'ملخص المعاينة' })).getByText('فرع ألف')).toBeInTheDocument();
+    expect(port.previewCopy).toHaveBeenLastCalledWith('m-1', 'm-2', 'fill_missing');
+
+    await goToB();
+    expect(screen.queryByRole('dialog', { name: /نسخ الأسعار إلى/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'تأكيد النسخ' })).not.toBeInTheDocument();
+    // Reopening on B starts a fresh review for B.
+    await user.click(screen.getByRole('button', { name: 'نسخ الأسعار من تاجر' }));
+    const onB = await screen.findByRole('dialog', { name: 'نسخ الأسعار إلى فرع باء' });
+    expect(within(onB).queryByRole('region', { name: 'ملخص المعاينة' })).not.toBeInTheDocument();
+    expect(within(onB).getByRole('button', { name: 'معاينة' })).toBeDisabled(); // no source chosen yet
+    expect(port.commitCopy).not.toHaveBeenCalled();
+  });
+
+  it('a late preview for A is discarded after navigating to B', async () => {
+    const late = deferred<AdminWrite<CopyPlan>>();
+    const port = twoBranchPort({ previewCopy: vi.fn().mockReturnValueOnce(late.promise) });
+    const { user, dialog } = await openCopyOnA(port);
+    await user.click(within(dialog).getByRole('button', { name: 'معاينة' }));
+    await goToB();
+    await user.click(screen.getByRole('button', { name: 'نسخ الأسعار من تاجر' }));
+    const onB = await screen.findByRole('dialog', { name: 'نسخ الأسعار إلى فرع باء' });
+    await act(async () => { late.resolve(wrote(copyPlan({ planVersion: 'v-empty-target' }))); });
+    expect(within(onB).queryByRole('region', { name: 'ملخص المعاينة' })).not.toBeInTheDocument();
+    expect(within(onB).queryByRole('button', { name: 'تأكيد النسخ' })).not.toBeInTheDocument();
+    expect(port.commitCopy).not.toHaveBeenCalled();
+  });
+
+  it('an ambiguous commit on A offers no retry under B, and its late answer does not report a copy on B', async () => {
+    const port = twoBranchPort();
+    vi.mocked(port.commitCopy).mockResolvedValueOnce({ ok: false, failure: { kind: 'network' } });
+    const { user, dialog } = await openCopyOnA(port);
+    await user.click(within(dialog).getByRole('button', { name: 'معاينة' }));
+    await user.click(await within(dialog).findByRole('button', { name: 'تأكيد النسخ' }));
+    await within(dialog).findByRole('button', { name: 'إعادة المحاولة' });
+    expect(port.commitCopy).toHaveBeenLastCalledWith('m-1', 'm-2', 'fill_missing', 'v-empty-target', expect.any(String));
+
+    await goToB();
+    expect(screen.queryByRole('button', { name: 'إعادة المحاولة' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'نسخ الأسعار من تاجر' }));
+    const onB = await screen.findByRole('dialog', { name: 'نسخ الأسعار إلى فرع باء' });
+    expect(within(onB).queryByRole('button', { name: 'إعادة المحاولة' })).not.toBeInTheDocument();
+    expect(within(onB).getByRole('radio', { name: /استبدال/ })).toBeEnabled(); // not frozen by A's command
+    expect(vi.mocked(port.commitCopy).mock.calls.every((c) => c[0] === 'm-1')).toBe(true);
+  });
+
+  it('a commit still in flight for A is not reported or retried on B', async () => {
+    const pending = deferred<AdminWrite<CopyReceipt>>();
+    const port = twoBranchPort({ commitCopy: vi.fn().mockReturnValueOnce(pending.promise) });
+    const { user, dialog } = await openCopyOnA(port);
+    await user.click(within(dialog).getByRole('button', { name: 'معاينة' }));
+    await user.click(await within(dialog).findByRole('button', { name: 'تأكيد النسخ' }));
+    await goToB();
+    const historyReads = vi.mocked(port.copyHistory).mock.calls.length;
+    await act(async () => { pending.resolve(wrote({ new: 1, update: 0, same: 1, kept: 0, mode: 'fill_missing' })); });
+    expect(screen.queryByText(/تم نسخ الأسعار/)).not.toBeInTheDocument();
+    expect(port.copyHistory).toHaveBeenCalledTimes(historyReads); // B's history is not reloaded for A's copy
+    expect(port.commitCopy).toHaveBeenCalledTimes(1);
+    expect(port.commitCopy).toHaveBeenLastCalledWith('m-1', 'm-2', 'fill_missing', 'v-empty-target', expect.any(String));
+  });
+});
+
+describe('late commit answers stay with their own lifecycle (late-response fix)', () => {
+  it("A's late success does not clear B's pending retry key", async () => {
+    const heldA = deferred<AdminWrite<CopyReceipt>>();
+    const port = twoBranchPort({
+      commitCopy: vi.fn()
+        .mockReturnValueOnce(heldA.promise) // A, held
+        .mockResolvedValueOnce({ ok: false, failure: { kind: 'network' } }) // B, lost
+        .mockResolvedValueOnce(wrote({ new: 1, update: 0, same: 1, kept: 0, mode: 'fill_missing' })), // B retry
+    });
+    const { user, dialog } = await openCopyOnA(port);
+    await user.click(within(dialog).getByRole('button', { name: 'معاينة' }));
+    await user.click(await within(dialog).findByRole('button', { name: 'تأكيد النسخ' }));
+    await goToB();
+
+    await user.click(screen.getByRole('button', { name: 'نسخ الأسعار من تاجر' }));
+    const onB = await screen.findByRole('dialog', { name: 'نسخ الأسعار إلى فرع باء' });
+    await user.click(await within(onB).findByRole('button', { name: /حلويات الفرع الثاني/ }));
+    await user.click(within(onB).getByRole('button', { name: 'معاينة' }));
+    await user.click(await within(onB).findByRole('button', { name: 'تأكيد النسخ' }));
+    await within(onB).findByRole('button', { name: 'إعادة المحاولة' });
+    const firstB = vi.mocked(port.commitCopy).mock.calls[1];
+    expect(firstB.slice(0, 4)).toEqual(['m-3', 'm-2', 'fill_missing', 'v-empty-target']);
+
+    await act(async () => { heldA.resolve(wrote({ new: 1, update: 0, same: 1, kept: 0, mode: 'fill_missing' })); });
+    expect(within(onB).getByRole('button', { name: 'إعادة المحاولة' })).toBeInTheDocument(); // B still unresolved
+    await user.click(within(onB).getByRole('button', { name: 'إعادة المحاولة' }));
+    await waitFor(() => expect(port.commitCopy).toHaveBeenCalledTimes(3));
+    expect(vi.mocked(port.commitCopy).mock.calls[2]).toEqual(firstB); // same arguments and the same key
+    expect(firstB[4]).not.toBe(vi.mocked(port.commitCopy).mock.calls[0][4]);
+  });
+
+  it("returning to A does not let the first visit's late success close or refresh the new dialog", async () => {
+    const heldA = deferred<AdminWrite<CopyReceipt>>();
+    const port = twoBranchPort({ commitCopy: vi.fn().mockReturnValueOnce(heldA.promise) });
+    const { user, dialog } = await openCopyOnA(port);
+    await user.click(within(dialog).getByRole('button', { name: 'معاينة' }));
+    await user.click(await within(dialog).findByRole('button', { name: 'تأكيد النسخ' }));
+    await goToB();
+    act(() => navigateTo('/admin/merchants/m-1/pricing'));
+    await screen.findByRole('heading', { name: /فرع ألف/ });
+
+    await user.click(screen.getByRole('button', { name: 'نسخ الأسعار من تاجر' }));
+    const again = await screen.findByRole('dialog', { name: 'نسخ الأسعار إلى فرع ألف' });
+    await user.click(await within(again).findByRole('button', { name: /حلويات الفرع الثاني/ }));
+    const pricingReads = vi.mocked(port.pricing).mock.calls.length;
+    const historyReads = vi.mocked(port.copyHistory).mock.calls.length;
+
+    await act(async () => { heldA.resolve(wrote({ new: 1, update: 0, same: 1, kept: 0, mode: 'fill_missing' })); });
+    expect(screen.getByRole('dialog', { name: 'نسخ الأسعار إلى فرع ألف' })).toBe(again);
+    expect(within(again).getByRole('button', { name: /حلويات الفرع الثاني/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByText(/تم نسخ الأسعار/)).not.toBeInTheDocument();
+    expect(port.pricing).toHaveBeenCalledTimes(pricingReads);
+    expect(port.copyHistory).toHaveBeenCalledTimes(historyReads);
+    expect(port.commitCopy).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the ordering warning is qualified (review fix 2)', () => {
+  it.each([
+    ['a commercially paused branch', { active: false }],
+    ['a branch without a pickup', { pickup: null }],
+    ['a branch with an inactive pickup', { pickup: { areaId: 'a-1', governorateId: 'g-1', lat: 31.95, lng: 35.9, active: false } }],
+  ] as Array<[string, Partial<AdminMerchantView>]>)('%s with an orderable row never gets the «accepts orders now» claim', async (_case, branch) => {
+    const port = fakePort({
+      merchant: vi.fn(async (id: string) => ok(merchant({ merchantId: id, ...branch }))),
+      previewCopy: vi.fn(async () => wrote(copyPlan())), // عبدون (orderable row d-1): active → inactive
+    });
+    const { user, dialog } = await openCopy(port);
+    await user.click(within(dialog).getByRole('radio', { name: /استبدال الأسعار المختلفة/ }));
+    await user.click(within(dialog).getByRole('button', { name: 'معاينة' }));
+    const summary = await within(dialog).findByRole('region', { name: 'ملخص المعاينة' });
+    expect(dialog).not.toHaveTextContent('تستقبل الطلبات الآن');
+    expect(dialog).not.toHaveTextContent('تتوقف الطلبات الجديدة لهذه المنطقة');
+    // Kept: the definite inactive-price warning, the qualified snapshot hint, the coverage/target-only note,
+    // and the explicit overwrite confirmation.
+    expect(summary).toHaveTextContent('سعر واحد سيصبح موقوفاً، فلن تُقبل طلبات جديدة لمنطقته');
+    expect(summary).toHaveTextContent('قبول الطلبات يعتمد أيضاً على حالة الفرع ونقطة الاستلام');
+    expect(summary).toHaveTextContent('الأسعار الموجودة عند هذا الفرع فقط لا تظهر هنا وتبقى كما هي');
+    expect(within(dialog).getByRole('switch', { name: /أؤكد استبدال 1 سعر/ })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'تأكيد النسخ' })).toBeDisabled();
   });
 });
 
