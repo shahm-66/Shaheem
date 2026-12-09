@@ -3,7 +3,6 @@ import { Navigate } from 'react-router-dom';
 import { useSession, homePathFor } from '@/app/session';
 import { useAppStore } from '@/app/state';
 import type { Session } from '@/app/state';
-import { DEMO_LOGIN } from '@/app/routes';
 
 /** The tab's session, or null if it points at an account that no longer exists (e.g. after a demo reset). */
 export function useValidSession(): Session | null {
@@ -20,12 +19,12 @@ export function useValidSession(): Session | null {
  */
 export function RequireSession({ role, children }: { role: Session['role']; children: ReactNode }) {
   const session = useValidSession();
-  if (!session) return <Navigate to={DEMO_LOGIN} replace />;
+  if (!session) return <Navigate to="/login" replace />;
   if (session.role !== role) return <Navigate to={homePathFor(session)} replace />;
   return <>{children}</>;
 }
 
 export function HomeRedirect() {
   const session = useValidSession();
-  return <Navigate to={session ? homePathFor(session) : DEMO_LOGIN} replace />;
+  return <Navigate to={session ? homePathFor(session) : '/login'} replace />;
 }

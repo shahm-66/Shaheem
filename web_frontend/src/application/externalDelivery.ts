@@ -1,12 +1,7 @@
-<<<<<<< HEAD
-=======
-import type { AdminMerchantView, PricingRowView } from './adminMerchants';
->>>>>>> origin/merge/yousef-omar
 import { isValidLatLng } from '@/domain/geo';
 import { CUSTOMER_PHONE_ERROR, isValidOptionalPhone } from '@/domain/phone';
 import type { LatLng } from '@/domain/types';
 
-<<<<<<< HEAD
 /**
  * Admin external delivery (owner, 2026-12-07): an Admin opens a delivery on behalf of a registered
  * Merchant who asked over WhatsApp or another channel. This module holds the read port for the
@@ -111,19 +106,10 @@ export interface DestinationPoint {
   /** Google's formatted address, or '' when none was returned (a map tap whose lookup failed). */
   address: string;
   /** Google Place ID when the point came from a search result; null for a map tap. */
-=======
-export const DESTINATION_ADDRESS_MAX = 500;
-export const DELIVERY_NOTES_MAX = 1000;
-
-export interface DestinationPoint {
-  position: LatLng;
-  address: string;
->>>>>>> origin/merge/yousef-omar
   placeId: string | null;
 }
 
 export interface ExternalDeliveryDraft {
-<<<<<<< HEAD
   merchantId: string;
   /** Exact point chosen from a search result or by tapping the map; never derived from text. */
   destination: DestinationPoint | null;
@@ -132,17 +118,11 @@ export interface ExternalDeliveryDraft {
   /** The configured destination the Admin chose while reviewing the zone. */
   areaId: string;
   /** The Admin confirms they reviewed the location against the chosen area. */
-=======
-  destination: DestinationPoint | null;
-  buildingDetails: string;
-  areaId: string;
->>>>>>> origin/merge/yousef-omar
   zoneConfirmed: boolean;
   customerPhone: string;
   notes: string;
 }
 
-<<<<<<< HEAD
 export const EMPTY_EXTERNAL_DRAFT: ExternalDeliveryDraft = {
   merchantId: '',
   destination: null,
@@ -199,40 +179,3 @@ export function directoryFailureMessage(failure: DirectoryFailure): string {
     case 'unexpected': return 'وصل رد غير متوقع من الخادم.';
   }
 }
-=======
-export type ExternalDraftField = keyof ExternalDeliveryDraft | 'merchantId';
-export type ExternalDraftErrors = Partial<Record<ExternalDraftField, string>>;
-
-export function merchantBlocker(merchant: AdminMerchantView): string | null {
-  if (!merchant.active) return 'استقبال الطلبات موقوف';
-  if (!merchant.loginActive) return 'حساب الدخول موقوف';
-  if (!merchant.pickup?.active) return 'نقطة الاستلام غير متاحة';
-  const point = { lat: merchant.pickup.lat, lng: merchant.pickup.lng };
-  if (!isValidLatLng(point) || (point.lat === 0 && point.lng === 0)) return 'نقطة الاستلام غير صالحة';
-  return null;
-}
-
-/** Checks the preview inputs. Branch and price are read from the existing Admin API. */
-export function validateExternalDraft(
-  draft: ExternalDeliveryDraft,
-  merchant: AdminMerchantView | null,
-  area: PricingRowView | undefined,
-): ExternalDraftErrors {
-  const errors: ExternalDraftErrors = {};
-  const blocker = merchant ? merchantBlocker(merchant) : 'اختر التاجر.';
-  if (blocker) errors.merchantId = blocker;
-  const point = draft.destination?.position;
-  if (!point || !isValidLatLng(point) || (point.lat === 0 && point.lng === 0)) {
-    errors.destination = 'اختر نتيجة بحث أو حدّد موقع العميل على الخريطة.';
-  } else {
-    const address = [draft.destination?.address.trim(), draft.buildingDetails.trim()].filter(Boolean).join('، ');
-    if (!address) errors.buildingDetails = 'أضف وصفاً للموقع في تفاصيل البناية.';
-    else if (address.length > DESTINATION_ADDRESS_MAX) errors.buildingDetails = 'العنوان وتفاصيل البناية يتجاوزان 500 حرف.';
-  }
-  if (!area?.orderable || area.fee === null) errors.areaId = 'اختر منطقة مغطاة ومُسعّرة.';
-  else if (!draft.zoneConfirmed) errors.zoneConfirmed = 'أكّد مراجعتك للمنطقة.';
-  if (!isValidOptionalPhone(draft.customerPhone)) errors.customerPhone = CUSTOMER_PHONE_ERROR;
-  if (draft.notes.length > DELIVERY_NOTES_MAX) errors.notes = 'الملاحظات تتجاوز 1000 حرف.';
-  return errors;
-}
->>>>>>> origin/merge/yousef-omar

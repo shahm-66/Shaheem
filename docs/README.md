@@ -10,7 +10,7 @@ Repository-level documentation (English; UI strings stay Arabic). Start here.
 | [`backend/`](backend/README.md) | Entry point for the backend: what exists (R1 authentication and Admin account endpoints; Staging prepared, not deployed), architecture, implemented and proposed API contracts, authorization/sessions, realtime, local and Staging runbooks |
 | [`frontend/`](frontend/README.md) | [Web portals](frontend/web/README.md) and the [Captain app index](frontend/mobile/README.md) |
 | [`quality/`](quality/VERIFICATION.md) | Verification log (commands and results) |
-| [`changes/`](changes/CHANGELOG.md) | Changelog and one dated task record per task (latest: [Captain wallet policy](changes/2026-12-09-captain-wallet-policy.md), [login brand](changes/2026-12-08-login-brand-delivery.md), [delivery areas header](changes/2026-12-08-delivery-areas-top-level-add.md), [selective Omar web integration](changes/2026-12-08-omar-web-interface-integration.md), [live Admin Merchant management](changes/2026-12-08-admin-merchant-management.md), [live Merchant support without demo contacts](changes/2026-12-08-live-merchant-support.md), [main web login on the API](changes/2026-12-07-web-admin-login.md), the [Merchant order retry fix](changes/2026-12-07-merchant-order-retry-fix.md) and the [Slice C plan](changes/2026-12-07-slice-c-plan.md)) |
+| [`changes/`](changes/CHANGELOG.md) | Changelog and one dated task record per task (latest: [frontend API integration and Swagger UI](changes/2026-12-06-frontend-api-integration-and-swagger.md)) |
 
 ## Single-reference policy (D-A99)
 

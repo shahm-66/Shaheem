@@ -9,7 +9,6 @@ import { formatMoney } from '@/domain/money';
 import { Logo } from '@/shared/components/Logo';
 import { Button, Card, EmptyState, SearchField } from '@/shared/components/ui';
 import { formatDate } from '@/shared/lib/format';
-import { DEMO_LOGIN } from '@/app/routes';
 
 interface Group {
   key: string;
@@ -43,7 +42,7 @@ export function MerchantAreasPage() {
   const options = useMemo(() => (merchantId ? merchantZoneOptions({ areas, prices, coverage }, merchantId) : []), [areas, prices, coverage, merchantId]);
   const needle = q.trim().toLowerCase();
   const visible = options.filter((o) => !needle || [o.label, ...o.area.aliases].some((n) => n.toLowerCase().includes(needle)));
-  if (!merchant) return <Navigate to={DEMO_LOGIN} replace />;
+  if (!merchant) return <Navigate to="/login" replace />;
 
   return (
     <div className="mx-auto max-w-4xl space-y-4 print:max-w-none">

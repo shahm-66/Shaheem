@@ -1,11 +1,11 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Check, Inbox, LogIn, PlugZap, RefreshCw, UserCheck, X } from 'lucide-react';
-import { useBackend, useBackendAdmin, type BackendWiring } from '@/app/backend';
-import { REAL_LOGIN } from '@/app/routes';
+import { Check, Inbox, LogOut, PlugZap, RefreshCw, ServerCog, UserCheck, X } from 'lucide-react';
+import { useBackend, useBackendAdmin, type BackendAdmin, type BackendWiring } from '@/app/backend';
 import type { CaptainRegistrationRow, RegistrationDecision } from '@/application/captainRegistrations';
 import { Button, Card, ConfirmDialog, DataTable, EmptyState, PageHeader } from '@/shared/components/ui';
 import { formatDateTime } from '@/shared/lib/format';
+import { BackendAdminSignIn } from './BackendAdminSignIn';
 import { failureMessage } from './messages';
 import { useRegistrationQueue } from './useRegistrationQueue';
 
@@ -14,17 +14,25 @@ const DESCRIPTION = 'طلبات الكباتن الذين سجّلوا من ال
 const HEADERS = ['الاسم الكامل', 'رقم الهاتف', 'اسم المستخدم', 'وقت التقديم', 'القرار'];
 
 /**
- * «طلبات تسجيل الكباتن» (D-A103), a page of the real Admin area (`/admin/captain-registrations`).
- * `RequireBackendAdmin` has already restored or required the Admin session (2026-12-07), so there
- * is no second sign-in here; every call is authorized again by the server, and a refused session
- * ends the backend session, which returns the Admin to `/login`.
+ * «طلبات تسجيل الكباتن» (D-A103, Admin only — the route sits under `RequireSession role="admin"`
+ * and every call is authorized again by the server).
  *
- * States: API not configured → explanation; no Admin session (only if rendered outside the guard)
- * → a link to `/login`; otherwise the live pending queue from the server.
+ * States: API not configured → explanation; checking the saved session → loading; no backend
+ * Admin session → `BackendAdminSignIn`; otherwise the live pending queue from the server.
  */
 export function CaptainRegistrationsPage() {
   const backend = useBackend();
   const admin = useBackendAdmin(backend);
+  const [restoring, setRestoring] = useState(!!backend && !admin);
+
+  // A page reload loses the in-memory token: try the HttpOnly refresh cookie once.
+  useEffect(() => {
+    if (!backend || backend.client.currentAdmin()) return setRestoring(false);
+    let live = true;
+    setRestoring(true);
+    void backend.client.restore().finally(() => live && setRestoring(false));
+    return () => { live = false; };
+  }, [backend]);
 
   return (
     <>
@@ -37,23 +45,51 @@ export function CaptainRegistrationsPage() {
             description="هذه الصفحة تعمل مع خادم شهم فقط. عيّن VITE_SHAHM_API_BASE_URL عند تشغيل لوحة الإدارة، ولا تُعرض هنا بيانات تجريبية."
           />
         </Card>
+      ) : restoring ? (
+        <Card><p role="status" className="px-5 py-10 text-center text-sm text-ink-muted">جارٍ التحقق من جلسة الخادم…</p></Card>
       ) : !admin ? (
-        <Card>
-          <EmptyState
-            icon={<LogIn className="h-6 w-6" />}
-            title="سجّل الدخول بحساب مدير"
-            description="مراجعة طلبات التسجيل تحتاج إلى جلسة مدير في خادم شهم."
-            action={<Link to={REAL_LOGIN} className={LINK_BUTTON}>تسجيل الدخول</Link>}
-          />
-        </Card>
+        <BackendAdminSignIn backend={backend} />
       ) : (
-        <RegistrationQueue backend={backend} />
+        <>
+          <BackendSessionBar backend={backend} admin={admin} />
+          <RegistrationQueue backend={backend} />
+        </>
       )}
     </>
   );
 }
 
-const LINK_BUTTON = 'inline-flex h-8 items-center rounded-lg px-3 text-sm font-bold text-secondary hover:bg-cream-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary-300';
+/**
+ * Who is signed in to the SHAHM server, and the way out. Ending this backend session revokes it on
+ * the server; the prototype's own (demo) session is not touched.
+ */
+function BackendSessionBar({ backend, admin }: { backend: BackendWiring; admin: BackendAdmin }) {
+  const [confirming, setConfirming] = useState(false);
+  return (
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cream-deep bg-white px-4 py-2.5 text-sm">
+      <p className="flex items-center gap-2 text-ink-soft">
+        <ServerCog className="h-4 w-4 text-sand-ink" aria-hidden />
+        متصل بخادم شهم باسم <span dir="ltr" className="font-bold text-ink">{admin.username}</span>
+      </p>
+      <Button variant="ghost" size="sm" icon={<LogOut className="h-4 w-4" />} onClick={() => setConfirming(true)}>
+        الخروج من الخادم
+      </Button>
+      <ConfirmDialog
+        open={confirming}
+        onClose={() => setConfirming(false)}
+        onConfirm={async () => {
+          await backend.client.signOut();
+          return true;
+        }}
+        title="تأكيد الخروج من خادم شهم"
+        confirmLabel="الخروج"
+        variant="danger"
+      >
+        <p className="text-sm text-ink-soft">تنتهي جلستك في الخادم على هذا المتصفح، وتحتاج إلى الدخول مرة أخرى لمراجعة طلبات التسجيل. لا يتأثر حسابك في لوحة العرض.</p>
+      </ConfirmDialog>
+    </div>
+  );
+}
 
 /** The pending queue with approve/reject on each row. */
 function RegistrationQueue({ backend }: { backend: BackendWiring }) {
@@ -91,8 +127,8 @@ function RegistrationQueue({ backend }: { backend: BackendWiring }) {
           <EmptyState
             icon={<Inbox className="h-6 w-6" />}
             title="لا توجد طلبات تسجيل بانتظار المراجعة"
-            description="تظهر هنا الطلبات الجديدة عند التحديث. الطلب المعتمد يصبح حساب كابتن يدخل من التطبيق."
-            action={refresh}
+            description="تظهر هنا الطلبات الجديدة عند التحديث. الكباتن المعتمدون في صفحة «الكباتن»."
+            action={<div className="flex flex-wrap justify-center gap-2">{refresh}<Link to="/admin/captains" className="inline-flex h-8 items-center rounded-lg px-3 text-sm font-bold text-secondary hover:bg-cream-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary-300">الكباتن</Link></div>}
           />
         ) : (
           <>

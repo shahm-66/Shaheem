@@ -251,11 +251,10 @@ Details: `docs/ui/DESIGN_SYSTEM.md` and
   holds** anywhere. One global, admin-set commission % of the delivery fee,
   snapshotted on the order; the server debits it **once** on confirmed
   delivery completion (never on accept/decline). One balance, no
-  held/available fields. D-A109 allows a recharge and resulting balance above
-  5,000 fils and an Admin debit below zero. The server blocks new work when
-  balance is at or below −1,000 fils. Display the server blocker and signed
-  balance faithfully, keep active-trip recovery, and let the server recheck
-  eligibility. The Captain UI has no recharge action and lists only
+  held/available fields. Maximum resulting balance after a recharge is
+  **5,000 fils**, enforced by the server only; the app shows authoritative
+  values faithfully and never clamps. Recharges are credited only after
+  Admin confirmation; the captain UI has no recharge action and lists only
   commission debits, plus lifetime delivered-count and earnings cards
   (earnings = server's net Σ(fee − locked commission), D-A84; null shows
   "unavailable").

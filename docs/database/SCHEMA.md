@@ -1,6 +1,4 @@
-# Schema overview (proposed; R1–R5 subsets implemented)
-
-**D-A109 (2026-12-09) — Finance design.** The signed `finance.wallets.balance_fils` represents zero, positive and negative balances. Finance implements the approved threshold. Dispatch and assignment integration is planned. The target recharge and ledger tables were implemented in migration `FinanceWalletR5` (2026-12-09, local/test; section below). [Wallet task record](../changes/2026-12-09-captain-wallet-policy.md).
+# Schema overview (proposed; R1, R2 and R3 subsets implemented)
 
 **32 storage tables + 6 read models** — the R2 starting point, unchanged in count by the 2026-12-02 alignment (three columns were added, no table). The editable ERD R3 in [`erd/`](erd/README.md) shows the same 32 + 6 and 63 FKs. The number is not a target: add a table only for a proven need.
 
@@ -43,30 +41,6 @@ The third migration, `20261206092118_CaptainRegistrationR3`, is purely additive 
 | **New (D-A103)** | `accounts.captain_registration_requests` | Not in the R2/R3 design drawings (self-registration was out of scope then). One row per applicant: the review data (full name, phone), the status `pending` → `approved` \| `rejected` (terminal), the reviewer and decision time, and the submission's idempotency data (operation id, HMAC fingerprint, SHA-256 digest of the applicant's proof). The applicant's credentials live only in `auth.users` (Identity hash); a pending applicant is an inactive user with no role, no profile, no Captain row, wallet or availability |
 
 Approval writes, in one transaction, the existing designed rows: `auth.user_roles` (Captain), `accounts.user_profiles`, `accounts.captains`, `finance.wallets` (0 fils), `tracking.captain_availability` (unavailable), the user's activation and two `system.audit_events`. Details: [`DATA_DICTIONARY.md` → Implemented R3](DATA_DICTIONARY.md#implemented-r3-captainregistrationr3--new-table) and [`RELATIONSHIPS_AND_CONSTRAINTS.md` → Implemented R3](RELATIONSHIPS_AND_CONSTRAINTS.md#implemented-r3-captainregistrationr3).
-
-## Implemented subset — migration `OrdersR4` (2026-12-06, local/test)
-
-The fourth migration, `20261206170449_OrdersR4`, adds **3 tables** in schema `orders` and one column (27 tables in total, 185 columns, 47 FKs — all RESTRICT) for Merchant Slice B (owner decisions D-A104–D-A106). R1–R3 and their reviewed SQL are unchanged. Applied only to disposable local databases. Editable diagram: [`erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-06_R4-orders.drawio`](erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-06_R4-orders.drawio). Reviewed SQL: `backend/shahm/Platform/Persistence/Migrations/sql/OrdersR4.idempotent.sql` (apply after the R3 file).
-
-| Group | Table / column | Relation to the design |
-|---|---|---|
-| **New (D-A104)** | `orders.delivery_quotes` | Not in the design. A server quote bound to one branch and one destination with an expiry; a quote serves one order and its fee becomes the order's fee snapshot |
-| **Subset** | `orders.orders` | The designed order record without commission, schedule, arrival, delivery and cancellation columns (they come with dispatch and the open decisions D-P47/D-P49). Adds `order_number` (D-A106), `quote_id` (D-A104) and `goods_amount_fils` (D-A105) |
-| **Subset** | `orders.order_assignments` | Order, Captain, `assigned_at`, `ended_at`; one active assignment per order. Authorizes the Captain order read; no API writes it yet |
-| **New column (D-A106)** | `auth.users.user_number` | Stable display number, backfilled for existing users by creation order from 1001 |
-
-Sequences `orders.order_number_seq` (10001) and `auth.user_number_seq` (1001). Details: [`DATA_DICTIONARY.md` → Implemented R4](DATA_DICTIONARY.md#implemented-r4-ordersr4--orders-subset-quotes-assignments-display-numbers) and [`RELATIONSHIPS_AND_CONSTRAINTS.md` → Implemented R4](RELATIONSHIPS_AND_CONSTRAINTS.md#implemented-r4-ordersr4).
-
-## Implemented subset — migration `FinanceWalletR5` (2026-12-09, local/test)
-
-The fifth migration, `20261209122231_FinanceWalletR5`, adds **2 tables** in schema `finance` (29 tables in total, 202 columns, 53 FKs — all RESTRICT) for D-A109 Admin recharges and debits. R1–R4 and their reviewed SQL are unchanged; no existing column changed. Applied only to disposable local databases. Editable diagram: [`erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-09_R5-finance-wallet.drawio`](erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-09_R5-finance-wallet.drawio). Reviewed SQL: `backend/shahm/Platform/Persistence/Migrations/sql/FinanceWalletR5.idempotent.sql` (apply after the R4 file).
-
-| Group | Table | Relation to the design |
-|---|---|---|
-| **Designed** | `finance.wallet_recharges` | As designed; `transfer_method` limited to `cliq`, `bank_transfer`, `e_wallet`; reference ≤ 100 and not unique |
-| **Designed** | `finance.wallet_entries` | As designed (append-only ledger, three kinds, shape checks, one commission per order); `reason` ≤ 500. Before/after balances live in the receipt and audit, not in columns. Only recharges and Admin debits write it; commission posting comes with delivery completion |
-
-Details: [`DATA_DICTIONARY.md` → Implemented R5](DATA_DICTIONARY.md#implemented-r5-financewalletr5--wallet-recharges-and-ledger) and [`RELATIONSHIPS_AND_CONSTRAINTS.md` → Implemented R5](RELATIONSHIPS_AND_CONSTRAINTS.md#implemented-r5-financewalletr5).
 
 ## Storage tables (design)
 

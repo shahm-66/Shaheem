@@ -8,7 +8,6 @@ import { BaseMap } from '@/shared/components/map/BaseMap';
 import { merchantIcon } from '@/shared/components/map/markers';
 import { MerchantCategoryBadge } from '@/features/merchants/MerchantCategoryBadge';
 import { SignOutSection } from '@/features/auth/SignOutSection';
-import { DEMO_LOGIN } from '@/app/routes';
 
 /**
  * Merchant settings: the Merchant's own store and account, read-only — profile, category, pickup
@@ -18,7 +17,7 @@ import { DEMO_LOGIN } from '@/app/routes';
 export function MerchantSettingsPage() {
   const merchantId = useSession((s) => s.session?.id);
   const merchant = useAppStore((s) => s.merchants.find((m) => m.id === merchantId));
-  if (!merchant) return <Navigate to={DEMO_LOGIN} replace />;
+  if (!merchant) return <Navigate to="/login" replace />;
 
   return (
     <div className="mx-auto max-w-4xl">

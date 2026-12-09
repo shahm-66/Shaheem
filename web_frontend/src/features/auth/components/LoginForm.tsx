@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { AlertCircle, LockKeyhole, UserRound } from 'lucide-react';
+import { useAppStore } from '@/app/state';
 import { Button, Field, INPUT_ICON_PAD, Input, InputIcon, PasswordField, fieldMessageId } from '@/shared/components/ui';
+import { useDemoSignIn } from '../hooks/useDemoSignIn';
 import { ForgotPasswordHelp } from './ForgotPasswordHelp';
 
 type Errors = { username?: string; password?: string; form?: string };
@@ -9,31 +11,15 @@ export const USERNAME_REQUIRED = 'اسم المستخدم مطلوب';
 export const PASSWORD_REQUIRED = 'كلمة المرور مطلوبة';
 
 /**
- * Signs in with the typed credentials. Resolves to `null` on success (the page then navigates away,
- * so the form stays in its pending state) or to the Arabic message to show.
- */
-export type LoginSubmit = (username: string, password: string) => Promise<string | null>;
-
-/**
  * Username + password sign-in. Labels stay visible; placeholders are hints only. Role routing comes
  * from the authenticated account, never a UI choice. After an empty submit focus goes to the first
  * invalid field; after a failed sign-in the password is cleared and focused. The error slot keeps
- * its height so the form never jumps. Submit is disabled while a request is pending.
- *
- * The form does not know how credentials are checked: the real `/login` passes the SHAHM API
- * sign-in (`admin_web`), the demo `/demo/login` passes the prototype store check (2026-12-07).
- * The password lives only in this component's state and is never stored or logged.
+ * its height so the form never jumps.
  */
-export function LoginForm({
-  onSubmit,
-  usernamePlaceholder = '',
-  supportContacts,
-}: {
-  onSubmit: LoginSubmit;
-  usernamePlaceholder?: string;
-  /** Contacts shown in the "Forgot password?" dialog; only the demo page passes any (its own data). */
-  supportContacts?: ReactNode;
-}) {
+export function LoginForm() {
+  const signInWith = useDemoSignIn();
+  // A genuine configured demo account only; never an invented one (CR v1.3 §2.2).
+  const demoUsername = useAppStore((s) => s.merchants[0]?.username);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<Errors>({});
@@ -60,13 +46,16 @@ export function LoginForm({
     if (next.username || next.password) return setAttempt((n) => n + 1);
 
     setSubmitting(true);
-    void onSubmit(username, password).then((error) => {
-      if (error === null) return;
-      setSubmitting(false);
-      setPassword('');
-      setErrors({ form: error });
-      setAttempt((n) => n + 1);
-    });
+    // Short pause stands in for the network round-trip so the loading state is visible (demo).
+    window.setTimeout(() => {
+      const result = signInWith(username, password);
+      if (!result.ok) {
+        setSubmitting(false);
+        setPassword('');
+        setErrors({ form: result.error });
+        setAttempt((n) => n + 1);
+      }
+    }, 350);
   };
 
   const describedBy = (field: 'username' | 'password') => (errors[field] ? fieldMessageId(`login-${field}`) : undefined);
@@ -81,7 +70,7 @@ export function LoginForm({
             name="username"
             className={`h-12 rtl:text-right ${INPUT_ICON_PAD}`}
             dir="ltr"
-            placeholder={usernamePlaceholder}
+            placeholder={demoUsername ?? ''}
             autoComplete="username"
             autoCapitalize="none"
             spellCheck={false}
@@ -111,7 +100,7 @@ export function LoginForm({
         />
       </Field>
       <div className="-mt-2">
-        <ForgotPasswordHelp contacts={supportContacts} />
+        <ForgotPasswordHelp />
         {/* Reserved slot: the sign-in error appears here without pushing the form down. */}
         <div className="mt-1 min-h-[2.5rem]" aria-live="polite">
           {errors.form && (

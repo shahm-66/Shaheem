@@ -35,9 +35,6 @@ internal sealed class ShahmUserConfiguration : IEntityTypeConfiguration<ShahmUse
         b.Property(u => u.UpdatedAt).IsRequired();
 
         b.HasIndex(u => u.NormalizedUserName).IsUnique().HasDatabaseName("uq_users_normalized_username");
-        // Display number (Slice B §3): filled by the sequence on insert; existing rows were backfilled by OrdersR4.
-        b.Property(u => u.UserNumber).HasDefaultValueSql("nextval('auth.user_number_seq')").ValueGeneratedOnAdd();
-        b.HasIndex(u => u.UserNumber).IsUnique().HasDatabaseName("uq_users_user_number");
         b.HasOne<ShahmUser>().WithMany().HasForeignKey(u => u.CreatedByUserId)
             .HasConstraintName("fk_users_created_by").OnDelete(DeleteBehavior.Restrict);
 

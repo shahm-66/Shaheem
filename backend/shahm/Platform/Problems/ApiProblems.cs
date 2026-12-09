@@ -43,15 +43,6 @@ public static class ApiProblems
     public static readonly ProblemKind PreviewOutdated = new("preview_outdated", 409, "The data changed since the preview. Preview again before confirming.");
     /// <summary>The registration request already carries the opposite terminal decision (first decision wins).</summary>
     public static readonly ProblemKind RegistrationAlreadyDecided = new("registration_already_decided", 409, "The registration request was already decided.");
-    /// <summary>
-    /// The branch cannot order now, or not to the chosen destination (Slice B). <c>errors.ordering</c>
-    /// lists the blockers, or <c>errors.destinationAreaId</c> holds <c>destination_not_orderable</c>.
-    /// </summary>
-    public static readonly ProblemKind OrderingUnavailable = new("ordering_unavailable", 409, "Ordering is not available for this branch or destination.");
-    /// <summary>The delivery quote expired. Request a new quote and show its fee before confirming again.</summary>
-    public static readonly ProblemKind QuoteExpired = new("quote_expired", 409, "The delivery quote has expired. Request a new quote.");
-    /// <summary>The delivery quote was already used by another order. Request a new quote for a new order.</summary>
-    public static readonly ProblemKind QuoteAlreadyUsed = new("quote_already_used", 409, "The delivery quote was already used.");
     public static readonly ProblemKind ConcurrentUpdate = new("concurrent_update", 409, "The resource was changed concurrently. Retry the request.");
     public static readonly ProblemKind PayloadTooLarge = new("payload_too_large", 413, "The request body is too large.");
     public static readonly ProblemKind UnsupportedMediaType = new("unsupported_media_type", 415, "The request media type is not supported.");
@@ -65,7 +56,7 @@ public static class ApiProblems
     [
         InvalidRequest, ValidationFailed, InvalidIdempotencyKey, InvalidCredentials, AuthenticationRequired,
         InvalidSession, InvalidRefreshToken, InvalidRegistrationProof, Forbidden, CsrfFailed, TeamAccessDenied, AccountNotFound, NotFound, MethodNotAllowed,
-        UsernameUnavailable, IdempotencyConflict, AccountHasActiveDelivery, AreaNameConflict, PreviewOutdated, RegistrationAlreadyDecided, OrderingUnavailable, QuoteExpired, QuoteAlreadyUsed, ConcurrentUpdate, PayloadTooLarge,
+        UsernameUnavailable, IdempotencyConflict, AccountHasActiveDelivery, AreaNameConflict, PreviewOutdated, RegistrationAlreadyDecided, ConcurrentUpdate, PayloadTooLarge,
         UnsupportedMediaType, PasswordPolicyViolation, RateLimited, InternalError,
         ServiceUnavailable,
     ];

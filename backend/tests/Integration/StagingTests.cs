@@ -51,10 +51,6 @@ public sealed class StagingProvisioningScopeTests : IAsyncLifetime
         var paths = JsonDocument.Parse(await openApi.Content.ReadAsStringAsync()).RootElement.GetProperty("paths");
         Assert.True(paths.GetProperty("/api/v1/admin/captains").TryGetProperty("post", out _));
         Assert.False(paths.GetProperty("/api/v1/admin/merchants").TryGetProperty("post", out _));
-        // The Merchant rename writes username reservations: gated with Merchant creation (2026-12-08). Reads stay mapped.
-        Assert.False(paths.TryGetProperty("/api/v1/admin/merchants/{merchantId}/username", out _));
-        Assert.True(paths.TryGetProperty("/api/v1/admin/merchants/directory", out _));
-        Assert.True(paths.TryGetProperty("/api/v1/admin/merchants/{merchantId}/orders", out _));
         // Self-registration (D-A103) needs its own approved hosted rollout: never mapped under the staging profile.
         Assert.False(paths.TryGetProperty("/api/v1/captain/registration-requests", out _));
         Assert.False(paths.TryGetProperty("/api/v1/admin/captain-registration-requests", out _));

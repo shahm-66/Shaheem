@@ -81,26 +81,3 @@ export function parseJodInput(raw: string): Money | null {
   const parsed = parseJodAmount(raw);
   return parsed.ok ? parsed.fils : null;
 }
-
-/** A signed base-10 integer as the server writes it: "-9223372036854775808", "0", "4000". */
-export const EXACT_FILS_PATTERN = /^-?(0|[1-9][0-9]*)$/;
-
-/**
- * Exact signed balance in JOD with three decimals from the server's base-10 fils text (D-A109):
- * "-2.000 د.أ", "0.000 د.أ", "9,223,372,036,854,775.807 د.أ". Works on the digits only, so every
- * bigint balance — including preserved legacy values beyond `Number.MAX_SAFE_INTEGER` — prints
- * exactly, never rounded or clamped. Anything that is not a plain signed integer → `null`.
- * Render inside `dir="ltr"` so the minus sign stays in front of the digits.
- */
-export function formatExactFils(text: string): string | null {
-  if (!EXACT_FILS_PATTERN.test(text) || text === '-0') return null;
-  const negative = text.startsWith('-');
-  const digits = (negative ? text.slice(1) : text).padStart(4, '0');
-  const whole = digits.slice(0, -3).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  return `${negative ? '-' : ''}${whole}.${digits.slice(-3)} د.أ`;
-}
-
-/** {@link formatExactFils} for a number; only safe integers are exact, anything else → `null`. */
-export function formatSignedFils(fils: number): string | null {
-  return Number.isSafeInteger(fils) ? formatExactFils(String(fils)) : null;
-}

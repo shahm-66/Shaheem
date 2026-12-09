@@ -57,11 +57,8 @@ export function createGooglePlaceSearch(load: GoogleLoader = () => loadGoogleMap
   };
 }
 
-<<<<<<< HEAD
 export const searchGooglePlaces: PlaceSearcher = createGooglePlaceSearch();
 
-=======
->>>>>>> origin/merge/yousef-omar
 /** The formatted address of a point, or null when Google has none or the call fails. Never throws. */
 export async function reverseGeocode(point: LatLng, load: GoogleLoader = () => loadGoogleMaps()): Promise<string | null> {
   try {

@@ -17,9 +17,6 @@ public sealed class ShahmDbContext(DbContextOptions<ShahmDbContext> options)
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
-        // Display-number sequences (Slice B §3). Their values are formatted only by OrderReferences.
-        builder.HasSequence<long>("user_number_seq", "auth").StartsAt(1001);
-        builder.HasSequence<long>("order_number_seq", "orders").StartsAt(10001);
         builder.ApplyConfigurationsFromAssembly(typeof(ShahmDbContext).Assembly);
     }
 }

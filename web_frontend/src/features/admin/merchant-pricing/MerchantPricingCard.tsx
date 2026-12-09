@@ -3,13 +3,12 @@ import { ChevronLeft, MapPin, Store } from 'lucide-react';
 import type { Merchant } from '@/domain/types';
 import { Badge } from '@/shared/components/ui';
 import { MerchantCategoryBadge } from '@/features/merchants/MerchantCategoryBadge';
-import { DEMO_ADMIN } from '@/app/routes';
 
 /** One Merchant on the pricing landing grid: name, pickup location, category and coverage count. */
 export function MerchantPricingCard({ merchant, activeZones }: { merchant: Merchant; activeZones: number }) {
   return (
     <Link
-      to={`${DEMO_ADMIN}/pricing/${merchant.id}`}
+      to={`/admin/pricing/${merchant.id}`}
       className="group flex h-full flex-col gap-3 rounded-2xl bg-white p-4 shadow-card ring-1 ring-cream-deep transition-shadow hover:shadow-pop focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary-300"
       aria-label={`أسعار ${merchant.businessName}`}
     >

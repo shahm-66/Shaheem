@@ -21,7 +21,7 @@ Claude's assessment scores, test counts and cherry-pick outcomes are review evid
 | E2 | Remove Arabic diacritics/tatweel | Pending owner choice. Existing spellings and comparison semantics retained. |
 | E3 | Area composite parent FK | Included design: `(parent_area_id, governorate_id)` ↔ `(id, governorate_id)`. |
 | E4 | Merchant-specific pickup FK | Included technical design. Order pickup cannot reference a different Merchant. |
-| E5 | Readable order number | **Resolved in part 2026-12-06 (D-A106, R4):** server-generated `order_number` (sequence from 10001) and `auth.users.user_number` (from 1001, backfilled), exposed as `orderNumber` (`SH-n`) in authorized order views and `userNumber` (`U-n`) in own-account views; authorization never by number. The exact format remains provisional (owner: `SH-10001` is an example). |
+| E5 | Readable order number | Included technical storage with `order_number`. External format, visibility and DTO shape pending. |
 | E6 | Named state, kind, time, phone and fee checks | Included design. New-order eligibility stays separate from stored historical checks. |
 | E7 | Outbox lock ownership | Included design: `lease_token`, paired fields and due index. |
 | E8 | Estimated capture age | Pending. `estimated_captured_at` remains absent from active storage. |
@@ -33,7 +33,7 @@ Claude's assessment scores, test counts and cherry-pick outcomes are review evid
 | C3 | Finance owns posting through ILedger | Included. R4.1 contract uses the already stored snapshot and stable financial effect ID. |
 | C4 | Complete replay with a new key | Pending. Same-key replay and uniqueness of commission are already defined; the new-key receipt response needs a contract decision. |
 | C5 | Type signatures for Outbox lease | Included. Lease result and completion/retry carry token, and `EventId` stays stable. |
-| C6 | Explicit server reconfirmation of changed price | **Superseded 2026-12-06 for an order with an applicable quote (D-A104, R4):** the server issues a quote bound to branch + destination and the order keeps the quoted fee; no `ExpectedFeeFils`. Still open: quote lifetime (15 min provisional) and post-expiry behaviour (re-quote provisional). |
+| C6 | Explicit server reconfirmation of changed price | The UI principle exists. Pending API shape, `ExpectedFeeFils` and response/key semantics. No active request field added. |
 | C7 | New location request/facts for capture age | Pending with E8. No new active `sentAt` requirement. Current-session filtering remains necessary. |
 | C8 | Read-only boundary `IReadDb` | Included with typed projections; separate query/read context from the scoped write context. |
 | C9 | Commission capture policy placement and trigger | Owned by Orders as a candidate; Finance supplies the rate. Trigger still pending D-P47. |
@@ -51,7 +51,7 @@ R4 additionally fixes the misleading scalar `UQ` badges for `dispatch.batches.ba
 | D-P45 | Permanent history reservation mechanism and backfill. | Before real account creation, rename or deletion. Seed-only test flows can be isolated. |
 | D-P53 | Common service-side password policy, initial/reset generation and lockout. Existing UI rules are inconsistent. | Before real credential operations. |
 | E2 / E8 / C7 | Arabic equivalence change and freshness/capture-age decisions. | Before any normalization change; GPS change before affected tracking/offer use cases. |
-| C4 / C6 / E5 exposure | Status/body and actor handling after a distinct completion key; ~~price reconfirmation contract; public order-number format/exposure~~ (C6 and E5 addressed 2026-12-06 by D-A104/D-A106; quote lifetime and number format still provisional). | C4 with delivery. |
+| C4 / C6 / E5 exposure | Status/body and actor handling after a distinct completion key; price reconfirmation contract; public order-number format/exposure. | C6 with initial Merchant creation integration; C4 with delivery; number exposure before a UI contract relies on it. |
 | D-P46 | Batch sizes/count, intermediate radii, timing windows, expiry/history policy. | Before production dispatch worker. |
 | D-P47 | Instant/scheduled commission capture point and handling a missing snapshot. | Before the first command that freezes a commission rate and before financial completion. |
 | D-P38 / D-P41 | Older over-cap handling and whether a wallet floor should affect eligibility. | Before the affected balance/eligibility behavior. Keep current state honest and add no demo threshold. |

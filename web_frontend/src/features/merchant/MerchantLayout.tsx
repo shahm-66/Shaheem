@@ -9,7 +9,6 @@ import { Dialog } from '@/shared/components/ui';
 import { AppShell, type ShellNavItem } from '@/shared/components/layout/AppShell';
 import { SupportContactList } from '@/features/support/SupportContacts';
 import { DemoToolsButton } from '@/features/demo/DemoToolsButton';
-import { DEMO_LOGIN } from '@/app/routes';
 
 function MerchantIdentity({ merchant, compact }: { merchant: Merchant; compact?: boolean }) {
   return (
@@ -31,7 +30,7 @@ export function MerchantLayout() {
   const merchantId = useSession((s) => s.session?.id);
   const merchant = useAppStore((s) => s.merchants.find((m) => m.id === merchantId));
   const [supportOpen, setSupportOpen] = useState(false);
-  if (!merchant) return <Navigate to={DEMO_LOGIN} replace />;
+  if (!merchant) return <Navigate to="/login" replace />;
 
   const nav: ShellNavItem[] = [
     { to: '/merchant', label: 'طلب كابتن', icon: Send, end: true },

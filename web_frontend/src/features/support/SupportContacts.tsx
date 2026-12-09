@@ -1,7 +1,7 @@
-import { Mail, MessageCircle, Phone, Link2 } from 'lucide-react';
+import { Headphones, Mail, MessageCircle, Phone, Link2 } from 'lucide-react';
 import { useAppStore } from '@/app/state';
 import type { SupportChannel, SupportContact } from '@/domain/types';
-import { SupportContactsUnavailable } from './SupportContactsUnavailable';
+import { EmptyState } from '@/shared/components/ui';
 
 export const CHANNEL_LABEL: Record<SupportChannel, string> = {
   phone: 'اتصال هاتفي',
@@ -26,17 +26,19 @@ export function contactHref(c: SupportContact): string | undefined {
   }
 }
 
-/**
- * Official SHAHM contact info, configured centrally by Admin (SRS §12). Reads the **prototype** store,
- * so it belongs to demo screens only; real screens use `SupportContactsUnavailable` until the API
- * serves verified contacts.
- */
+/** Official SHAHM contact info, configured centrally by Admin (SRS §12). */
 export function SupportContactList({ compact }: { compact?: boolean }) {
   const contacts = useAppStore((s) => s.supportContacts);
   const visible = [...contacts].filter((c) => c.enabled).sort((a, b) => a.order - b.order);
 
   if (visible.length === 0) {
-    return <SupportContactsUnavailable />;
+    return (
+      <EmptyState
+        icon={<Headphones className="h-6 w-6" />}
+        title="قنوات التواصل مع شهم غير متاحة بعد"
+        description="ستظهر هنا أرقام وقنوات دعم شهم الرسمية فور اعتمادها."
+      />
+    );
   }
 
   return (

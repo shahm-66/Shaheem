@@ -32,10 +32,5 @@ export const useSession = create<SessionState>()(
   ),
 );
 
-<<<<<<< HEAD
 /** Home of a web session; anything else (a Captain) goes back to sign-in. */
 export const homePathFor = (s: Session) => (s.role === 'admin' ? '/admin' : s.role === 'merchant' ? '/merchant' : '/login');
-=======
-// The demo Admin lives under /demo/admin (2026-12-07); /admin is the real, API-guarded Admin area.
-export const homePathFor = (s: Session) => (s.role === 'admin' ? '/demo/admin' : s.role === 'merchant' ? '/merchant' : '/captain');
->>>>>>> origin/merge/yousef-omar

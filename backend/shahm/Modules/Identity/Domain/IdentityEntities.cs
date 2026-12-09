@@ -18,13 +18,6 @@ public sealed class ShahmUser : IdentityUser<Guid>
 
     /// <summary>The Admin who created the account; null only for the bootstrapped first Admin.</summary>
     public Guid? CreatedByUserId { get; set; }
-
-    /// <summary>
-    /// Stable, server-generated display number (owner decision 2026-12-06, Slice B §3), issued by
-    /// <c>auth.user_number_seq</c> and unique. Shown only to the user in their own account view
-    /// (formatted by <c>OrderReferences.FormatUser</c>). Never a key and never used for authorization.
-    /// </summary>
-    public long UserNumber { get; set; }
 }
 
 /// <summary>Application role (<c>auth.roles</c>). Values are listed in <see cref="ShahmRoles"/>.</summary>

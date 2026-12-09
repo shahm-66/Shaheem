@@ -1,7 +1,5 @@
 # Captain wallet and commission: backend contract
 
-> **Historical proposal.** This file preserves the early web design, including superseded hold and cap examples. Use [D-A109](../../docs/changes/2026-12-09-captain-wallet-policy.md), the [current API](../../docs/backend/API_CONTRACTS.md#captain-wallet-commands-and-work-eligibility-d-a109) and the [current transaction model](../../docs/database/BUSINESS_TRANSACTIONS.md) for implementation.
-
 **Status (2026-11-25): demo ledger implemented in the browser; production still needs this backend.**
 The owner asked for realised commission to appear as «أرباح شهم». The web prototype now runs the
 whole lifecycle against its in-browser store: the rate and amount are locked on the order when a

@@ -14,7 +14,6 @@ using Shahm.Modules.Accounts.Features.Merchants;
 using Shahm.Modules.Catalogue.Features;
 using Shahm.Modules.Catalogue.Infrastructure;
 using Shahm.Modules.Finance.Contracts;
-using Shahm.Modules.Finance.Features;
 using Shahm.Modules.Finance.Infrastructure;
 using Shahm.Modules.Identity.Contracts;
 using Shahm.Modules.Identity.Domain;
@@ -22,9 +21,7 @@ using Shahm.Modules.Identity.Features.AdminAccounts;
 using Shahm.Modules.Identity.Features.Sessions;
 using Shahm.Modules.Identity.Infrastructure;
 using Shahm.Modules.Identity.Security;
-using Shahm.Modules.Orders;
 using Shahm.Modules.Orders.Contracts;
-using Shahm.Modules.Orders.Features;
 using Shahm.Modules.Orders.Infrastructure;
 using Shahm.Modules.Pricing.Features;
 using Shahm.Modules.Tracking.Contracts;
@@ -83,12 +80,8 @@ public static class ShahmApplication
         services.AddOptions<AuthOptions>().Bind(configuration.GetSection(AuthOptions.Section));
         services.AddScoped<IAccountProvisioning, AccountProvisioning>();
         services.AddScoped<ICaptainWalletProvisioner, CaptainWalletProvisioner>();
-        services.AddScoped<ICaptainWorkEligibility, CaptainWorkEligibility>();
         services.AddScoped<ICaptainAvailabilityProvisioner, CaptainAvailabilityProvisioner>();
-        services.AddScoped<ICaptainActiveDeliveryReader, AssignmentActiveDeliveryReader>();
-        services.AddScoped<IMerchantOrderReader, MerchantOrderReader>();
-        services.AddOptions<OrderOptions>().Bind(configuration.GetSection(OrderOptions.Section)).ValidateOnStart();
-        services.AddSingleton<IValidateOptions<OrderOptions>, OrderOptionsValidator>();
+        services.AddScoped<ICaptainActiveDeliveryReader, OrdersNotYetStoredActiveDeliveryReader>();
         services.AddScoped<AuditWriter>();
         services.AddScoped<AreaNames>();
         services.AddScoped<SessionStore>();
@@ -162,8 +155,7 @@ public static class ShahmApplication
             .AddDocumentTransformer<OpenApiErrorMatrix>()
             .AddDocumentTransformer<OpenApiSecurityScheme>()
             .AddOperationTransformer<OpenApiOperationErrorCodes>()
-            .AddOperationTransformer<OpenApiOperationSecurityAndHeaders>()
-            .AddSchemaTransformer<ExactFilsAmountSchema>());
+            .AddOperationTransformer<OpenApiOperationSecurityAndHeaders>());
         return builder;
     }
 
@@ -217,21 +209,17 @@ public static class ShahmApplication
             AdminCaptainRegistrationEndpoints.Map(admin);
         }
         AdminCaptainEndpoints.Map(admin);
-        WalletEndpoints.Map(admin);
         CatalogueEndpoints.Map(admin);
         AreaBundleEndpoints.Map(admin);
         AdminMerchantEndpoints.Map(admin, authOptions.MerchantProvisioningEnabled);
         PricingEndpoints.MapAdmin(admin);
-        AdminMerchantOrderEndpoints.Map(admin);
 
         var merchant = api.MapGroup("/merchant").RequireAuthorization(ShahmRoles.Merchant);
         MerchantAccountEndpoint.Map(merchant);
         PricingEndpoints.MapMerchant(merchant);
-        MerchantOrderEndpoints.Map(merchant);
 
         var captain = api.MapGroup("/captain").RequireAuthorization(ShahmRoles.Captain);
         CaptainProfileEndpoint.Map(captain);
-        CaptainOrderEndpoints.Map(captain);
         return app;
     }
 
