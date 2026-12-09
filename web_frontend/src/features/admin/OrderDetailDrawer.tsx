@@ -99,7 +99,14 @@ export function OrderDetailDrawer({ orderId, onClose }: { orderId: string | null
           </DetailRow>
           <DetailRow label="هاتف العميل">{order.customerPhone ? <span dir="ltr">{order.customerPhone}</span> : <span className="text-ink-muted">غير مضاف</span>}</DetailRow>
           <DetailRow label="عمولة شهم">
-            <span className="text-ink-muted">تُحسب وتُسجَّل على خادم شهم — بانتظار ربط الخدمة</span>
+            {order.commissionFils !== undefined ? (
+              <>
+                {formatMoney(order.commissionFils)} <span dir="ltr" className="text-xs text-ink-muted">({formatPercentBp(order.commissionBp ?? 0)})</span>
+                <span className="block text-xs text-ink-muted">{order.status === 'delivered' ? 'خُصمت عند التسليم' : 'محجوزة — تُخصم عند التسليم'}</span>
+              </>
+            ) : (
+              <span className="text-ink-muted">{order.captainId ? 'لا عمولة (قُبل قبل تفعيل العمولة)' : 'تُحدَّد عند قبول الكابتن'}</span>
+            )}
           </DetailRow>
           <DetailRow label="مجموع الطلب">{order.mealValue !== undefined ? formatMoney(order.mealValue) : <span className="text-ink-muted">غير مضاف</span>}</DetailRow>
           <DetailRow label="الكابتن">

@@ -1,27 +1,15 @@
 {
+    // Use IntelliSense to learn about possible attributes.
+    // Hover to view descriptions of existing attributes.
+    // For more information, visit: https://go.microsoft.com/fwlink/?linkid=830387
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "Flutter: Mobile",
-            "type": "dart",
+            "type": "chrome",
             "request": "launch",
-            "cwd": "${workspaceFolder}/mobile_frontend",
-            "program": "lib/main.dart",
-            "flutterMode": "debug"
-        },
-        {
-            "name": "React: Web (Chrome)",
-            "type": "node-terminal",
-            "request": "launch",
-            "command": "npm run dev -- --port 5173 --strictPort",
-            "cwd": "${workspaceFolder}/web_frontend",
-            "serverReadyAction": {
-                "pattern": "Local:.*(https?://localhost:[0-9]+)",
-                "uriFormat": "%s",
-                "action": "debugWithChrome",
-                "webRoot": "${workspaceFolder}/web_frontend",
-                "killOnServerStop": true
-            }
+            "name": "Launch Chrome against localhost",
+            "url": "http://localhost:5173",
+            "webRoot": "${workspaceFolder}"
         }
     ]
 }

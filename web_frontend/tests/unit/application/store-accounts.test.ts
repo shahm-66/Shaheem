@@ -115,6 +115,43 @@ describe('captains', () => {
   });
 });
 
+describe('wallet top-up (demo ledger)', () => {
+  it('validates captain, operation and amount (0, negative, fractional fils, resulting balance over 5 JOD)', () => {
+    const { state } = newStore();
+    expect(failureOf(state().rechargeWallet('c-nobody', 1_000, 'op-1'))).toBe('الكابتن غير موجود');
+    expect(failureOf(state().rechargeWallet('c-ahmad', 1_000, ' '))).toBe('تعذّر تسجيل العملية، أعد المحاولة');
+    expect(failureOf(state().rechargeWallet('c-ahmad', 0, 'op-2'))).toBe(RECHARGE_AMOUNT_ERROR);
+    expect(failureOf(state().rechargeWallet('c-ahmad', -500, 'op-3'))).toBe(RECHARGE_AMOUNT_ERROR);
+    expect(failureOf(state().rechargeWallet('c-ahmad', 1.5, 'op-4'))).toBe(RECHARGE_AMOUNT_ERROR);
+    expect(failureOf(state().rechargeWallet('c-ahmad', 5_001, 'op-5'))).toBe(RECHARGE_LIMIT_ERROR);
+  });
+
+  it('exactly 5.000 JOD is accepted and recorded with its key, actor and no typed reason', () => {
+    const { state } = newStore();
+    expect(valueOf(state().rechargeWallet('c-yazan', 5_000, 'op-a'))).toEqual({ duplicate: false });
+    expect(state().walletTx[0]).toMatchObject({ captainId: 'c-yazan', type: 'recharge', amount: 5_000, idempotencyKey: 'recharge:op-a', actor: { role: 'admin' } });
+    expect(state().walletTx[0].reason).toBeUndefined();
+  });
+
+  it('a retried confirmation never credits twice; a reused id for a different amount is refused', () => {
+    const { state } = newStore();
+    const before = state().walletTx.length;
+    valueOf(state().rechargeWallet('c-yazan', 2_000, 'op-b'));
+    expect(valueOf(state().rechargeWallet('c-yazan', 2_000, 'op-b'))).toEqual({ duplicate: true });
+    expect(state().walletTx.length).toBe(before + 1);
+    expect(failureOf(state().rechargeWallet('c-yazan', 3_000, 'op-b'))).toBe('رقم العملية مستخدم لعملية أخرى');
+  });
+
+  it('a failed save leaves no credit behind', () => {
+    const repo = memoryRepository();
+    const { state } = newStore(repo);
+    const before = state().walletTx.length;
+    repo.failNextSave = true;
+    expect(state().rechargeWallet('c-yazan', 2_000, 'op-c').ok).toBe(false);
+    expect(state().walletTx.length).toBe(before);
+  });
+});
+
 describe('merchant passwords: any non-empty value, kept exactly (owner 2026-11-25)', () => {
   it.each(['a', '1', '!', 'مرحبا', 'a b', ' abc '])('accepts %j unchanged, and it signs in', (password) => {
     const { state } = newStore();

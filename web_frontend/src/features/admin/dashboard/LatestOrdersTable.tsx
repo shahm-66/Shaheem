@@ -10,6 +10,7 @@ import { OrderStatusBadge } from '@/shared/components/StatusBadge';
 import { formatDateTime, formatRelative } from '@/shared/lib/format';
 import { OrderDetailDrawer } from '../OrderDetailDrawer';
 import { CancelOrderDialog } from '@/features/orders/CancelOrderDialog';
+import { DEMO_ADMIN } from '@/app/routes';
 
 const LATEST_COUNT = 8;
 const HEADERS = ['رقم الطلب', 'التاجر', 'المنطقة', 'رسوم التوصيل', 'الحالة', 'وقت الإنشاء', 'آخر تحديث'];
@@ -30,7 +31,7 @@ export function LatestOrdersTable({ now }: { now: number }) {
 
   return (
     <Card>
-      <CardHeader title="أحدث الطلبات" actions={<Link to="/admin/orders" className="text-sm font-bold text-primary hover:underline">كل الطلبات</Link>} />
+      <CardHeader title="أحدث الطلبات" actions={<Link to={`${DEMO_ADMIN}/orders`} className="text-sm font-bold text-primary hover:underline">كل الطلبات</Link>} />
       {latest.length === 0 ? (
         <EmptyState icon={<Inbox className="h-6 w-6" />} title="لا توجد طلبات بعد" />
       ) : (

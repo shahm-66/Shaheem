@@ -19,7 +19,7 @@ function renderMerchant(path: string) {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
-        <Route path="/login" element={<p>صفحة الدخول</p>} />
+        <Route path="/demo/login" element={<p>صفحة الدخول</p>} />
         <Route path="/merchant" element={<MerchantLayout />}>
           <Route index element={<p>نموذج الطلب</p>} />
           <Route path="orders" element={<p>سجل الطلبات</p>} />
@@ -35,12 +35,10 @@ function renderAdmin(path: string) {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
-        <Route path="/login" element={<p>صفحة الدخول</p>} />
-        <Route path="/admin" element={<AdminLayout />}>
+        <Route path="/demo/login" element={<p>صفحة الدخول</p>} />
+        <Route path="/demo/admin" element={<AdminLayout />}>
           <Route index element={<p>لوحة</p>} />
           <Route path="settings" element={<AdminSettingsPage />} />
-          <Route path="captains" element={<p>صفحة الكباتن</p>} />
-          <Route path="captain-registrations" element={<p>صفحة طلبات التسجيل</p>} />
         </Route>
       </Routes>
     </MemoryRouter>,
@@ -83,6 +81,15 @@ describe('Merchant navigation (right sidebar)', () => {
     await userEvent.click(within(screen.getByTestId('shell-sidebar')).getByRole('button', { name: 'دعم شهم' }));
     expect(screen.getByRole('dialog', { name: 'تواصل مع شهم' })).toBeInTheDocument();
   });
+
+  it('the demo portal keeps showing the demo\'s configured contacts (the live portal does not, 2026-12-08)', async () => {
+    useAppStore.setState({ supportContacts: [{ id: 's1', channel: 'whatsapp', label: 'واتساب الدعم التجريبي', value: '0791234567', enabled: true, order: 1 }] } as never);
+    renderMerchant('/merchant');
+    await userEvent.click(within(screen.getByTestId('shell-sidebar')).getByRole('button', { name: 'دعم شهم' }));
+    const dialog = screen.getByRole('dialog', { name: 'تواصل مع شهم' });
+    expect(within(dialog).getByRole('link', { name: /واتساب الدعم التجريبي/ })).toHaveAttribute('href', 'https://wa.me/0791234567');
+    expect(dialog).not.toHaveTextContent('قنوات التواصل مع شهم غير متاحة بعد');
+  });
 });
 
 describe('Merchant settings', () => {
@@ -114,49 +121,16 @@ describe('Merchant settings', () => {
   });
 });
 
-describe('Admin shell and settings', () => {
+describe('Admin shell and settings (demo, /demo/admin)', () => {
   beforeEach(() => useSession.getState().signIn({ role: 'admin', id: 'admin' }));
 
-  it('«الكباتن» is one expandable group holding the Captains list and the registration requests, each once', async () => {
-    renderAdmin('/admin');
-    const nav = within(screen.getByTestId('shell-sidebar')).getByRole('navigation', { name: 'التنقل الرئيسي للإدارة' });
-    const toggle = within(nav).getByRole('button', { name: 'الكباتن' });
-    expect(within(nav).getAllByRole('button', { name: 'الكباتن' })).toHaveLength(1);
-    expect(within(nav).queryByRole('link', { name: 'طلبات تسجيل الكباتن' })).toBeNull();
-    expect(document.getElementById(toggle.getAttribute('aria-controls')!)).not.toBeVisible();
-
-    await userEvent.click(toggle);
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    const group = within(nav).getByRole('list', { name: 'الكباتن' });
-    expect(within(group).getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
-      ['قائمة الكباتن', '/admin/captains'],
-      ['طلبات تسجيل الكباتن', '/admin/captain-registrations'],
-    ]);
-    expect(within(nav).getAllByRole('link', { name: 'طلبات تسجيل الكباتن' })).toHaveLength(1);
-
-    await userEvent.click(within(group).getByRole('link', { name: 'طلبات تسجيل الكباتن' }));
-    expect(screen.getByText('صفحة طلبات التسجيل')).toBeInTheDocument();
-    expect(within(group).getByRole('link', { name: 'طلبات تسجيل الكباتن' })).toHaveAttribute('aria-current', 'page');
-
-    await userEvent.click(toggle);
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  });
-
-  it('opening a Captains page directly keeps the group expanded with that child active', () => {
-    renderAdmin('/admin/captains');
-    const nav = within(screen.getByTestId('shell-sidebar')).getByRole('navigation', { name: 'التنقل الرئيسي للإدارة' });
-    expect(within(nav).getByRole('button', { name: 'الكباتن' })).toHaveAttribute('aria-expanded', 'true');
-    expect(within(nav).getByRole('link', { name: 'قائمة الكباتن' })).toHaveAttribute('aria-current', 'page');
-    expect(within(nav).getByRole('link', { name: 'طلبات تسجيل الكباتن' })).not.toHaveAttribute('aria-current');
-  });
-
   it('keeps every Admin destination, the broadcast pill and notifications, without a header «خروج»', () => {
-    renderAdmin('/admin');
+    renderAdmin('/demo/admin');
     const nav = within(screen.getByTestId('shell-sidebar')).getByRole('navigation', { name: 'التنقل الرئيسي للإدارة' });
     const labels = within(nav).getAllByRole('link').map((a) => a.textContent?.replace(/\d+$/, ''));
-    // «الكباتن» is a collapsed group here; its two links are inside it (owner 2026-12-06 §15).
-    expect(labels).toEqual(['لوحة التحكم', 'مركز التوزيع', 'الخريطة الحية', 'الطلبات', 'التجار', 'مناطق التوصيل', 'أسعار التجار', 'محافظ الكباتن', 'الإعدادات']);
-    expect(within(nav).getByRole('button', { name: 'الكباتن' })).toHaveAttribute('aria-expanded', 'false');
+    // «طلبات تسجيل الكباتن» is a real-API page: it lives in the real Admin shell (`/admin`), not in the demo one (2026-12-07).
+    expect(labels).toEqual(['لوحة التحكم', 'مركز التوزيع', 'الخريطة الحية', 'الطلبات', 'التجار', 'الكباتن', 'مناطق التوصيل', 'أسعار التجار', 'محافظ الكباتن', 'الإعدادات']);
+    expect(within(nav).getAllByRole('link').every((a) => a.getAttribute('href')?.startsWith('/demo/admin'))).toBe(true);
     const header = screen.getByRole('banner');
     expect(within(header).getByRole('button', { name: /البث العام للطلبات/ })).toBeInTheDocument();
     expect(within(header).getByRole('button', { name: /التنبيهات التشغيلية/ })).toBeInTheDocument();
@@ -164,7 +138,7 @@ describe('Admin shell and settings', () => {
   });
 
   it('settings: operation, commission, account, password reset and sign-out only; the toggle is the same single setting', async () => {
-    renderAdmin('/admin/settings');
+    renderAdmin('/demo/admin/settings');
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['إعدادات التشغيل', 'إعدادات العمولة', 'الحساب والأمان', 'إعادة تعيين كلمة المرور', 'تسجيل الخروج']);
     await userEvent.click(screen.getByRole('switch', { name: 'البث العام للطلبات' }));
     await userEvent.click(within(screen.getByRole('dialog', { name: 'إيقاف البث العام؟' })).getByRole('button', { name: 'تأكيد الإيقاف' }));
@@ -173,7 +147,7 @@ describe('Admin shell and settings', () => {
   });
 
   it('admin sign-out from settings asks first', async () => {
-    renderAdmin('/admin/settings');
+    renderAdmin('/demo/admin/settings');
     await userEvent.click(screen.getByRole('button', { name: 'تسجيل الخروج' }));
     await userEvent.click(within(screen.getByRole('dialog', { name: 'تأكيد تسجيل الخروج' })).getByRole('button', { name: 'تسجيل الخروج' }));
     expect(useSession.getState().session).toBeNull();

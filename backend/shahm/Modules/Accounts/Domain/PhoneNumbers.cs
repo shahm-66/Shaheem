@@ -9,13 +9,23 @@ public static class PhoneNumbers
     public static string? Normalize(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw)) return null;
-        var digits = new System.Text.StringBuilder(10);
+        var digits = Digits(raw);
+        return digits.Length == 10 ? digits : null;
+    }
+
+    /// <summary>
+    /// Every digit of <paramref name="raw"/> as a Latin digit, in order, whatever the length (used to
+    /// search stored phone numbers by a partial number typed with Arabic-Indic or Latin digits).
+    /// </summary>
+    public static string Digits(string raw)
+    {
+        var digits = new System.Text.StringBuilder(raw.Length);
         foreach (var ch in raw)
         {
             if (ch is >= '0' and <= '9') digits.Append(ch);
             else if (ch is >= '٠' and <= '٩') digits.Append((char)('0' + (ch - '٠')));
             else if (ch is >= '۰' and <= '۹') digits.Append((char)('0' + (ch - '۰')));
         }
-        return digits.Length == 10 ? digits.ToString() : null;
+        return digits.ToString();
     }
 }

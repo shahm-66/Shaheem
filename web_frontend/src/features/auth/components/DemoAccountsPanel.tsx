@@ -15,7 +15,9 @@ import { useDemoSignIn } from '../hooks/useDemoSignIn';
 export function DemoAccountsPanel() {
   const signInWith = useDemoSignIn();
   const merchants = useAppStore((s) => s.merchants);
+  const captains = useAppStore((s) => s.captains);
   const [merchantId, setMerchantId] = useState(merchants[0]?.id ?? '');
+  const [captainId, setCaptainId] = useState(captains[0]?.id ?? '');
 
   const [open, setOpen] = useState(false);
   const enterAs = (account?: { username: string; password: string }) => account && reportResult(signInWith(account.username, account.password));
@@ -33,8 +35,8 @@ export function DemoAccountsPanel() {
       </summary>
       <div className="space-y-2 px-4 pb-4">
         <DemoRow label="الإدارة" onEnter={() => enterAs(DEMO_ADMIN)} />
-        {merchants.length === 0 && (
-          <p className="text-xs text-ink-muted">لا توجد حسابات تجار بعد — ادخل كإدارة وأنشئها.</p>
+        {merchants.length === 0 && captains.length === 0 && (
+          <p className="text-xs text-ink-muted">لا توجد حسابات تجار أو كباتن بعد — ادخل كإدارة وأنشئها.</p>
         )}
         {merchants.length > 0 && (
         <DemoRow label="تاجر" onEnter={() => enterAs(merchants.find((m) => m.id === (merchantId || merchants[0].id)))}>
@@ -48,7 +50,18 @@ export function DemoAccountsPanel() {
           </Select>
         </DemoRow>
         )}
-        <p className="text-xs text-ink-muted">الكباتن يدخلون من تطبيق كابتن شهم على الجوال، وليس من الموقع.</p>
+        {captains.length > 0 && (
+        <DemoRow label="كابتن" onEnter={() => enterAs(captains.find((c) => c.id === (captainId || captains[0].id)))}>
+          <Select value={captainId} onChange={(e) => setCaptainId(e.target.value)} aria-label="اختر حساب الكابتن">
+            {captains.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.fullName}
+                {c.status !== 'active' ? ' (موقوف)' : ''}
+              </option>
+            ))}
+          </Select>
+        </DemoRow>
+        )}
         <div className="border-t border-dashed border-sand-dark/40 pt-3">
           <DemoToolsButton variant="inline" />
         </div>

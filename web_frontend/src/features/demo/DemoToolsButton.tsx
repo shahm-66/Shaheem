@@ -9,6 +9,9 @@ const VARIANT_CLASS = {
     'h-9 rounded-full border border-sand bg-cream px-2.5 text-xs text-sand-ink hover:bg-sand-light sm:px-3',
   /** A full-width row inside another panel (the login «أدوات وحسابات العرض» panel). */
   inline: 'h-10 w-full justify-center rounded-xl border border-sand bg-white px-3 text-sm text-sand-ink hover:bg-sand-light',
+  /** Captain phone mock-up only: sits outside the mock-up on the page background. */
+  floating:
+    'fixed bottom-5 left-5 z-[800] rounded-full border border-sand bg-cream px-4 py-2 text-sm text-sand-ink shadow-pop hover:bg-sand-light',
 } as const;
 
 /** Presenter-only entry point to the demo tools (SRS §19.8). Placed by each layout, never globally. */

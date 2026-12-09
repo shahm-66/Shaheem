@@ -2,6 +2,8 @@
 
 Last aligned: 2026-12-05 ([docs alignment](../changes/2026-12-05-backend-docs-alignment.md); [R2 implementation](../changes/2026-12-05-backend-implementation-r2.md)).
 
+**2026-12-09:** [D-A109 wallet design](../changes/2026-12-09-captain-wallet-policy.md) updates recharge, manual debit and work eligibility. The [reference-package update](../../backend/shahm/docs/2026-12-09-WALLET_POLICY_UPDATE.md) maps the changes against the dated R4.1 design.
+
 ## Status at a glance
 
 - **Implemented: authentication R1** (sign-in, refresh, logout and `me`, plus Admin create Captain, password reset and suspend/reactivate; committed in `488c579`).

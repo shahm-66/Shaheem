@@ -18,7 +18,7 @@ export function PricingCopyHistory({ merchantId }: { merchantId: string }) {
         {entries.map((a) => (
           <li key={a.id} className="px-5 py-3 text-sm">
             <p>
-              من <b>{name(a.sourceMerchantId)}</b> · {a.changes.filter((c) => c.next !== undefined).length} منطقة · {a.mode === 'replace' ? 'مطابقة للمصدر' : a.mode === 'overwrite' ? 'استبدال' : 'إكمال الناقص'}
+              من <b>{name(a.sourceMerchantId)}</b> · {a.changes.length} سعر · {a.mode === 'overwrite' ? 'استبدال' : 'إكمال الناقص'}
             </p>
             <p className="text-xs text-ink-muted">{a.actor} · {formatDateTime(a.at)}</p>
           </li>

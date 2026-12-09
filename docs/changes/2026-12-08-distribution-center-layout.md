@@ -1,7 +1,7 @@
 # 2026-12-08 — Admin Distribution Center: three-column layout, no KPI cards or explanations
 
 **Source:** owner spec "SHAHM_Distribution_Center_UI_Refactoring_EN" (2026-12-08).
-**Decision:** D-A109 ([register §1.10](../../mobile_frontend/docs/decisions/ARCHITECTURAL_DECISIONS.md)).
+**Decision:** D-A110 ([register §1.13](../../mobile_frontend/docs/decisions/ARCHITECTURAL_DECISIONS.md)).
 **Scope:** presentation only. **Not committed, not pushed and not deployed.**
 
 ## What changed (`web_frontend/src/features/admin/dispatch/`)

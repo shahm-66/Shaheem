@@ -10,10 +10,11 @@ import { destinationParts, destinationText } from '@/domain/destination';
 import { formatMoney } from '@/domain/money';
 import { ORDER_STATUS_LABEL, orderStatusLabel } from '@/domain/orderStatus';
 import { glueDayPeriod } from '@/domain/time';
-import { LoginPage } from '@/features/auth/LoginPage';
+import { DemoLoginPage } from '@/features/auth/DemoLoginPage';
 import { PASSWORD_REQUIRED, USERNAME_REQUIRED } from '@/features/auth/components/LoginForm';
 import { SupportContactList } from '@/features/support/SupportContacts';
 import { OrderStatusBadge } from '@/shared/components/StatusBadge';
+import { MapLegend } from '@/shared/components/map/MapLegend';
 import { IconAction } from '@/shared/components/ui';
 
 beforeEach(() => {
@@ -84,14 +85,19 @@ describe('phase 4 — merchant wording', () => {
 });
 
 describe('phase 5 — admin polish', () => {
+  it('#20 the map legend starts collapsed', () => {
+    const { container } = render(<MapLegend />);
+    expect(container.querySelector('details')).not.toHaveAttribute('open');
+  });
+
   it('#22 icon actions show their label as a hover tooltip', () => {
     render(<IconAction icon={<svg />} label="شحن المحفظة" onClick={() => {}} />);
     expect(screen.getByRole('button', { name: 'شحن المحفظة' })).toHaveAttribute('title', 'شحن المحفظة');
   });
 });
 
-describe('phase 6 — login', () => {
-  const renderLogin = () => render(<MemoryRouter><LoginPage /></MemoryRouter>);
+describe('phase 6 — login (the demo entry, /demo/login since 2026-12-07)', () => {
+  const renderLogin = () => render(<MemoryRouter><DemoLoginPage /></MemoryRouter>);
 
   it('#25 #30 #31 placeholder, no ⓘ, one demo panel holding the demo tools (collapsed)', () => {
     renderLogin();

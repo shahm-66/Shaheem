@@ -93,7 +93,7 @@ describe('scheduled orders: Admin commitment, Captain start button', () => {
     valueOf(s.state().confirmScheduledCommitment(id, captain.id));
     expect(order(s, id).status).toBe('pending_dispatch');
     expect(order(s, id).captainId).toBeUndefined();
-    expect(order(s, id).commissionFils).toBeUndefined(); // commission is fixed on the server only (owner 2026-12-06)
+    expect(order(s, id).commissionFils).toBeTypeOf('number'); // snapshot only, no hold
     s.state().tick(Date.now() + 10 * 3_600_000);
     expect(order(s, id).status).toBe('pending_dispatch');
     valueOf(s.state().startScheduledPickup(id, captain.id));

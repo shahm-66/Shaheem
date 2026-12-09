@@ -1,5 +1,7 @@
 # SHAHM Flutter — Project Status
 
+**2026-12-09 — Approved D-A109.** The Captain app will show authoritative signed balances and a server work blocker at or below −1,000 fils. The rule applies to new work. Mobile impact of the backend Finance slice (2026-12-09, local/test): none yet. Admin recharges/debits and the server rule exist; `GET /captain/wallet` and the eligibility read for the Captain are still proposed, so no Flutter change. [Decision record](../../../docs/changes/2026-12-09-captain-wallet-policy.md).
+
 ## 0. Current target and implementation summary (client revision, 2026-11-20)
 
 **Authority:** target rules are D-A69–D-A79 (decisions §1.2) and
@@ -71,15 +73,6 @@ Task record: [`../../../docs/changes/2026-12-02-areas-and-captains.md`](../../..
 
 **Verification (2026-12-02, this task):** no Flutter code changed; `flutter analyze` → No issues found; `flutter test` → **1,069 passed**. Runtime: the demo build launches on the iOS Simulator (`docs/quality/evidence/2026-12-02/flutter/01-launch.png`); interactive device checks were not possible from the session.
 
-### 0.7 Admin external delivery — mobile impact (2026-12-08, D-A107/D-A108) — not started
-
-No Flutter change in this task. Admin external orders will carry an exact customer destination (coordinates, address, building details). Once the backend contract exists ([proposal](../../../docs/backend/proposals/2026-12-08-admin-external-order-contract.md) §5):
-- `ActiveOrder` / `CaptainOrderOffer` need destination coordinates (today only `pickupLocation`; D-A88 removed the customer point);
-- the existing Google map (`current_order_screen/widget/google_pickup_map.dart`) shows pickup and drop-off distinctly;
-- navigation goes to pickup first, then to the destination after «تم الاستلام».
-
-The Captain payout is shown only from the server's commission snapshot.
-
 ### 0.6 Captain self-registration and waiting screen (2026-12-06, D-A103) — current
 
 Task record: [`../../../docs/changes/2026-12-06-captain-registration-review.md`](../../../docs/changes/2026-12-06-captain-registration-review.md). Register §1.8. Flow doc: [`../architecture/CAPTAIN_REGISTRATION_FLOW.md`](../architecture/CAPTAIN_REGISTRATION_FLOW.md).
@@ -106,6 +99,19 @@ Task record: [`../../../docs/changes/2026-12-06-captain-registration-review.md`]
 - **Verification:** `flutter analyze` → No issues found; `flutter test` → **1,141 passed, 2 skipped**; live against a local API → 2/2. No simulator or device run.
 
 **Folder organization (2026-12-06, owner move; task [`../../../docs/changes/2026-12-06-auth-feature-organization.md`](../../../docs/changes/2026-12-06-auth-feature-organization.md)):** sign-in now lives in `lib/view/screens/authentication/sign_in/`, and the registration form and waiting screen live in `lib/view/screens/authentication/sign_up/{registration_screen,registration_status_screen}/`. This is a move only: imports changed, behaviour and routes did not. `PendingRegistrationCubit`, the domain and data layers did not move. `flutter analyze` → No issues found; `flutter test` → **1,102 passed**.
+
+### 0.7 Merchant Slice B — mobile impact (2026-12-06, D-A104–D-A106) — backend only, no Flutter change
+
+Task record: [`../../../docs/changes/2026-12-06-merchant-slice-b.md`](../../../docs/changes/2026-12-06-merchant-slice-b.md). Register §1.9. **No Flutter code changed in this task.**
+
+| Area | Backend (implemented, local only) | Flutter (pending) |
+|---|---|---|
+| Captain order details | `GET /api/v1/captain/orders/{orderRef}` → `CaptainOrderDto {orderId, orderNumber, status, storeName, pickup {latitude, longitude}, destinationLabel, customerName?, customerPhone?, deliveryNotes?, deliveryFeeFils, goodsAmountFils?, createdAt}`; answers only while the Captain holds the order's active assignment (`orders.order_assignments`), otherwise 404 | Not called. The screen comes with dispatch, because no route creates an assignment yet. When built: show `goodsAmountFils` as the amount to collect from the customer, **separately** from the delivery fee; `null` = not entered, `0` is a real value; it never affects wallet, earnings or commission (D-A105) |
+| User number | `GET /captain/profile` now also returns `userNumber` (`U-n`, D-A106) | The profile parser reads only the keys it needs, so the extra field is harmless; showing it in «حسابي» is pending. Never use it for authorization |
+| Order number | Orders carry `orderNumber` (`SH-n`, provisional format) | To be shown on order screens when they use the API |
+| Suspension guard | Active delivery = an unended assignment on a non-terminal order (real reader replaces the interim one) | — |
+
+Flutter tests were not rerun (no Flutter file changed).
 
 ### 0.1 Audit remediation (2026-11-22, D-A80) — current
 

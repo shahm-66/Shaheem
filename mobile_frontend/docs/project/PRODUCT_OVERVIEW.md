@@ -127,14 +127,14 @@ Exact delivery state values:
 - **No commission hold exists (D-A74).** Accepting an offer or confirming a
   scheduled assignment reserves nothing and debits nothing. The former
   "available balance after the proposed hold ≥ -1,000 fils" check is
-  obsolete. Whether a -1,000-fils floor or any other wallet condition still
-  gates acceptance, and at which point, is **unresolved (D-P41)**; the backend
-  must not charge on acceptance or invent a replacement threshold.
+  obsolete. D-A109 gates new work on actual wallet balance > −1,000 fils.
+  The server rechecks at acceptance and assignment. An accepted trip keeps
+  its normal transitions.
 - A private offer is visible only to the targeted captain. The backend checks
   all eligibility conditions again at acceptance. Valid offers may expire or
   be withdrawn; an old push is not permission to accept.
 
-### 3.3 Wallet and commission (owner-approved; current contract D-A74–D-A76, 2026-11-20)
+### 3.3 Wallet and commission (D-A74–D-A76, D-A84 and D-A109)
 
 This table is the **single current** wallet contract. Hold/reservation rules
 of D-A29, D-A49, D-A51, D-A59, D-A61 and D-A67 are superseded and kept only
@@ -153,9 +153,10 @@ as history in the decisions registry.
 | Accept / dismiss / decline | Never debits the wallet |
 | Cancel before completion | No completion debit; no automatic fine |
 | Cancel/reassign after pickup | Admin-only exception, marked pending settlement while unresolved. On a confirmed handover only the **completing replacement captain** is charged on delivery. Any compensation/correction is a separate audited manual adjustment |
-| Balance ceiling | **Maximum resulting wallet balance 5,000 fils (5.000 JOD) after a recharge credit** — not a per-transfer limit and not an earnings limit. Credits must be positive. Concurrent credits are evaluated atomically by the server. Examples: 4,000 + 1,000 → allowed; 4,000 + 1,001 → rejected; -1,000 + 6,000 = 5,000 → allowed (subject to other credit rules). Existing over-cap records are never truncated, refunded, split or rewritten (handling: D-P38) |
-| Negative floor / eligibility | The former -1,000-fils floor was defined after a hold; its new application point is **unresolved (D-P41)** |
+| Recharge amount and resulting balance (D-A109) | Admin records a positive credit after external verification. Either the credit or the resulting signed balance may exceed 5,000 fils. Preserve existing balances as recorded. |
+| New-work eligibility (D-A109) | Effective balance must be **strictly above −1,000 fils**. Admin debit can lower the balance below the threshold. The current trip can complete and the wallet and account remain readable. Normal eligibility checks still apply. |
 | Recharge | Captain arranges an external transfer (CliQ, e-wallet, bank) outside the app; Admin verifies receipt and records the credit. No in-app recharge action, request, payment or contact popup (D-A76). A credit offsets a negative balance first |
+| Admin manual debit (D-A109) | A positive debit amount becomes a negative, audited manual adjustment. The resulting balance may go below zero. This adjustment is excluded from company revenue and Captain delivery earnings. |
 | Ledger | Immutable append-only journal; credits, debits and historical reservation records are financial evidence and are never deleted or rewritten. Unique operation identities prevent duplicate credits or debits |
 
 Business changes and wallet operations require atomic PostgreSQL transactions,
@@ -164,7 +165,7 @@ immutable financial audit trail. Pending post-pickup settlement cases remain
 visible to Admin.
 
 **Captain Wallet UI (D-A76):** the single balance (authoritative value shown
-faithfully, also when negative or above the ceiling), two metric cards —
+faithfully, including negative balances and balances above 5,000 fils), two metric cards —
 **delivered-order count** and **earnings**, both **lifetime totals since the
 captain started work** (all successfully completed deliveries, independent of
 the 7-day debit window; no period selector) — and the commission-debit
@@ -450,7 +451,7 @@ or verified**, not silently implemented as unapproved behavior:
 2. Model the **scheduled future commitment versus active delivery** explicitly
    without inventing a new order state or causing duplicate active orders.
 3. Implement the server-side idempotent completion commission debit, the
-   atomic 5,000-fils balance-ceiling check on credits, unique ledger
+   atomic Admin recharges and debits, the D-A109 threshold for new work, unique ledger
    operation keys, post-pickup pending settlement work queue, idempotency
    rules and PostgreSQL transactional outbox for critical events. Specify
    lifetime delivery statistics, rating and account-deletion read/command
@@ -459,10 +460,7 @@ or verified**, not silently implemented as unapproved behavior:
    requests if a fixed automated deadline is ever needed; none is approved.
 5. Validate platform GPS/notification behavior on physical Android/iOS, map
    billing/API restrictions, security tests, and complete dependency audit.
-6. Review the separate, **not yet reviewed** web wallet backend contract
-   (present in the repository, not in the 2026-11-14 bundle) before
-   claiming that *that particular document* has been approved.
+6. Use the [D-A109 Finance design](../../../docs/changes/2026-12-09-captain-wallet-policy.md) for the current wallet rules. Older web handoff examples are historical.
 
 **Source-of-truth rule:** older `D-Axx` or prototype implementation notes
-remain historical when superseded by the explicit owner approvals through
-2026-11-20. `PROJECT_STATUS.md` records what is actually present in code.
+remain historical where superseded by the latest explicit owner approval. `PROJECT_STATUS.md` records what is actually present in code.

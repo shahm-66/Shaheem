@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { AlertTriangle, CalendarClock, CheckCircle2 } from 'lucide-react';
+import { AlertTriangle, CalendarClock, CheckCircle2, RotateCcw } from 'lucide-react';
 import type { Money, RequestType } from '@/domain/types';
 import { formatAmmanDateTime } from '@/domain/time';
 import { formatMoney } from '@/domain/money';
@@ -14,6 +14,12 @@ export interface ReviewState {
   changedFrom?: Money;
   /** Optional «مجموع الطلب» in fils; undefined when left blank. */
   orderTotal?: Money;
+  /**
+   * The request was sent but its answer was lost, so it may already be saved (live portal only).
+   * The error is then shown as "could not confirm", never as "not created", and confirming retries
+   * the same request.
+   */
+  outcomeUnknown?: boolean;
 }
 
 export interface ReviewDetails {
@@ -43,25 +49,26 @@ export function OrderReviewDialog({
   onConfirm: () => void;
 }) {
   const changed = review?.changedFrom !== undefined;
+  const unknown = review?.outcomeUnknown === true;
   const scheduled = review?.requestType === 'scheduled';
   const confirmRef = useRef<HTMLButtonElement>(null);
 
   // The confirm button lost focus while disabled; hand it back so retrying works from the keyboard.
   useEffect(() => {
-    if (error || changed) confirmRef.current?.focus();
-  }, [error, changed]);
+    if (error || changed || unknown) confirmRef.current?.focus();
+  }, [error, changed, unknown]);
 
   return (
     <Dialog
       open={!!review}
       onClose={onClose}
-      title={changed ? 'تم تحديث رسوم التوصيل' : scheduled ? 'تأكيد الطلب المؤجل' : 'تأكيد طلب الكابتن'}
+      title={unknown ? 'تعذّر التأكد من حفظ الطلب' : changed ? 'تم تحديث رسوم التوصيل' : scheduled ? 'تأكيد الطلب المؤجل' : 'تأكيد طلب الكابتن'}
       description="يرجى مراجعة تفاصيل الطلب قبل التأكيد"
       footer={
         <>
-          <Button variant="outline" onClick={onClose} disabled={submitting}>رجوع للتعديل</Button>
-          <Button ref={confirmRef} onClick={onConfirm} loading={submitting} icon={<CheckCircle2 className="h-4 w-4" />}>
-            {submitting ? 'جاري إنشاء الطلب...' : changed ? 'تأكيد بالرسوم الجديدة' : 'إرسال الطلب'}
+          <Button variant="outline" onClick={onClose} disabled={submitting}>{unknown ? 'رجوع إلى النموذج' : 'رجوع للتعديل'}</Button>
+          <Button ref={confirmRef} onClick={onConfirm} loading={submitting} icon={unknown ? <RotateCcw className="h-4 w-4" /> : <CheckCircle2 className="h-4 w-4" />}>
+            {submitting ? (unknown ? 'جاري التحقق...' : 'جاري إنشاء الطلب...') : unknown ? 'إعادة المحاولة' : changed ? 'تأكيد بالرسوم الجديدة' : 'إرسال الطلب'}
           </Button>
         </>
       }
@@ -73,7 +80,13 @@ export function OrderReviewDialog({
               غيّرت إدارة شهم رسوم هذه المنطقة من {formatMoney(review.changedFrom!)} إلى <b>{formatMoney(review.fee)}</b>. راجع الرسوم الجديدة قبل التأكيد.
             </p>
           )}
-          {error && (
+          {error && unknown && (
+            <p className="mb-3 flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900" role="alert">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+              <span>{error}</span>
+            </p>
+          )}
+          {error && !unknown && (
             <p className="mb-3 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800" role="alert">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
               <span>لم يُنشأ الطلب: {error}</span>

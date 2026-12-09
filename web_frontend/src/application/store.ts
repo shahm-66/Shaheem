@@ -37,14 +37,16 @@ import { AREA_REQUIRED, AREA_UNAVAILABLE } from '@/domain/destination';
 import { ORDER_TOTAL_ERROR, isValidOrderTotal } from '@/domain/orderTotal';
 import { resolveZoneFee } from './queries';
 import { isUnchangedLegacyLocation, pickupAddressLabel, pickupLocationError } from './merchantLocation';
-import { copyMerchantPricing as copyMerchantPricingUseCase } from './pricingCopy';
+import { previewPricingCopy, type PricingCopyMode } from './pricingCopy';
 import { planAreaBundle, type BundleDraft } from './areaBundle';
 import { captainActiveOrder, captainBalance, captainDeliveryStats, captainEligibility, eligibleCaptains } from './captainQueries';
 import { pushAlert, transition, uid, withdrawPendingOffers } from './orderMutations';
 import { afterOfferResolved, startPublicDispatch } from './dispatchRounds';
 import { done, fail, ok, type Failure, type Result } from './result';
+import { snapshotCommission, rechargeCaptainWallet, settleDeliveredCommission, updateCommissionRate } from './walletLedger';
 import { adminCancellationError, merchantCancellationError } from '@/domain/cancellation';
 import { resetAccountPassword, type PasswordResetTarget } from './accountAdmin';
+import { reportIdleLocations } from './locationReports';
 
 export { captainActiveOrder, captainBalance, captainDeliveryStats, captainEligibility, eligibleCaptains };
 export type { PasswordResetTarget };
@@ -208,9 +210,11 @@ interface Actions {
 
   setMerchantAreaPrice: (merchantId: ID, areaId: ID, price: Money | null) => Result;
   setMerchantAreaPriceStatus: (merchantId: ID, areaId: ID, active: boolean) => Result;
-  copyMerchantPricing: (sourceId: ID, targetId: ID) => Result<{ copied: number; replaced: number }>;
+  copyMerchantPricing: (sourceId: ID, targetId: ID, mode: PricingCopyMode) => Result<{ changed: number }>;
 
   /** `operationId` is created once per top-up dialog; retrying it never credits twice. */
+  rechargeWallet: (captainId: ID, amount: Money, operationId: string) => Result<{ duplicate: boolean }>;
+  setCommissionRate: (bp: number) => Result;
   resetAccountPassword: (target: PasswordResetTarget, temporaryPassword: string) => Result<{ name: string; username: string }>;
 
   createOrder: (merchantId: ID, input: CreateOrderInput) => Result<{ id: ID; reference: string }>;
@@ -327,7 +331,8 @@ export const createApplicationStore = (createSeedData: () => AppData, repository
               }
             }
 
-            // No simulated idle-location reports (owner, 2026-12-06): real positions come from the Captain app via the server.
+            // 3. Simulated 60-second location reports from Available Captains without a delivery.
+            reportIdleLocations(d as AppData, now);
           }); } catch { /* keep the last good state */ }
         },
 
@@ -612,11 +617,35 @@ export const createApplicationStore = (createSeedData: () => AppData, repository
             return done;
           }),
 
-        // One rule: the target's pricing becomes the source's (application/pricingCopy.ts), in one store update.
-        copyMerchantPricing: (sourceId, targetId) => run((d, now) => copyMerchantPricingUseCase(d, now, sourceId, targetId)),
+        // Applied in one store update: all rows change together or none do. Re-running changes nothing new.
+        copyMerchantPricing: (sourceId, targetId, mode) =>
+          run((d, now) => {
+            if (sourceId === targetId) return fail('لا يمكن نسخ تسعيرة المتجر إلى نفسه');
+            if (!d.merchants.some((m) => m.id === sourceId) || !d.merchants.some((m) => m.id === targetId)) return fail('التاجر غير موجود');
+            const preview = previewPricingCopy(d, sourceId, targetId, mode);
+            const rows = preview.rows.filter((r) => r.action === 'add' || r.action === 'update');
+            if (rows.some((r) => !Number.isInteger(r.sourcePrice) || r.sourcePrice <= 0)) return fail('توجد رسوم غير صالحة لدى المتجر المصدر');
+            if (rows.length === 0) return ok({ changed: 0 });
+            for (const r of rows) {
+              const existing = d.prices.find((p) => p.merchantId === targetId && p.areaId === r.areaId);
+              if (existing) Object.assign(existing, { price: r.sourcePrice, updatedAt: now, updatedBy: ADMIN_ACTOR.name });
+              else d.prices.push({ id: uid('pr'), merchantId: targetId, areaId: r.areaId, price: r.sourcePrice, status: 'active', updatedAt: now, updatedBy: ADMIN_ACTOR.name });
+            }
+            d.pricingAudit.unshift({
+              id: uid('pa'),
+              sourceMerchantId: sourceId,
+              targetMerchantId: targetId,
+              mode,
+              changes: rows.map((r) => ({ areaId: r.areaId, previous: r.targetPrice, next: r.sourcePrice })),
+              actor: ADMIN_ACTOR.name,
+              at: now,
+            });
+            return ok({ changed: rows.length });
+          }),
 
-        // ----- Accounts (Admin). Money is never moved here (owner, 2026-12-06): recharges, debits, commission
-        // and revenue are server-side only — see application/captainWallets.ts and app/backend.ts. -----
+        // ----- Wallet, commission and accounts (Admin only; demo ledger — see walletLedger.ts) -----
+        rechargeWallet: (captainId, amount, operationId) => run((d, now) => rechargeCaptainWallet(d, now, captainId, amount, operationId)),
+        setCommissionRate: (bp) => run((d, now) => updateCommissionRate(d, now, bp)),
         resetAccountPassword: (target, temporaryPassword) => run((d, now) => resetAccountPassword(d, now, target, temporaryPassword)),
 
         // ----- Orders & dispatch -----
@@ -774,6 +803,8 @@ export const createApplicationStore = (createSeedData: () => AppData, repository
             if (current && !current.endedAt && !current.activatedAt) current.endedAt = now; // replaced, kept in history below
             order.scheduledCommitment = { captainId, confirmedAt: now, confirmedBy: ADMIN_ACTOR.name };
             order.queueReason = undefined;
+            // Prototype keeps the previously approved scheduled snapshot moment (Admin confirmation); open question.
+            snapshotCommission(d, order);
             order.history.push({ from: order.status, to: order.status, actor: ADMIN_ACTOR, at: now, note: `تأكيد التزام مؤجل للكابتن ${captain.fullName}` });
             order.updatedAt = now;
             return done;
@@ -841,6 +872,7 @@ export const createApplicationStore = (createSeedData: () => AppData, repository
             offer.respondedAt = now;
             withdrawPendingOffers(d, order.id, now, offer.id);
             order.captainId = captainId;
+            snapshotCommission(d, order); // snapshot only, no hold: nothing is reserved; debited once on delivery
             transition(order, 'accepted', captainActor(captain), now);
             // Trip-start event for tracking is open; the demo starts at acceptance.
             if (captain.lastLocation) {
@@ -880,6 +912,7 @@ export const createApplicationStore = (createSeedData: () => AppData, repository
             transition(order, next, captainActor(captain), now);
             if (next === 'delivered') {
               order.deliveredAt = now;
+              settleDeliveredCommission(d, order, now);
               // Tracking ends: the position becomes a last-known location.
               if (captain.lastLocation) captain.lastLocation = { ...captain.lastLocation, activeOrderId: undefined, recordedAt: now };
               pushAlert(d, 'delivered', `تم تسليم الطلب ${order.reference} بواسطة ${captain.fullName}`, now, order.id);

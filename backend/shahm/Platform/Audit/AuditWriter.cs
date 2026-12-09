@@ -53,6 +53,12 @@ public static class AuditTypes
     /// <summary>An Admin rejected a registration; the identity stays inactive and reserved.</summary>
     public const string CaptainRegistrationRejected = "captain_registration.rejected";
 
+    /// <summary>A Merchant created an order (Slice B). Changes hold no customer data.</summary>
+    public const string OrderCreated = "order.created";
+    /// <summary>An Admin recorded a verified external recharge (D-A109); changes hold the entry and before/after balances.</summary>
+    public const string WalletRecharged = "wallet.recharged";
+    /// <summary>An Admin recorded a manual wallet debit (D-A109); the reason is the audit reason.</summary>
+    public const string WalletDebited = "wallet.debited";
     public const string Success = "success";
     public const string Denied = "denied";
 }

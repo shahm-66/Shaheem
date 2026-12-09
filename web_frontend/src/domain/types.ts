@@ -171,10 +171,8 @@ export interface PricingCopyAudit {
   id: ID;
   sourceMerchantId: ID;
   targetMerchantId: ID;
-  /** 'replace' (since 2026-12-02): the target now matches the source. Older entries keep their mode. */
-  mode: 'fill_missing' | 'overwrite' | 'replace';
-  /** `next` absent = the target's row was removed because the source has no price there. */
-  changes: Array<{ areaId: ID; previous?: Money; next?: Money }>;
+  mode: 'fill_missing' | 'overwrite';
+  changes: Array<{ areaId: ID; previous?: Money; next: Money }>;
   actor: string;
   at: number;
 }

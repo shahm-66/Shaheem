@@ -1,121 +1,148 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { MapPinOff, RefreshCw } from 'lucide-react';
-import type { BackendWiring } from '@/app/backend';
-import {
-  LIVE_MAP_REFRESH_MS,
-  liveMapCaptains,
-  locationsFailureMessage,
-  type CaptainLocationsPort,
-  type LocationsFailure,
-  type ServerCaptainPosition,
-} from '@/application/captainLocations';
-import { Badge, Button, Card, EmptyState, PageHeader, SearchField, StatCard } from '@/shared/components/ui';
-import { useNow } from '@/shared/hooks/application';
+import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { Marker, Tooltip } from 'react-leaflet';
+import { useAppStore } from '@/app/state';
+import { useCaptainViews, useNow, OP_STATUS_LABEL, type CaptainView } from '@/shared/hooks/application';
+import { isPinnedOnLiveMap } from '@/domain/location';
+import { Card, OpenDecision, PageHeader, SimTag, SearchField } from '@/shared/components/ui';
+import { CaptainStatusBadge, FreshnessBadge, OrderStatusBadge } from '@/shared/components/StatusBadge';
+import { BaseMap } from '@/shared/components/map/BaseMap';
+import { MapLegend } from '@/shared/components/map/MapLegend';
+import { captainIcon } from '@/shared/components/map/markers';
 import { formatRelative } from '@/shared/lib/format';
 import { cn } from '@/shared/lib/cn';
-import { BackendAdminGate } from '../backend/BackendAdminGate';
-import { LiveCaptainsMap } from './LiveCaptainsMap';
+import { LiveMapStats } from './LiveMapStats';
+import { CaptainDetailsPanel } from './CaptainDetailsPanel';
+
+type Filter = 'all' | 'available' | 'delivering' | 'stale';
+
+const FILTERS: Array<[Filter, string]> = [
+  ['all', 'الكل'],
+  ['available', OP_STATUS_LABEL.available],
+  ['delivering', OP_STATUS_LABEL.busy],
+  ['stale', 'GPS متأخر'],
+];
+
+/** Listed beside the map: pinned Captains plus delivering ones whose GPS stopped. Offline/suspended never. */
+const isListed = (v: CaptainView) => v.presence !== 'hidden';
+const matches = (v: CaptainView, f: Filter) =>
+  f === 'all' ? isListed(v) : f === 'stale' ? v.presence === 'delivering_stale' : f === 'delivering' ? v.presence === 'delivering' || v.presence === 'delivering_stale' : v.presence === f;
 
 /**
- * «الخريطة الحية» (owner, 2026-12-06): Available Captains without an active order, at the real
- * positions the Captain app reports to the server. No simulated or seeded positions; a stale
- * position is listed with its last update, never pinned as current. Server-only, behind the gate.
+ * Captain operations map (owner, 2026-11-25): only Available Captains with a recent location report
+ * and Captains on an active delivery with live GPS are pins (`liveMapPresence`). A delivering
+ * Captain whose GPS stopped is listed, not pinned. Offline and suspended Captains are not shown.
+ * Admin-only route; customer destinations are never drawn here.
  */
 export function LiveMapPage() {
-  return (
-    <>
-      <PageHeader title="الخريطة الحية" description="الكباتن المتاحون بلا طلب نشط، بمواقعهم كما يرسلها تطبيق الكابتن إلى الخادم كل 60 ثانية." />
-      <BackendAdminGate purpose="الخريطة الحية">{(backend) => <LiveMapForBackend backend={backend} />}</BackendAdminGate>
-    </>
-  );
-}
-
-function LiveMapForBackend({ backend }: { backend: BackendWiring }) {
-  if (!backend.locations) {
-    return <Card><EmptyState icon={<MapPinOff className="h-6 w-6" />} title="تتبع الكباتن غير مربوط" description={locationsFailureMessage({ kind: 'not_available' })} /></Card>;
-  }
-  return <LiveMap port={backend.locations} />;
-}
-
-type SnapshotState = { status: 'loading' } | { status: 'ready'; rows: ServerCaptainPosition[]; at: number } | { status: 'failed'; failure: LocationsFailure };
-
-function useSnapshot(port: CaptainLocationsPort) {
-  const [state, setState] = useState<SnapshotState>({ status: 'loading' });
-  const live = useRef(true);
-  const reload = useCallback(async () => {
-    const out = await port.snapshot();
-    if (!live.current) return;
-    setState(out.ok ? { status: 'ready', rows: out.value, at: Date.now() } : { status: 'failed', failure: out.failure });
-  }, [port]);
-  useEffect(() => {
-    live.current = true;
-    void reload();
-    const timer = window.setInterval(() => void reload(), LIVE_MAP_REFRESH_MS);
-    return () => { live.current = false; window.clearInterval(timer); };
-  }, [reload]);
-  return { state, reload };
-}
-
-function LiveMap({ port }: { port: CaptainLocationsPort }) {
-  const now = useNow(15_000);
-  const { state, reload } = useSnapshot(port);
+  const now = useNow(1000);
+  const views = useCaptainViews(now);
+  const orders = useAppStore((s) => s.orders);
+  const [filter, setFilter] = useState<Filter>('all');
   const [q, setQ] = useState('');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const captains = useMemo(() => (state.status === 'ready' ? liveMapCaptains(state.rows, now) : []), [state, now]);
-  const needle = q.trim();
-  const listed = captains.filter((c) => !needle || c.fullName.includes(needle));
-  const fresh = captains.filter((c) => !c.stale).length;
+  const [params] = useSearchParams();
+  // «فتح الموقع على الخريطة» from the Captains table preselects that Captain (?captain=id).
+  const [selectedId, setSelectedId] = useState<string | null>(() => params.get('captain'));
 
-  if (state.status === 'failed') {
-    return (
-      <Card>
-        <EmptyState icon={<MapPinOff className="h-6 w-6" />} title="لا تُعرض مواقع" description={locationsFailureMessage(state.failure)} />
-        <div className="flex justify-center pb-5"><Button variant="outline" icon={<RefreshCw className="h-4 w-4" />} onClick={() => void reload()}>إعادة المحاولة</Button></div>
-      </Card>
-    );
-  }
+  const needle = q.trim();
+  const listed = useMemo(() => views.filter((v) => matches(v, filter) && (!needle || v.captain.fullName.includes(needle))), [views, filter, needle]);
+  const onMap = listed.filter((v) => isPinnedOnLiveMap(v.presence) && v.captain.lastLocation);
+  const selected = views.find((v) => v.captain.id === selectedId && isListed(v)) ?? null;
+  // Centre once on a Captain opened from the Captains table; later selections don't move the map.
+  const [initialCenter] = useState(() => views.find((v) => v.captain.id === params.get('captain') && isPinnedOnLiveMap(v.presence))?.captain.lastLocation?.position);
+  const orderOf = (v: CaptainView) => orders.find((o) => o.id === v.activeOrderId);
 
   return (
     <>
-      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <StatCard label="على الخريطة" value={fresh} hint="متاح بلا طلب، آخر تحديث خلال 90 ثانية" tone="secondary" />
-        <StatCard label="موقع متأخر" value={captains.length - fresh} hint="متاح، لكن لم يصل موقعه منذ أكثر من 90 ثانية" tone={captains.length - fresh ? 'warning' : 'neutral'} />
-        <StatCard label="آخر قراءة من الخادم" value={state.status === 'ready' ? formatRelative(state.at, now) : '…'} hint="تتحدّث كل دقيقة" />
-      </div>
+      <PageHeader
+        title="الخريطة الحية"
+        description="الكباتن المتاحون والكباتن في توصيل نشط فقط. الكابتن المتاح يرسل موقعه كل 60 ثانية، ويختفي إذا انقطع تحديثه أكثر من 90 ثانية أو أصبح غير متاح."
+        actions={<SimTag>جميع المواقع محاكاة</SimTag>}
+      />
+
+      <LiveMapStats views={views} orders={orders} now={now} />
+
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
-        <LiveCaptainsMap captains={captains} selectedId={selectedId} onSelect={setSelectedId} />
-        <div className="space-y-3">
-          <Card className="flex items-end gap-2 p-4">
-            <SearchField label="بحث عن كابتن" className="flex-1" placeholder="ابحث باسم الكابتن" value={q} onChange={(e) => setQ(e.target.value)} />
-            <Button variant="outline" icon={<RefreshCw className="h-4 w-4" />} onClick={() => void reload()} aria-label="تحديث المواقع من الخادم">تحديث</Button>
+        <div className="relative self-start">
+          <BaseMap className="h-[clamp(260px,55dvh,620px)]" zoom={13} center={initialCenter} label="خريطة الكباتن">
+            {onMap.map((v) => {
+              const loc = v.captain.lastLocation!;
+              return (
+                <Marker
+                  key={v.captain.id}
+                  position={[loc.position.lat, loc.position.lng]}
+                  icon={captainIcon(v.opStatus, v.freshness, selectedId === v.captain.id)}
+                  zIndexOffset={v.opStatus === 'busy' ? 500 : 0}
+                  eventHandlers={{ click: () => setSelectedId(v.captain.id) }}
+                  keyboard
+                  title={v.captain.fullName}
+                >
+                  <Tooltip direction="top" offset={[0, -18]}>{v.captain.fullName} — {OP_STATUS_LABEL[v.opStatus]}</Tooltip>
+                </Marker>
+              );
+            })}
+          </BaseMap>
+          <div className="pointer-events-none absolute bottom-3 left-3 z-[500] hidden md:block">
+            <div className="pointer-events-auto">
+              <MapLegend />
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-4">
+          <Card className="space-y-3 p-4">
+            <SearchField label="بحث عن كابتن" placeholder="ابحث باسم الكابتن" value={q} onChange={(e) => setQ(e.target.value)} />
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="تصفية الكباتن حسب الحالة">
+              {FILTERS.map(([f, label]) => (
+                <button
+                  key={f}
+                  onClick={() => setFilter(f)}
+                  aria-pressed={filter === f}
+                  className={cn('inline-flex h-8 items-center rounded-full px-3 text-xs font-bold ring-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary-300', filter === f ? 'bg-primary text-white ring-primary' : 'bg-white text-ink-soft ring-cream-deep hover:bg-cream')}
+                >
+                  {label} ({views.filter((v) => matches(v, f)).length})
+                </button>
+              ))}
+            </div>
           </Card>
+
           <Card className="max-h-[48vh] overflow-y-auto">
-            {state.status === 'loading' ? (
-              <p role="status" className="p-6 text-center text-sm text-ink-muted">جارٍ تحميل المواقع من الخادم…</p>
-            ) : listed.length === 0 ? (
-              <p className="p-6 text-center text-sm text-ink-muted">لا يوجد كباتن متاحون بلا طلب الآن.</p>
-            ) : (
-              <ul className="divide-y divide-cream-dark">
-                {listed.map((c) => (
-                  <li key={c.captainUserId}>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedId(c.captainUserId)}
-                      className={cn('w-full space-y-1 px-4 py-3 text-start hover:bg-cream focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-secondary-300', selectedId === c.captainUserId && 'bg-primary-50')}
-                    >
-                      <span className="flex items-center justify-between gap-2">
-                        <span className="font-bold">{c.fullName}</span>
-                        {c.stale ? <Badge tone="warning">موقع متأخر</Badge> : <Badge tone="success" dot>متاح</Badge>}
-                      </span>
-                      <span className="block text-xs text-ink-muted">آخر تحديث {formatRelative(c.receivedAtMs, now)}{c.stale ? ' — لا يظهر على الخريطة' : ''}</span>
+            <ul className="divide-y divide-cream-dark">
+              {listed.map((v) => {
+                const order = orderOf(v);
+                return (
+                  <li key={v.captain.id}>
+                    <button onClick={() => setSelectedId(v.captain.id)} className={cn('w-full space-y-1.5 px-4 py-3 text-start hover:bg-cream', selectedId === v.captain.id && 'bg-primary-50')}>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold">{v.captain.fullName}</span>
+                        <CaptainStatusBadge status={v.opStatus} />
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <FreshnessBadge freshness={v.freshness} />
+                        {v.captain.lastLocation && <span className="text-xs text-ink-muted">آخر تحديث {formatRelative(v.captain.lastLocation.recordedAt, now)}</span>}
+                      </div>
+                      {v.presence === 'delivering_stale' && <p className="text-xs font-medium text-amber-800">لا يظهر على الخريطة حتى يعود تحديث الموقع</p>}
+                      {order && (
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-ink-soft">
+                          <span dir="ltr" className="font-mono font-bold">{order.reference}</span>
+                          <OrderStatusBadge status={order.status} scheduled={order.requestType === 'scheduled'} />
+                        </div>
+                      )}
                     </button>
                   </li>
-                ))}
-              </ul>
-            )}
+                );
+              })}
+              {listed.length === 0 && <li className="p-6 text-center text-sm text-ink-muted">لا يوجد كباتن متاحون أو في توصيل حالياً</li>}
+            </ul>
           </Card>
+          <OpenDecision id="تكامل">إرسال الموقع كل 60 ثانية يتم من تطبيق الكابتن عبر الخادم؛ هنا محاكاة داخل المتصفح. الخريطة تعرض ما يصلها فقط ولا تولّد مواقع.</OpenDecision>
+          <div className="md:hidden">
+            <MapLegend />
+          </div>
         </div>
       </div>
+
+      <CaptainDetailsPanel view={selected} now={now} onClose={() => setSelectedId(null)} />
     </>
   );
 }

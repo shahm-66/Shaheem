@@ -27,6 +27,7 @@
 - An authenticated session on every `/api/v1` route except login, refresh and the two anonymous Captain registration routes (R3; the status read needs the applicant's proof).
 - The Admin role on `/api/v1/admin/*`.
 - At login, `clientType` must match the account's single role: Admin → `admin_web`, Merchant → `merchant_web`, Captain → `captain_mobile`.
+- **Client use (2026-12-06, updated 2026-12-07):** the React web uses `admin_web` from its main login page `/login`, which leads to the real Admin area `/admin` with the Captain registration review. Since Slice A it also uses `merchant_web` (`/merchant/connect`, `/merchant/live`). The server policy is unchanged. Both share the cookie below, so the web keeps **one** backend session per browser and switches role on sign-in. It never keeps a token whose role differs from the one requested: it revokes it through logout.
 - Account commands accept only Merchant or Captain targets.
 - The Merchant role on `/api/v1/merchant/*` and the Captain role on `/api/v1/captain/*` (R2). Another role gets `403 forbidden`.
 - Own-resource reads (R2): `GET /merchant/account` and `GET /merchant/destinations` find the merchant by `merchants.user_id = session user`; `GET /captain/profile` reads the session user's Captain row. These routes take no id from the client, so a Merchant or Captain cannot name another branch's or Captain's record. The Captain profile never includes notes or the rating Admin's identity.
@@ -150,6 +151,14 @@ The Staging values are proposals that await the owner's Staging-scoped authoriza
 | `503 service_unavailable` | Keep the session and retry later. Never treat 503 as a sign-out |
 | `403 team_access_denied` (Staging) | Not a session problem: fix the team token; do not refresh or sign out |
 | Active-order recovery after sign-in, resume or reconnect (planned) | Re-read the active order (D-A73). An unavailable/failed read is not "no active order" and not a logout. Signing out or switching devices never cancels the order (D-A97); access to it is re-authorized by live assignment. Own past orders are readable by ownership (D-A83) |
+
+**React web restore (2026-12-07).** The web reports each reload restore as one of three outcomes (`RestoreOutcome` in `web_frontend/src/infrastructure/data/api/session.ts`, using the same single in-flight refresh):
+
+- `restored`: the server confirmed the session.
+- `absent`: the refresh was refused (`400`/`401`, `403 csrf_failed`), or the answer was unreadable or for a role the client does not keep. The client goes to sign-in.
+- `unavailable`: a network failure, timeout, `5xx`, `429` or the Staging team gate. Protected screens stay closed and a retry is offered. The session is not ended, and access is never granted before the server confirms it.
+
+This client behaviour follows the table above; the server policy is unchanged.
 
 The mobile mapping of sign-in failures (every failure is the generic `invalid_credentials`; a blocked account shows up later as `invalid_session` / `invalid_refresh_token`) is in the [R1 frontend-impact table](../changes/2026-12-04-auth-identity.md#frontend-impact-frontend-folders-were-not-changed).
 

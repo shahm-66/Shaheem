@@ -175,7 +175,7 @@ describe('merchant area prices', () => {
 
   it('copying pricing needs two different, existing merchants', () => {
     const { state } = newStore();
-    expect(failureOf(state().copyMerchantPricing('m-hail', 'm-hail'))).toBe('لا يمكن نسخ تسعيرة المتجر إلى نفسه');
-    expect(failureOf(state().copyMerchantPricing('m-hail', 'm-nobody'))).toBe('التاجر غير موجود');
+    expect(failureOf(state().copyMerchantPricing('m-hail', 'm-hail', 'fill_missing'))).toBe('لا يمكن نسخ تسعيرة المتجر إلى نفسه');
+    expect(failureOf(state().copyMerchantPricing('m-hail', 'm-nobody', 'fill_missing'))).toBe('التاجر غير موجود');
   });
 });

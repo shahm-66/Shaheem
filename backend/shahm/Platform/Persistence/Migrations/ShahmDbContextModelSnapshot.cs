@@ -24,6 +24,12 @@ namespace Shahm.Platform.Persistence.Migrations
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "postgis");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.HasSequence("order_number_seq", "orders")
+                .StartsAt(10001L);
+
+            modelBuilder.HasSequence("user_number_seq", "auth")
+                .StartsAt(1001L);
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>
                 {
                     b.Property<int>("Id")
@@ -615,6 +621,143 @@ namespace Shahm.Platform.Persistence.Migrations
                     b.ToTable("wallets", "finance");
                 });
 
+            modelBuilder.Entity("Shahm.Modules.Finance.Domain.WalletEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("ActorUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_user_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<long>("DeltaFils")
+                        .HasColumnType("bigint")
+                        .HasColumnName("delta_fils");
+
+                    b.Property<string>("EntryType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("entry_type");
+
+                    b.Property<Guid>("FinancialEffectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("financial_effect_id");
+
+                    b.Property<Guid?>("OrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_id");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid?>("RechargeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recharge_id");
+
+                    b.Property<Guid>("WalletId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("wallet_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_wallet_entries");
+
+                    b.HasIndex("ActorUserId")
+                        .HasDatabaseName("ix_wallet_entries_actor_user_id");
+
+                    b.HasIndex("FinancialEffectId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_wallet_entries_financial_effect");
+
+                    b.HasIndex("OrderId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_wallet_entries_commission_order")
+                        .HasFilter("entry_type = 'commission_debit'");
+
+                    b.HasIndex("RechargeId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_wallet_entries_recharge")
+                        .HasFilter("recharge_id IS NOT NULL");
+
+                    b.HasIndex("WalletId", "CreatedAt")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_wallet_entries_wallet_created");
+
+                    b.ToTable("wallet_entries", "finance", t =>
+                        {
+                            t.HasCheckConstraint("ck_wallet_entries_adjustment_shape", "entry_type <> 'manual_adjustment' OR (delta_fils <> 0 AND actor_user_id IS NOT NULL AND reason IS NOT NULL AND recharge_id IS NULL AND order_id IS NULL)");
+
+                            t.HasCheckConstraint("ck_wallet_entries_commission_shape", "entry_type <> 'commission_debit' OR (delta_fils <= 0 AND order_id IS NOT NULL AND recharge_id IS NULL)");
+
+                            t.HasCheckConstraint("ck_wallet_entries_reason_length", "reason IS NULL OR char_length(reason) BETWEEN 1 AND 500");
+
+                            t.HasCheckConstraint("ck_wallet_entries_recharge_shape", "entry_type <> 'recharge_credit' OR (delta_fils > 0 AND recharge_id IS NOT NULL AND order_id IS NULL AND actor_user_id IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_wallet_entries_type", "entry_type IN ('recharge_credit', 'commission_debit', 'manual_adjustment')");
+                        });
+                });
+
+            modelBuilder.Entity("Shahm.Modules.Finance.Domain.WalletRecharge", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<long>("AmountFils")
+                        .HasColumnType("bigint")
+                        .HasColumnName("amount_fils");
+
+                    b.Property<DateTimeOffset>("ConfirmedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("confirmed_at");
+
+                    b.Property<Guid>("ConfirmedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("confirmed_by_user_id");
+
+                    b.Property<string>("ExternalReference")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("external_reference");
+
+                    b.Property<string>("TransferMethod")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("transfer_method");
+
+                    b.Property<Guid>("WalletId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("wallet_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_wallet_recharges");
+
+                    b.HasIndex("ConfirmedByUserId")
+                        .HasDatabaseName("ix_wallet_recharges_confirmed_by_user_id");
+
+                    b.HasIndex("WalletId", "ConfirmedAt")
+                        .HasDatabaseName("ix_wallet_recharges_wallet_confirmed");
+
+                    b.ToTable("wallet_recharges", "finance", t =>
+                        {
+                            t.HasCheckConstraint("ck_wallet_recharges_amount_positive", "amount_fils > 0");
+
+                            t.HasCheckConstraint("ck_wallet_recharges_reference_length", "external_reference IS NULL OR char_length(external_reference) BETWEEN 1 AND 100");
+
+                            t.HasCheckConstraint("ck_wallet_recharges_transfer_method", "transfer_method IN ('cliq', 'bank_transfer', 'e_wallet')");
+                        });
+                });
+
             modelBuilder.Entity("Shahm.Modules.Identity.Domain.RefreshToken", b =>
                 {
                     b.Property<Guid>("Id")
@@ -791,6 +934,12 @@ namespace Shahm.Platform.Persistence.Migrations
                         .HasColumnType("character varying(30)")
                         .HasColumnName("username");
 
+                    b.Property<long>("UserNumber")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("user_number")
+                        .HasDefaultValueSql("nextval('auth.user_number_seq')");
+
                     b.HasKey("Id")
                         .HasName("pk_users");
 
@@ -800,6 +949,10 @@ namespace Shahm.Platform.Persistence.Migrations
                     b.HasIndex("NormalizedUserName")
                         .IsUnique()
                         .HasDatabaseName("uq_users_normalized_username");
+
+                    b.HasIndex("UserNumber")
+                        .IsUnique()
+                        .HasDatabaseName("uq_users_user_number");
 
                     b.ToTable("users", "auth", t =>
                         {
@@ -911,6 +1064,238 @@ namespace Shahm.Platform.Persistence.Migrations
                     b.ToTable("username_reservations", "auth", t =>
                         {
                             t.HasCheckConstraint("ck_username_reservations_normalized", "normalized_username = lower(normalized_username)");
+                        });
+                });
+
+            modelBuilder.Entity("Shahm.Modules.Orders.Domain.DeliveryQuote", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<long>("DeliveryFeeFils")
+                        .HasColumnType("bigint")
+                        .HasColumnName("delivery_fee_fils");
+
+                    b.Property<Guid>("DestinationAreaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("destination_area_id");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<Guid>("MerchantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("merchant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_delivery_quotes");
+
+                    b.HasIndex("CreatedByUserId")
+                        .HasDatabaseName("ix_delivery_quotes_created_by_user_id");
+
+                    b.HasIndex("DestinationAreaId")
+                        .HasDatabaseName("ix_delivery_quotes_destination_area_id");
+
+                    b.HasIndex("MerchantId", "CreatedAt")
+                        .HasDatabaseName("ix_delivery_quotes_merchant_created");
+
+                    b.ToTable("delivery_quotes", "orders", t =>
+                        {
+                            t.HasCheckConstraint("ck_delivery_quotes_expiry", "expires_at > created_at");
+
+                            t.HasCheckConstraint("ck_delivery_quotes_fee_positive", "delivery_fee_fils > 0");
+
+                            t.HasCheckConstraint("ck_delivery_quotes_fee_step", "delivery_fee_fils % 500 = 0");
+                        });
+                });
+
+            modelBuilder.Entity("Shahm.Modules.Orders.Domain.Order", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<string>("CustomerName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("customer_name");
+
+                    b.Property<string>("CustomerPhone")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("customer_phone");
+
+                    b.Property<long>("DeliveryFeeFils")
+                        .HasColumnType("bigint")
+                        .HasColumnName("delivery_fee_fils");
+
+                    b.Property<string>("DeliveryNotes")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("delivery_notes");
+
+                    b.Property<Guid>("DestinationAreaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("destination_area_id");
+
+                    b.Property<string>("DestinationLabelSnapshot")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("destination_label_snapshot");
+
+                    b.Property<long?>("GoodsAmountFils")
+                        .HasColumnType("bigint")
+                        .HasColumnName("goods_amount_fils");
+
+                    b.Property<Guid>("MerchantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("merchant_id");
+
+                    b.Property<string>("MerchantNameSnapshot")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("merchant_name_snapshot");
+
+                    b.Property<string>("OrderKind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("order_kind");
+
+                    b.Property<long>("OrderNumber")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("order_number")
+                        .HasDefaultValueSql("nextval('orders.order_number_seq')");
+
+                    b.Property<Guid>("PickupLocationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pickup_location_id");
+
+                    b.Property<Point>("PickupPointSnapshot")
+                        .IsRequired()
+                        .HasColumnType("geography(Point,4326)")
+                        .HasColumnName("pickup_point_snapshot");
+
+                    b.Property<Guid>("QuoteId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("quote_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_orders");
+
+                    b.HasIndex("CreatedByUserId")
+                        .HasDatabaseName("ix_orders_created_by_user_id");
+
+                    b.HasIndex("DestinationAreaId")
+                        .HasDatabaseName("ix_orders_destination_area_id");
+
+                    b.HasIndex("OrderNumber")
+                        .IsUnique()
+                        .HasDatabaseName("uq_orders_order_number");
+
+                    b.HasIndex("PickupLocationId")
+                        .HasDatabaseName("ix_orders_pickup_location_id");
+
+                    b.HasIndex("QuoteId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_orders_quote_id");
+
+                    b.HasIndex("MerchantId", "CreatedAt")
+                        .HasDatabaseName("ix_orders_merchant_created");
+
+                    b.ToTable("orders", "orders", t =>
+                        {
+                            t.HasCheckConstraint("ck_orders_customer_name_not_blank", "customer_name IS NULL OR btrim(customer_name) <> ''");
+
+                            t.HasCheckConstraint("ck_orders_customer_phone", "customer_phone IS NULL OR customer_phone ~ '^07[0-9]{8}$'");
+
+                            t.HasCheckConstraint("ck_orders_delivery_notes_not_blank", "delivery_notes IS NULL OR btrim(delivery_notes) <> ''");
+
+                            t.HasCheckConstraint("ck_orders_fee_positive", "delivery_fee_fils > 0");
+
+                            t.HasCheckConstraint("ck_orders_fee_step", "delivery_fee_fils % 500 = 0");
+
+                            t.HasCheckConstraint("ck_orders_goods_amount_range", "goods_amount_fils IS NULL OR goods_amount_fils BETWEEN 0 AND 99999999");
+
+                            t.HasCheckConstraint("ck_orders_kind", "order_kind IN ('instant', 'scheduled')");
+
+                            t.HasCheckConstraint("ck_orders_merchant_name_not_blank", "btrim(merchant_name_snapshot) <> ''");
+
+                            t.HasCheckConstraint("ck_orders_order_number_positive", "order_number > 0");
+
+                            t.HasCheckConstraint("ck_orders_status", "status IN ('pending_dispatch', 'awaiting_captain', 'offered_privately', 'accepted', 'heading_to_pickup', 'picked_up', 'on_the_way', 'delivered', 'cancelled', 'dispatch_expired')");
+                        });
+                });
+
+            modelBuilder.Entity("Shahm.Modules.Orders.Domain.OrderAssignment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("AssignedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("assigned_at");
+
+                    b.Property<Guid>("CaptainUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("captain_user_id");
+
+                    b.Property<DateTimeOffset?>("EndedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ended_at");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_order_assignments");
+
+                    b.HasIndex("OrderId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_order_assignments_active_order")
+                        .HasFilter("ended_at IS NULL");
+
+                    b.HasIndex("CaptainUserId", "EndedAt")
+                        .HasDatabaseName("ix_order_assignments_captain_active");
+
+                    b.ToTable("order_assignments", "orders", t =>
+                        {
+                            t.HasCheckConstraint("ck_order_assignments_ended_after_assigned", "ended_at IS NULL OR ended_at >= assigned_at");
                         });
                 });
 
@@ -1317,6 +1702,51 @@ namespace Shahm.Platform.Persistence.Migrations
                         .HasConstraintName("fk_wallets_captain");
                 });
 
+            modelBuilder.Entity("Shahm.Modules.Finance.Domain.WalletEntry", b =>
+                {
+                    b.HasOne("Shahm.Modules.Identity.Domain.ShahmUser", null)
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_wallet_entries_actor");
+
+                    b.HasOne("Shahm.Modules.Orders.Domain.Order", null)
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_wallet_entries_order");
+
+                    b.HasOne("Shahm.Modules.Finance.Domain.WalletRecharge", null)
+                        .WithMany()
+                        .HasForeignKey("RechargeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_wallet_entries_recharge");
+
+                    b.HasOne("Shahm.Modules.Finance.Domain.Wallet", null)
+                        .WithMany()
+                        .HasForeignKey("WalletId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_wallet_entries_wallet");
+                });
+
+            modelBuilder.Entity("Shahm.Modules.Finance.Domain.WalletRecharge", b =>
+                {
+                    b.HasOne("Shahm.Modules.Identity.Domain.ShahmUser", null)
+                        .WithMany()
+                        .HasForeignKey("ConfirmedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_wallet_recharges_confirmed_by");
+
+                    b.HasOne("Shahm.Modules.Finance.Domain.Wallet", null)
+                        .WithMany()
+                        .HasForeignKey("WalletId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_wallet_recharges_wallet");
+                });
+
             modelBuilder.Entity("Shahm.Modules.Identity.Domain.RefreshToken", b =>
                 {
                     b.HasOne("Shahm.Modules.Identity.Domain.RefreshToken", null)
@@ -1370,6 +1800,85 @@ namespace Shahm.Platform.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_username_reservations_user");
+                });
+
+            modelBuilder.Entity("Shahm.Modules.Orders.Domain.DeliveryQuote", b =>
+                {
+                    b.HasOne("Shahm.Modules.Identity.Domain.ShahmUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_delivery_quotes_created_by");
+
+                    b.HasOne("Shahm.Modules.Catalogue.Domain.Area", null)
+                        .WithMany()
+                        .HasForeignKey("DestinationAreaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_delivery_quotes_destination_area");
+
+                    b.HasOne("Shahm.Modules.Accounts.Domain.Merchant", null)
+                        .WithMany()
+                        .HasForeignKey("MerchantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_delivery_quotes_merchant");
+                });
+
+            modelBuilder.Entity("Shahm.Modules.Orders.Domain.Order", b =>
+                {
+                    b.HasOne("Shahm.Modules.Identity.Domain.ShahmUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_orders_created_by");
+
+                    b.HasOne("Shahm.Modules.Catalogue.Domain.Area", null)
+                        .WithMany()
+                        .HasForeignKey("DestinationAreaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_orders_destination_area");
+
+                    b.HasOne("Shahm.Modules.Accounts.Domain.Merchant", null)
+                        .WithMany()
+                        .HasForeignKey("MerchantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_orders_merchant");
+
+                    b.HasOne("Shahm.Modules.Accounts.Domain.MerchantPickupLocation", null)
+                        .WithMany()
+                        .HasForeignKey("PickupLocationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_orders_pickup_location");
+
+                    b.HasOne("Shahm.Modules.Orders.Domain.DeliveryQuote", null)
+                        .WithMany()
+                        .HasForeignKey("QuoteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_orders_quote");
+                });
+
+            modelBuilder.Entity("Shahm.Modules.Orders.Domain.OrderAssignment", b =>
+                {
+                    b.HasOne("Shahm.Modules.Accounts.Domain.Captain", null)
+                        .WithMany()
+                        .HasForeignKey("CaptainUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_order_assignments_captain");
+
+                    b.HasOne("Shahm.Modules.Orders.Domain.Order", null)
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_order_assignments_order");
                 });
 
             modelBuilder.Entity("Shahm.Modules.Pricing.Domain.MerchantAreaCoverage", b =>

@@ -1,5 +1,5 @@
 import { governorateName } from '@/domain/governorates';
-import { useId, useMemo, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Loader2, MapPin, Search, Shapes } from 'lucide-react';
 import type { ServiceArea } from '@/domain/types';
 import type { PlaceCandidate, PlaceResult, PlaceSearcher } from '@/infrastructure/placeSearch';
@@ -42,6 +42,14 @@ export function LocationSearchField({
   const listId = useId();
   const [locating, setLocating] = useState(false);
   const [locateFailed, setLocateFailed] = useState(false);
+  const selection = useRef(0);
+  useEffect(() => () => { selection.current++; }, []);
+
+  const cancelSelection = () => {
+    selection.current++;
+    setLocating(false);
+    setLocateFailed(false);
+  };
   const search = usePlaceSearch(query, open, bounded, searcher);
   const needle = query.trim().toLowerCase();
 
@@ -55,7 +63,8 @@ export function LocationSearchField({
 
   const choose = async (option: Option) => {
     setOpen(false);
-    setLocateFailed(false);
+    cancelSelection();
+    const attempt = selection.current;
     if (option.kind === 'area') {
       setQuery(option.area.name);
       onSelectArea?.(option.area);
@@ -66,11 +75,12 @@ export function LocationSearchField({
     setLocating(true);
     try {
       const position = await place.locate();
+      if (attempt !== selection.current) return;
       onSelect({ id: place.id, name: place.name, context: place.context, position });
     } catch {
-      setLocateFailed(true);
+      if (attempt === selection.current) setLocateFailed(true);
     } finally {
-      setLocating(false);
+      if (attempt === selection.current) setLocating(false);
     }
   };
 
@@ -101,7 +111,7 @@ export function LocationSearchField({
         className="h-12 ps-10 text-base"
         placeholder={placeholder}
         value={query}
-        onChange={(e) => { setQuery(e.target.value); setOpen(true); setActive(0); }}
+        onChange={(e) => { cancelSelection(); setQuery(e.target.value); setOpen(true); setActive(0); }}
         onFocus={() => setOpen(true)}
         onClick={() => setOpen(true)}
         onBlur={() => window.setTimeout(() => setOpen(false), 150)}

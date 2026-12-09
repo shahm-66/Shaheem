@@ -20,8 +20,6 @@ export default {
         cream: { DEFAULT: '#F5F0E8', dark: '#EDE5D8', deep: '#E3D8C6' },
         // ink: sand-family text colour with ≥4.5:1 contrast on cream/sand-light (dark is decorative only).
         sand: { DEFAULT: '#C8A98A', light: '#E6D6C5', dark: '#A88866', ink: '#7A5B3A' },
-        // Login brand lockup, sampled from the owner's reference artwork (2026-12-03): «DELIVERY» green, also used for the tagline.
-        lockup: { delivery: '#586F5C' },
       },
       fontFamily: {
         sans: ['Tajawal', 'system-ui', 'sans-serif'],

@@ -28,7 +28,7 @@ export function MerchantPricingDetails({ backTo }: { backTo: { path: string; lab
             <MapPin className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /> موقع الاستلام: {merchant.address}
           </span>
         }
-        actions={<Button variant="outline" icon={<Copy className="h-4 w-4" />} onClick={() => setCopying(true)}>نسخ تسعيرة من متجر</Button>}
+        actions={<Button variant="outline" icon={<Copy className="h-4 w-4" />} onClick={() => setCopying(true)}>نسخ تسعيرة من متجر آخر</Button>}
       />
       <MerchantAreaPriceTable merchant={merchant} />
       <PricingCopyHistory merchantId={merchant.id} />

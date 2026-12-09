@@ -2,15 +2,13 @@ import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { Loader2 } from 'lucide-react';
 import { cn } from '@/shared/lib/cn';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'outline-primary' | 'ghost' | 'danger';
+export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger';
 type ButtonSize = 'sm' | 'md' | 'lg';
 
 const buttonVariants: Record<ButtonVariant, string> = {
   primary: 'bg-primary text-white hover:bg-primary-600 active:bg-primary-700 shadow-sm',
   secondary: 'bg-secondary text-white hover:bg-secondary-600 active:bg-secondary-700 shadow-sm',
   outline: 'border border-cream-deep bg-white text-ink hover:bg-cream active:bg-cream-dark',
-  /** Outline at rest; the brand maroon fill (same token as `primary`) with white text and icon on hover. */
-  'outline-primary': 'border border-cream-deep bg-white text-ink enabled:hover:border-primary enabled:hover:bg-primary enabled:hover:text-white enabled:active:border-primary-600 enabled:active:bg-primary-600 enabled:active:text-white',
   ghost: 'text-ink-soft hover:bg-cream-dark active:bg-cream-deep',
   danger: 'bg-red-700 text-white hover:bg-red-800 shadow-sm',
 };
@@ -38,7 +36,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       className={cn(
-        'inline-flex items-center justify-center whitespace-nowrap font-bold transition-[color,background-color,border-color,box-shadow,transform] duration-150 active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary-300 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50',
+        'inline-flex items-center justify-center whitespace-nowrap font-bold transition-[color,background-color,box-shadow,transform] duration-150 active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary-300 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50',
         buttonVariants[variant],
         buttonSizes[size],
         className,

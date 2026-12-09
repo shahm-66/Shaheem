@@ -6,7 +6,6 @@ import type {
   ReviewFailure,
 } from '@/application/captainRegistrations';
 import { statusOfDecision } from '@/application/captainRegistrations';
-import type { SignInFailure } from '@/app/backend';
 
 /** Arabic copy of the Captain registration review (D-A103). One place for every message. */
 export const STATUS_LABEL: Record<CaptainRegistrationStatus, string> = {
@@ -56,24 +55,4 @@ export function decisionMessage(
   return decision === 'approve'
     ? { kind: 'success', message: `تمت الموافقة على ${row.fullName}. أصبح كابتن ويمكنه تسجيل الدخول في التطبيق.` }
     : { kind: 'success', message: `تم رفض طلب ${row.fullName}.` };
-}
-
-/** Message for a failed backend Admin sign-in. Never says which part of the credentials was wrong. */
-export function signInFailureMessage(failure: SignInFailure): string {
-  switch (failure) {
-    case 'invalid_credentials':
-      return 'تعذّر تسجيل الدخول. تحقّق من اسم المستخدم وكلمة المرور لحساب مدير.';
-    case 'rate_limited':
-      return 'محاولات كثيرة. انتظر قليلاً ثم أعد المحاولة.';
-    case 'unavailable':
-      return 'خادم شهم غير متاح مؤقتاً.';
-    case 'network':
-      return 'تعذّر الاتصال بخادم شهم. تحقّق من الاتصال وعنوان الخادم.';
-    case 'team_access':
-      return 'هذه البيئة محمية بوصول الفريق، ولا يمكن الدخول إليها مباشرة من هذه الصفحة.';
-    case 'forbidden_origin':
-      return 'الخادم لا يقبل الدخول من هذا العنوان. أضِف عنوان هذه الصفحة إلى العناوين المسموح بها في الخادم.';
-    case 'unexpected':
-      return 'وصل رد غير متوقع من الخادم.';
-  }
 }
