@@ -4,6 +4,7 @@ import { Eye, MapPin, Pencil, Power, RotateCcw, Star, Users, Wallet } from 'luci
 import { useAppStore } from '@/app/state';
 import { useCaptainViews, useNow, type CaptainView } from '@/shared/hooks/application';
 import type { Captain } from '@/domain/types';
+import { formatCaptainNumber, parseCaptainNumber } from '@/domain/captainNumber';
 import { formatMoney } from '@/domain/money';
 import { describeReasons } from '@/domain/eligibility';
 import { Badge, Button, Card, DataTable, Dialog, EmptyState, IconAction, PageHeader, RowActions, SearchField, Select } from '@/shared/components/ui';
@@ -25,7 +26,7 @@ type AvailabilityFilter = '' | 'available' | 'busy' | 'offline';
 const availabilityOf = (v: CaptainView): Exclude<AvailabilityFilter, ''> => (v.activeOrderId ? 'busy' : v.captain.availability === 'available' ? 'available' : 'offline');
 const AVAILABILITY_LABEL = { available: 'متاح', busy: 'في توصيل', offline: 'غير متاح' } as const;
 
-const HEADERS = ['الكابتن', 'الحساب', 'التوفر', 'الأهلية للعروض', 'آخر موقع', 'المحفظة', 'التقييم', 'المكتملة'];
+const HEADERS = ['رقم الكابتن', 'الكابتن', 'التوفر', 'الحساب', 'الأهلية للعروض', 'آخر موقع', 'المحفظة', 'التقييم', 'المكتملة'];
 const LEGEND = [
   { icon: <Eye />, label: 'عرض التفاصيل', description: 'ملف الكابتن وسجل توصيلاته.' },
   { icon: <Pencil />, label: 'تعديل البيانات', description: 'الاسم والهاتف وبيانات الدخول.' },
@@ -49,9 +50,10 @@ export function CaptainsPage() {
   const [toggling, setToggling] = useState<Captain | null>(null);
 
   const needle = q.trim();
+  const number = parseCaptainNumber(needle);
   const filtered = views.filter(
     (v) =>
-      (!needle || [v.captain.fullName, v.captain.phone].some((x) => x.includes(needle))) &&
+      (!needle || (number !== null ? v.captain.captainNumber === number : [v.captain.fullName, v.captain.phone].some((x) => x.includes(needle)))) &&
       (!account || v.captain.status === account) &&
       (!availability || availabilityOf(v) === availability),
   );
@@ -72,20 +74,20 @@ export function CaptainsPage() {
       />
       <DuplicateUsernamesNotice />
       <Card className="mb-4 flex flex-wrap items-end gap-3 p-4">
-        <SearchField label="بحث في الكباتن" className="min-w-0 w-full sm:w-auto sm:min-w-[200px] max-w-md flex-1" placeholder="ابحث بالاسم أو الهاتف" value={q} onChange={(e) => setQ(e.target.value)} />
-        <div className="w-full sm:w-44">
-        <Select aria-label="حالة الحساب" value={account} onChange={(e) => setAccount(e.target.value as AccountFilter)}>
-          <option value="">كل الحسابات</option>
-          <option value="active">مفعّل</option>
-          <option value="inactive">موقوف</option>
-        </Select>
-        </div>
+        <SearchField label="بحث في الكباتن" className="min-w-0 w-full sm:w-auto sm:min-w-[200px] max-w-md flex-1" placeholder="رقم الكابتن، الاسم أو الهاتف" value={q} onChange={(e) => setQ(e.target.value)} />
         <div className="w-full sm:w-48">
         <Select aria-label="حالة التوفر" value={availability} onChange={(e) => setAvailability(e.target.value as AvailabilityFilter)}>
           <option value="">كل حالات التوفر</option>
           <option value="available">{AVAILABILITY_LABEL.available}</option>
           <option value="busy">{AVAILABILITY_LABEL.busy}</option>
           <option value="offline">{AVAILABILITY_LABEL.offline}</option>
+        </Select>
+        </div>
+        <div className="w-full sm:w-44">
+        <Select aria-label="حالة الحساب" value={account} onChange={(e) => setAccount(e.target.value as AccountFilter)}>
+          <option value="">كل الحسابات</option>
+          <option value="active">مفعّل</option>
+          <option value="inactive">موقوف</option>
         </Select>
         </div>
         {filtering && <Button variant="ghost" icon={<RotateCcw className="h-4 w-4" />} onClick={reset}>مسح الفلاتر</Button>}
@@ -98,18 +100,19 @@ export function CaptainsPage() {
             action={filtering && <Button variant="outline" icon={<RotateCcw className="h-4 w-4" />} onClick={reset}>مسح الفلاتر</Button>}
           />
         ) : (
-          <DataTable headers={HEADERS} actionsLegend={LEGEND} legendTitle="شرح إجراءات الكباتن" toolbar={<span aria-live="polite">{filtered.length} من {views.length} كابتن</span>} minWidth={1080}>
+          <DataTable headers={HEADERS} actionsLegend={LEGEND} legendTitle="شرح إجراءات الكباتن" toolbar={<span aria-live="polite">{filtered.length} من {views.length} كابتن</span>} minWidth={1160}>
             {filtered.map((v) => {
               const c = v.captain;
               const avail = availabilityOf(v);
               return (
                 <tr key={c.id}>
+                  <td className="whitespace-nowrap px-4 py-3 font-bold"><bdi dir="ltr">{formatCaptainNumber(c.captainNumber)}</bdi></td>
                   <td className="px-4 py-3">
                     <p className="whitespace-nowrap font-bold text-ink">{c.fullName}</p>
                     <p className="whitespace-nowrap text-xs text-ink-muted" dir="ltr" style={{ textAlign: 'right' }}>{c.phone}</p>
                   </td>
-                  <td className="px-4 py-3"><Badge tone={c.status === 'active' ? 'success' : 'danger'} dot>{c.status === 'active' ? 'مفعّل' : 'موقوف'}</Badge></td>
                   <td className="px-4 py-3">{c.status === 'active' ? <CaptainStatusBadge status={avail} /> : <span className="text-xs text-ink-muted">—</span>}</td>
+                  <td className="px-4 py-3"><Badge tone={c.status === 'active' ? 'success' : 'danger'} dot>{c.status === 'active' ? 'مفعّل' : 'موقوف'}</Badge></td>
                   <td className="max-w-[220px] px-4 py-3">
                     {v.eligibility.eligible ? <Badge tone="success">مؤهل</Badge> : <span className="text-xs text-red-700">{describeReasons(v.eligibility.reasons)}</span>}
                   </td>

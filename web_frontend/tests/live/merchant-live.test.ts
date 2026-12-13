@@ -5,7 +5,7 @@
  * so never point it at a hosted environment.
  *
  *   SHAHM_LIVE_API=http://localhost:5147 SHAHM_LIVE_ADMIN_USER=<admin> SHAHM_LIVE_ADMIN_PASSWORD_FILE=<file> \
- *   SHAHM_LIVE_MERCHANT_PASSWORD_FILE=<file with a ≥15-character synthetic password> npx vitest run tests/live
+ *   SHAHM_LIVE_MERCHANT_PASSWORD_FILE=<file with a synthetic password that meets D-P53> npx vitest run tests/live
  */
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -74,7 +74,7 @@ describe.skipIf(!API)('live Merchant portal against a local API (opt-in)', () =>
     // Role separation: a Merchant cannot sign in as admin_web, and its token cannot read Admin routes.
     const asAdmin = createBackendWiring(API!, browserLikeFetch().impl);
     expect(await asAdmin.client.signIn(String(one.username), merchantPassword, 'admin')).toEqual({ ok: false, failure: 'invalid_credentials' });
-    expect(await m1.registrations.listPending()).toEqual({ ok: false, failure: { kind: 'forbidden' } });
+    expect(await m1.registrations.listPending(1)).toEqual({ ok: false, failure: { kind: 'forbidden' } });
     expect(m1.client.currentAdmin()).toBeNull();
 
     // Admin deactivates branch 1 commercially: ordering is blocked (no destinations, never a stale
@@ -148,10 +148,10 @@ describe.skipIf(!API)('live Merchant portal against a local API (opt-in)', () =>
     expect(await one.wiring.merchant.createOrder({ quoteId: third.value.quoteId, areaId }, randomUUID())).toMatchObject({ ok: true, value: { goodsAmount: null } });
 
     // Own-branch lists: three orders for branch one, none for branch two; numbers are distinct.
-    const mine = await one.wiring.merchant.orders();
-    expect(mine.ok && mine.value.length).toBe(3);
-    if (mine.ok) expect(new Set(mine.value.map((o) => o.orderNumber)).size).toBe(3);
-    expect(await two.wiring.merchant.orders()).toEqual({ ok: true, value: [] });
+    const mine = await one.wiring.merchant.orders({ page: 1 });
+    expect(mine.ok && mine.value.total).toBe(3);
+    if (mine.ok) expect(new Set(mine.value.items.map((o) => o.orderNumber)).size).toBe(3);
+    expect(await two.wiring.merchant.orders({ page: 1 })).toMatchObject({ ok: true, value: { total: 0, items: [] } });
     // The user number appears in the own account view.
     expect(await one.wiring.merchant.account()).toMatchObject({ ok: true, value: { userNumber: expect.stringMatching(/^U-\d+$/) } });
   });

@@ -132,12 +132,38 @@ Task record: [`../changes/2026-12-09-captain-wallet-policy.md`](../changes/2026-
 
 ## 2026-12-09 — planned R7 `OrdersAdminExternalR7` (Admin external captain request, D-A114) — design only
 
-Design approved; nothing created. It extends `orders.orders` with `origin` and the exact-destination and zone-review columns for Admin-created orders, reusing quotes, numbering, idempotency and audit. Editable views: ERD page «External captain request · planned storage (D-A114)» and class page «External captain request · planned design (D-A114)» in [`../backend/diagrams/`](../backend/diagrams/README.md). Open: D-P58–D-P62.
+**Implemented on 2026-12-11; see that entry below.** Design approved; nothing created at that time. It extends `orders.orders` with `origin` and the exact-destination and zone-review columns for Admin-created orders, reusing quotes, numbering, idempotency and audit. Editable views: the design snapshot and the implemented pages in [`../backend/diagrams/`](../backend/diagrams/README.md). The initial D-P58–D-P62 design was refined by D-A116 below.
+
+## 2026-12-11 — R7 and Slice C design approvals (D-A116 and D-A117)
+
+R7 retains six planned columns and the existing quote and order references. The approval fixes limits, quote ownership, visibility, origin labels and post-pickup access. D-P59 remains open for the fee payer and recipient. Slice C1 plans private offers, latest valid fixes, order history and assignment constraints. C2 adds arrival and cancellation timestamps. See the [decision and diagram update](../changes/2026-12-11-r7-slice-c-decisions.md).
+
+## 2026-12-11 — migrations `DispatchPrivateOfferC1`, `OrderArrivalCancellationC2` and `OrdersAdminExternalR7` (local/test)
+
+These migrations implement D-A117 C1/C2 and D-A116 R7. They were applied only to disposable local databases; nothing was migrated on a hosted instance.
+- **C1:** new schema `dispatch` with table `order_offers`, plus new tables `orders.order_events` and `tracking.captain_latest_locations`. `order_assignments` gains `offer_id`, `start_reason` and `actor_user_id`, and the unique index for one active delivery per Captain.
+- **C2:** `orders.pickup_arrived_at` and `cancelled_at`, with four checks, a backfill of `cancelled_at`, and two new event types.
+- **R7:** the six planned `orders.orders` columns, four checks and the index on `origin`.
+
+Each Down refuses while data that depends on it exists. Catalogue: 29 → **32 tables**, 202 → **236 columns** and 53 → **64 FKs** (all RESTRICT). There are 25 UNIQUE constraints and indexes and 67 CHECK constraints. Schema drift from the plan:
+- The planned "after R7: 29 tables, 208 columns" left out Slice C.
+- `order_assignments.end_reason` is not yet created.
+
+New ERD: [`erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-11_R7-dispatch-external.drawio`](erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-11_R7-dispatch-external.drawio). [Task record](../changes/2026-12-11-slice-c-r7-implementation.md).
+
+## 2026-12-13 — tenth migration `CaptainNumberR8` (Captain registration number, D-A120, local/test)
+
+- **Adds** `accounts.captain_number_seq` and `accounts.captains.captain_number` (`bigint`, not null, unique, positive). No new table or FK. 236 → **237 columns**, 25 → **26** UNIQUE, 67 → **68** CHECK.
+- **Backfill:** existing Captains by approval time, else roster creation time, then user ID. The sequence continues after the highest number.
+- **Down** drops the column and the sequence, and with them the issued numbers. Do not run it once codes are in use.
+- **Also corrected:** the overview and text ERD now show `accounts.merchants.category_code → reference.merchant_categories.code`, as implemented since R2.
+
+Applied to disposable local databases only. ERD: [`erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-13_R8-captain-number.drawio`](erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-13_R8-captain-number.drawio). [Task record](../changes/2026-12-13-admin-merchant-captain-number-password-ui.md).
 
 ## Implementation status
 
 | Item | Status |
 |---|---|
-| PostgreSQL schema / migrations | **R1–R6**: `AuthIdentityR1` (16 tables), `CatalogueMerchantsPricingR2` (+7 tables, PostGIS), `CaptainRegistrationR3` (+1 table), `OrdersR4` (+3 tables, +1 column), `FinanceWalletR5` (+2 tables) and `FinanceRechargeMethodOptionalR6` (one column made nullable), applied to disposable local/test databases only. No hosted or production migration (the R3–R5 hosted rollouts are separate tasks) |
+| PostgreSQL schema / migrations | **R1–R8** (plus C1/C2): `AuthIdentityR1` (16 tables), `CatalogueMerchantsPricingR2` (+7 tables, PostGIS), `CaptainRegistrationR3` (+1 table), `OrdersR4` (+3 tables, +1 column), `FinanceWalletR5` (+2 tables), `FinanceRechargeMethodOptionalR6` (one column made nullable), and since 2026-12-11 `DispatchPrivateOfferC1` (+3 tables, schema `dispatch`), `OrderArrivalCancellationC2` (+2 columns) and `OrdersAdminExternalR7` (+6 columns), and since 2026-12-13 `CaptainNumberR8` (+1 column and a sequence), applied to disposable local/test databases only. No hosted or production migration (the R3–R5 hosted rollouts are separate tasks) |
 | Seed/reference data | Roles (R1) and Merchant categories (R2, 4 selectable + 6 legacy). Governorates and areas: none; the owner enters them manually (no official list invented) |
 | Legacy data migration (web prototype localStorage → DB) | Not applicable yet; the prototype's saved data is browser-only demo data |

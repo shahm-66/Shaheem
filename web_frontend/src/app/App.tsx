@@ -16,7 +16,9 @@ import { LiveAdminNotFound } from '@/features/admin/live/LiveAdminNotFound';
 import { LiveMerchantsPage } from '@/features/admin/live/merchants/LiveMerchantsPage';
 import { AdminMerchantOrdersPage } from '@/features/admin/live/merchants/AdminMerchantOrdersPage';
 import { LiveMerchantPricingPage } from '@/features/admin/live/merchants/LiveMerchantPricingPage';
+import { LiveCaptainsPage } from '@/features/admin/live/captains/LiveCaptainsPage';
 import { LiveCaptainWalletsPage } from '@/features/admin/live/wallets/LiveCaptainWalletsPage';
+import { LiveDispatchPage } from '@/features/admin/live/dispatch/LiveDispatchPage';
 import { DEMO_ADMIN, DEMO_LOGIN, REAL_LOGIN } from '@/app/routes';
 import { AdminLayout } from '@/features/admin/AdminLayout';
 import { DashboardPage } from '@/features/admin/dashboard/DashboardPage';
@@ -86,10 +88,12 @@ export function AppRoutes() {
         <Route path="merchants" element={<LiveMerchantsPage />} />
         <Route path="merchants/:merchantId/orders" element={<AdminMerchantOrdersPage />} />
         <Route path="merchants/:merchantId/pricing" element={<LiveMerchantPricingPage />} />
+        <Route path="dispatch" element={<LiveDispatchPage />} />
         <Route
           path="orders/external/new"
           element={<Suspense fallback={<p role="status" className="p-4">جارٍ تحميل معاينة التوصيل…</p>}><ExternalDeliveryPage /></Suspense>}
         />
+        <Route path="captains" element={<LiveCaptainsPage />} />
         <Route path="captain-registrations" element={<CaptainRegistrationsPage />} />
         <Route path="wallets" element={<LiveCaptainWalletsPage />} />
         <Route path="settings" element={<LiveAdminSettingsPage />} />

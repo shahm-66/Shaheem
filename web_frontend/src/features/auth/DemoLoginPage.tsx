@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
 import { Link, Navigate } from 'react-router-dom';
+import { DEMO_PASSWORD_NOTE } from '@/domain/account';
 import { homePathFor } from '@/app/session';
 import { useAppStore } from '@/app/state';
 import { REAL_LOGIN } from '@/app/routes';
@@ -53,7 +54,7 @@ export function DemoLoginPage() {
         <div className="w-full max-w-[400px] motion-safe:animate-rise motion-safe:[animation-delay:80ms]">
           <LoginHeader />
           <p className="-mt-2 mb-5 rounded-xl bg-sand-light/60 px-3 py-2 text-sm font-medium text-sand-ink">
-            نسخة العرض التجريبية: الحسابات والبيانات محلية في هذا المتصفح ولا تصل إلى خادم شهم.
+            نسخة العرض التجريبية: الحسابات والبيانات محلية في هذا المتصفح ولا تصل إلى خادم شهم. <span className="mt-1 block text-xs font-normal">{DEMO_PASSWORD_NOTE}</span>
           </p>
           <LoginForm onSubmit={submit} usernamePlaceholder={demoUsername ?? ''} supportContacts={<DemoSupportContacts />} />
           <DemoAccountsPanel />

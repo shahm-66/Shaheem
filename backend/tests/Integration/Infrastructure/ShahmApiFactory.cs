@@ -92,7 +92,7 @@ public class ShahmApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
                 ["Auth:IdempotencyFingerprintKey"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
                 ["Auth:Session:Mode"] = "fixed",
                 ["Auth:Session:LifetimeDays"] = "30",
-                ["Auth:Password:MinCodePoints"] = "15",
+                ["Auth:Password:MinCodePoints"] = "8",
                 ["Auth:Password:MaxCodePoints"] = "128",
                 ["Auth:Lockout:MaxFailedAttempts"] = "5",
                 ["Auth:Lockout:LockoutMinutes"] = "15",

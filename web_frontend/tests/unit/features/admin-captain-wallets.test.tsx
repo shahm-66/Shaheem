@@ -13,7 +13,7 @@ import { AppRoutes } from '@/app/App';
 import type { AdminRead, AdminWrite } from '@/application/adminMerchants';
 import type { AdminCaptainWalletsPort, CaptainWalletView, WalletReceiptView } from '@/application/adminCaptainWallets';
 import { clearAdminSignOut } from '@/features/auth/backendSignIn';
-import { ADMIN_USER, fakeSession, wiring } from './backendFakes';
+import { ADMIN_USER, fakeSession, tablePage, wiring } from './backendFakes';
 
 const captain = (over: Partial<CaptainWalletView> = {}): CaptainWalletView => ({
   userId: 'c-1', username: 'cap.one', fullName: 'كابتن أول', phone: '0791234567', active: true, available: false, balanceExact: '4000', allowsNewWork: true, ...over,
@@ -21,8 +21,12 @@ const captain = (over: Partial<CaptainWalletView> = {}): CaptainWalletView => ({
 
 const never = () => { throw new Error('unexpected wallet write'); };
 
-function mount(list: AdminCaptainWalletsPort['list'], writes: Partial<Pick<AdminCaptainWalletsPort, 'recharge' | 'debit'>> = {}) {
-  const port: AdminCaptainWalletsPort = { list: vi.fn(list), recharge: vi.fn(writes.recharge ?? never), debit: vi.fn(writes.debit ?? never) };
+function mount(list: () => Promise<AdminRead<CaptainWalletView[]>>, writes: Partial<Pick<AdminCaptainWalletsPort, 'recharge' | 'debit'>> = {}) {
+  const getPage: AdminCaptainWalletsPort['list'] = async (page) => {
+    const result = await list();
+    return result.ok ? { ok: true, value: tablePage(result.value, page) } : result;
+  };
+  const port: AdminCaptainWalletsPort = { list: vi.fn(getPage), recharge: vi.fn(writes.recharge ?? never), debit: vi.fn(writes.debit ?? never) };
   setBackendForTests(wiring({ client: fakeSession(ADMIN_USER), adminCaptainWallets: port }));
   render(<MemoryRouter initialEntries={['/admin/wallets']}><AppRoutes /></MemoryRouter>);
   return port;

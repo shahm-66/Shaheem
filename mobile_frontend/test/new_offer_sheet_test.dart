@@ -708,6 +708,7 @@ void main() {
       WidgetTester tester, {
       List<CaptainOrderOffer>? initial,
       OrderHistoryRepository? history,
+      OfferAcceptPolicy policy = const OfferAcceptPolicy(),
     }) async {
       offers = FakeOffers(initial ?? [offer('old')]);
       orders = FakeActiveOrderRepository();
@@ -720,6 +721,7 @@ void main() {
           activeOrderRepository: orders,
           orderHistoryRepository:
               history ?? const OrderHistoryRepositoryPlaceholder(),
+          offerAcceptPolicy: policy,
         ),
       );
       await tester.pumpAndSettle();
@@ -1075,7 +1077,15 @@ void main() {
         ),
       );
       expect(find.text(l10n.offerKindScheduled), findsOneWidget);
-      expect(find.text(l10n.offerScheduledAdminOnly), findsOneWidget);
+      // The sheet and the Home card behind it give the same reason (one
+      // shared rule, `OfferAcceptPolicy`).
+      expect(
+        find.descendant(
+          of: sheet,
+          matching: find.text(l10n.offerScheduledAdminOnly),
+        ),
+        findsOneWidget,
+      );
       AppButton button(String label) =>
           tester.widget<AppButton>(find.widgetWithText(AppButton, label));
       expect(button(l10n.offerAcceptFull).onPressed, isNull);
@@ -1087,14 +1097,39 @@ void main() {
       await tester.pumpAndSettle();
       expect(sheet, findsNothing);
       expect(offers.declined, isEmpty);
+      // The Home card keeps Accept off for the same reason.
+      final card = find.byKey(const ValueKey('s1'));
+      expect(
+        find.descendant(
+          of: card,
+          matching: find.text(l10n.offerScheduledAdminOnly),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<AppButton>(
+              find.descendant(
+                of: card,
+                matching: find.widgetWithText(AppButton, l10n.offerAccept),
+              ),
+            )
+            .onPressed,
+        isNull,
+      );
     });
 
-    testWidgets('missing commission snapshot: accept off with the reason', (
-      tester,
-    ) async {
+    testWidgets('missing commission snapshot: accept off with the reason on '
+        'the sheet and on the Home card', (tester) async {
       await launch(tester);
       await arrive(tester, offer('m1', commission: null));
-      expect(find.text(l10n.offerEarningsMissing), findsOneWidget);
+      expect(
+        find.descendant(
+          of: sheet,
+          matching: find.text(l10n.offerEarningsMissing),
+        ),
+        findsOneWidget,
+      );
       expect(
         tester
             .widget<AppButton>(
@@ -1103,6 +1138,87 @@ void main() {
             .onPressed,
         isNull,
       );
+      await tester.tap(find.text(l10n.offerLater));
+      await tester.pumpAndSettle();
+      final card = find.byKey(const ValueKey('m1'));
+      expect(
+        find.descendant(
+          of: card,
+          matching: find.text(l10n.offerEarningsMissing),
+        ),
+        findsOneWidget,
+      );
+      final cardAccept = find.descendant(
+        of: card,
+        matching: find.byType(AppButton),
+      );
+      expect(tester.widget<AppButton>(cardAccept).onPressed, isNull);
+      await tester.tap(cardAccept, warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(offers.accepted, isEmpty);
+    });
+
+    testWidgets('local-test exception: an offer without a commission '
+        'snapshot is acceptable on both surfaces, labelled as having no '
+        'earnings figure', (tester) async {
+      await launch(
+        tester,
+        policy: const OfferAcceptPolicy(allowMissingEarningsForLocalTest: true),
+      );
+      await arrive(tester, offer('t1', commission: null));
+      // The sheet: the local-test label, never a zero commission, Accept on.
+      expect(
+        find.descendant(
+          of: sheet,
+          matching: find.text(l10n.offerEarningsLocalTest),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text(l10n.offerEarningsMissing), findsNothing);
+      expect(
+        tester
+            .widget<AppButton>(
+              find.widgetWithText(AppButton, l10n.offerAcceptFull),
+            )
+            .onPressed,
+        isNotNull,
+      );
+      await tester.tap(find.text(l10n.offerLater));
+      await tester.pumpAndSettle();
+      // The Home card: the same label and the same enabled Accept.
+      final card = find.byKey(const ValueKey('t1'));
+      expect(
+        find.descendant(
+          of: card,
+          matching: find.text(l10n.offerEarningsLocalTest),
+        ),
+        findsOneWidget,
+      );
+      final cardAccept = find.descendant(
+        of: card,
+        matching: find.widgetWithText(AppButton, l10n.offerAccept),
+      );
+      expect(tester.widget<AppButton>(cardAccept).onPressed, isNotNull);
+      await tester.ensureVisible(cardAccept);
+      await tester.pumpAndSettle();
+      await tester.tap(cardAccept);
+      await tester.pumpAndSettle();
+      expect(offers.accepted, ['t1']);
+    });
+
+    testWidgets('with a complete snapshot both surfaces accept and neither '
+        'shows a disclosure notice', (tester) async {
+      await launch(tester);
+      await arrive(tester, offer('c1'));
+      expect(find.text(l10n.offerEarningsMissing), findsNothing);
+      expect(find.text(l10n.offerEarningsLocalTest), findsNothing);
+      await tester.tap(find.text(l10n.offerLater));
+      await tester.pumpAndSettle();
+      final cardAccept = find.descendant(
+        of: find.byKey(const ValueKey('c1')),
+        matching: find.widgetWithText(AppButton, l10n.offerAccept),
+      );
+      expect(tester.widget<AppButton>(cardAccept).onPressed, isNotNull);
     });
 
     testWidgets('an offer that leaves the server list while open: actions '

@@ -406,6 +406,15 @@ class AppLocalizationsAr extends AppLocalizations {
   String get orderDetailFeeUnavailable => 'أجرة التوصيل غير متوفرة';
 
   @override
+  String get orderDetailOrderNumber => 'رقم الطلب';
+
+  @override
+  String get orderDetailGoodsAmount => 'مجموع الطلب';
+
+  @override
+  String get orderDetailGoodsAmountNotAdded => 'غير مضاف';
+
+  @override
   String orderDetailSemantics(String label, String value) {
     return '$label: $value';
   }
@@ -576,7 +585,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get registrationPasswordHint =>
-      'اختر عبارة مرور طويلة يصعب تخمينها، ولا تتضمن اسم المستخدم.';
+      '8 أحرف على الأقل: حرف إنجليزي كبير (A–Z) وحرف إنجليزي صغير (a–z) ورقم (0–9) والشرطة السفلية «_». لا تُقبل المسافات ولا أي رمز آخر، ولا اسم المستخدم.';
 
   @override
   String get registrationSubmit => 'إنشاء حساب جديد';
@@ -593,11 +602,28 @@ class AppLocalizationsAr extends AppLocalizations {
       'اسم المستخدم مستخدم مسبقاً. اختر اسم مستخدم آخر.';
 
   @override
-  String get registrationPasswordTooShort =>
-      'كلمة المرور أقصر من الحد المطلوب.';
+  String get registrationPasswordTooShort => 'كلمة المرور أقصر من 8 أحرف.';
 
   @override
-  String get registrationPasswordTooLong => 'كلمة المرور أطول من المسموح.';
+  String get registrationPasswordTooLong => 'كلمة المرور أطول من 128 حرفاً.';
+
+  @override
+  String get registrationPasswordMissingUppercase =>
+      'أضف حرفاً إنجليزياً كبيراً (A–Z).';
+
+  @override
+  String get registrationPasswordMissingLowercase =>
+      'أضف حرفاً إنجليزياً صغيراً (a–z).';
+
+  @override
+  String get registrationPasswordMissingDigit => 'أضف رقماً (0–9).';
+
+  @override
+  String get registrationPasswordMissingUnderscore => 'أضف الشرطة السفلية «_».';
+
+  @override
+  String get registrationPasswordInvalidCharacter =>
+      'احذف المسافات وأي حرف أو رمز غير مسموح.';
 
   @override
   String get registrationPasswordTooCommon =>
@@ -1066,6 +1092,10 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get offerEarningsMissing =>
       'تفاصيل العمولة غير متوفرة لهذا العرض، لذلك لا يمكن قبوله من هنا.';
+
+  @override
+  String get offerEarningsLocalTest =>
+      'اختبار محلي: لم يرسل الخادم تفاصيل العمولة، لذلك لا تُعرض الأرباح لهذا العرض.';
 
   @override
   String get offerScheduledAdminOnly =>

@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { KeyRound, MapPin, X } from 'lucide-react';
 import { createGooglePlaceSearch, googleMapsConfigured, reverseGeocode } from '@/app/maps';
-import { DESTINATION_ADDRESS_MAX, type DestinationPoint, type ExternalDraftErrors } from '@/application/externalDelivery';
+import type { DestinationPoint, ExternalDraftErrors } from '@/application/externalDelivery';
 import type { LatLng } from '@/domain/types';
 import { Button, Field, FormSection, Input } from '@/shared/components/ui';
 import { LocationSearchField } from '@/features/merchant/location/LocationSearchField';
@@ -85,8 +85,8 @@ export function DestinationSection({ destination, buildingDetails, errors, onDes
       {mapFailed && <Button variant="outline" size="sm" onClick={() => setMapFailed(false)}>إعادة تحميل الخريطة</Button>}
       <SelectedDestination destination={destination} lookup={lookup} error={errors.destination} onClear={() => { lastTap.current = null; setSearchReset((n) => n + 1); setLookup('idle'); onDestination(null); }} />
 
-      <Field label="تفاصيل البناية" optional error={errors.buildingDetails} hint="اسم أو رقم البناية، الطابق، الشقة أو علامة قريبة.">
-        <Input value={buildingDetails} onChange={(e) => onBuilding(e.target.value)} maxLength={DESTINATION_ADDRESS_MAX} aria-invalid={!!errors.buildingDetails} />
+      <Field label="تفاصيل البناية" optional error={errors.buildingDetails} hint="اسم أو رقم البناية، الطابق، الشقة أو علامة قريبة. العنوان وتفاصيل البناية معاً حتى 500 حرف.">
+        <Input value={buildingDetails} onChange={(e) => onBuilding(e.target.value)} aria-invalid={!!errors.buildingDetails} />
       </Field>
     </FormSection>
   );

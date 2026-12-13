@@ -1,8 +1,9 @@
 // Captain self-registration routes of the SHAHM API (D-A103).
 
-import 'package:mobile_frontend/data/api/api_config.dart';
 import 'package:mobile_frontend/data/api/api_failure.dart';
 import 'package:mobile_frontend/data/api/api_transport.dart';
+import 'package:mobile_frontend/data/api/idempotency_key.dart';
+import 'package:mobile_frontend/data/api/string_api.dart';
 
 /// The status a registration request reports: `{requestId, status,
 /// submittedAt, decidedAt}`. The submit receipt has the same core fields.
@@ -55,8 +56,7 @@ class CaptainRegistrationApi {
   const CaptainRegistrationApi(this._transport);
 
   static const String proofHeader = 'X-Shahm-Registration-Proof';
-  static const String operationHeader = 'Idempotency-Key';
-  static const String _path = '/captain/registration-requests';
+  static const String operationHeader = idempotencyKeyHeader;
 
   final ShahmApiTransport _transport;
 
@@ -72,7 +72,7 @@ class CaptainRegistrationApi {
   }) async {
     final response = await _transport.send(
       'POST',
-      _path,
+      StringApi.registrationRequests,
       headers: {operationHeader: operationId, proofHeader: proof},
       jsonBody: {
         'fullName': fullName,
@@ -97,7 +97,7 @@ class CaptainRegistrationApi {
   }) async {
     final response = await _transport.send(
       'GET',
-      '$_path/${ApiConfig.encodeSegment(requestId)}/status',
+      StringApi.registrationStatus(requestId),
       headers: {proofHeader: proof},
     );
     if (response.statusCode != 200) {

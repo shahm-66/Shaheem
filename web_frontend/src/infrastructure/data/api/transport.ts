@@ -20,6 +20,12 @@ export interface ApiRequest {
   headers?: Record<string, string>;
   /** Sent as JSON. */
   body?: unknown;
+  /**
+   * True on every operation whose body carries a password (D-A118). The browser then refuses any
+   * redirect, same origin included, so the body never reaches a second address. A 307 or 308 would
+   * otherwise repeat it there. The refusal is an ordinary `network` failure.
+   */
+  carriesPassword?: boolean;
   query?: Record<string, string>;
   /** Cancels the request (→ `{ kind: 'aborted' }`). */
   signal?: AbortSignal;
@@ -31,6 +37,9 @@ export interface ApiTransport {
 }
 
 type Fetch = typeof fetch;
+
+/** Safety net for a new operation that forgets `carriesPassword`: its body still names the field. */
+const namesPassword = (body: unknown) => !!body && typeof body === 'object' && Object.keys(body).some((key) => /password/i.test(key));
 
 export function createApiTransport(origin: string, options: { fetchImpl?: Fetch; timeoutMs?: number } = {}): ApiTransport {
   const fetchImpl: Fetch = options.fetchImpl ?? ((...args) => fetch(...args));
@@ -60,6 +69,7 @@ export function createApiTransport(origin: string, options: { fetchImpl?: Fetch;
             headers,
             body: request.body === undefined ? undefined : JSON.stringify(request.body),
             signal: controller.signal,
+            ...(request.carriesPassword || namesPassword(request.body) ? { redirect: 'error' as const } : {}),
           });
         } catch {
           if (timedOut) return { ok: false, failure: { kind: 'timeout' } };

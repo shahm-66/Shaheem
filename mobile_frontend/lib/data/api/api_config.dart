@@ -1,26 +1,33 @@
-// Build-time address of the SHAHM backend and the canonical route join.
+// Validation of the build-time SHAHM API origin and the canonical route join.
+
+import 'package:mobile_frontend/data/api/string_api.dart';
 
 /// One API address per build, supplied with
 /// `--dart-define=SHAHM_API_BASE_URL=<origin>`, for example
 /// `http://127.0.0.1:5147` locally or `https://<service>.onrender.com`.
 ///
 /// The variable holds the **origin only** (scheme, host, optional port).
-/// `/api/v1` and every operation path live in code, so the prefix is added
-/// exactly once ([endpoint]) and a future custom domain is only a new value
-/// and a new build. Empty or invalid → [baseUri] is null and features that
+/// The raw value, the `/api/v1` prefix and every operation path are defined
+/// in [StringApi]; the prefix is added exactly once ([endpoint]) and a future
+/// custom domain is only a new value and a new build. Empty or invalid → [baseUri] is null and features that
 /// need the backend report "not configured" instead of pretending to
 /// succeed. A Staging team-access token is never part of the app.
 abstract final class ApiConfig {
-  /// The versioned API prefix; operation paths are relative to it.
-  static const String apiPrefix = '/api/v1';
-
-  static const String _baseUrl = String.fromEnvironment('SHAHM_API_BASE_URL');
-
   /// The configured base origin, or null when none (or an invalid one) was
   /// set.
-  static Uri? get baseUri => parseBaseUri(_baseUrl);
+  static Uri? get baseUri => parseBaseUri(StringApi.baseUrl);
 
-  /// Accepts an `http`/`https` origin: a host, an optional port and at most
+  /// Hosts that may use plain `http`: this machine only (loopback names and
+  /// the Android emulator's alias for it). Passwords travel in the sign-in and
+  /// registration requests, so every other server needs `https`.
+  static bool _isLoopback(String host) =>
+      host == 'localhost' ||
+      host == '127.0.0.1' ||
+      host == '::1' ||
+      host == '10.0.2.2' ||
+      host.endsWith('.localhost');
+
+  /// Accepts an `https` origin, or an `http` one on this machine: a host, an optional port and at most
   /// a trailing `/`. A path (such as `/api/v1`), query, fragment or user
   /// info makes the value invalid, so a misconfigured build shows "not
   /// configured" rather than calling a doubled or wrong path.
@@ -30,6 +37,7 @@ abstract final class ApiConfig {
     final uri = Uri.tryParse(value);
     if (uri == null) return null;
     if (uri.scheme != 'http' && uri.scheme != 'https') return null;
+    if (uri.scheme == 'http' && !_isLoopback(uri.host)) return null;
     if (uri.host.isEmpty || uri.userInfo.isNotEmpty) return null;
     if (uri.hasQuery || uri.hasFragment) return null;
     if (uri.path.isNotEmpty && uri.path != '/') return null;
@@ -41,8 +49,8 @@ abstract final class ApiConfig {
   }
 
   /// `<origin>/api/v1<operationPath>`. [operationPath] starts with `/` and
-  /// never repeats the prefix; path segments are the caller's job to encode
-  /// (see [encodeSegment]).
+  /// never repeats the prefix; its dynamic segments are already encoded by
+  /// [StringApi].
   static Uri endpoint(
     Uri baseUri,
     String operationPath, {
@@ -52,15 +60,12 @@ abstract final class ApiConfig {
       throw ArgumentError.value(
         operationPath,
         'operationPath',
-        'must start with "/" and must not repeat $apiPrefix',
+        'must start with "/" and must not repeat ${StringApi.apiPrefix}',
       );
     }
     return baseUri.replace(
-      path: '$apiPrefix$operationPath',
+      path: '${StringApi.apiPrefix}$operationPath',
       queryParameters: query == null || query.isEmpty ? null : query,
     );
   }
-
-  /// Encodes one path segment (for example a request id) for [endpoint].
-  static String encodeSegment(String value) => Uri.encodeComponent(value);
 }

@@ -5,18 +5,21 @@ import { Input } from './Inputs';
 import { InputIcon, INPUT_ICON_PAD } from './InputIcon';
 
 /**
- * Password input with a keyboard-accessible show/hide toggle and an optional
- * leading icon. The value is LTR inside an RTL page, so the paddings use the
- * page direction (rtl:/ltr:) to stay clear of the icon and the toggle.
+ * Password input with a keyboard-accessible show/hide toggle and an optional leading icon. The user
+ * types, pastes or autofills the whole value; no control inserts a symbol for them (D-A122). There is
+ * no character filter either, so any earlier password can be entered at sign-in. The value is LTR
+ * inside an RTL page, so the paddings use the page direction (rtl:/ltr:) to stay clear of the icon
+ * and the toggle.
  */
 export const PasswordField = forwardRef<HTMLInputElement, Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> & { icon?: ReactNode }>(function PasswordField(
   { className, icon, ...rest },
   ref,
 ) {
   const [visible, setVisible] = useState(false);
+
   return (
     <InputIcon icon={icon}>
-      <Input ref={ref} type={visible ? 'text' : 'password'} dir="ltr" className={cn('rtl:pl-11 rtl:text-right ltr:pr-11', icon && INPUT_ICON_PAD, className)} {...rest} />
+      <Input ref={ref} type={visible ? 'text' : 'password'} dir="ltr" className={cn('rtl:text-right rtl:pl-11 ltr:pr-11', icon && INPUT_ICON_PAD, className)} {...rest} />
       <button
         type="button"
         onClick={() => setVisible((v) => !v)}

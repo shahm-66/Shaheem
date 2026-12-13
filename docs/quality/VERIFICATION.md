@@ -2,6 +2,163 @@
 
 Record actual runs only, with the date, the command and the result. Planned checks are labelled as planned.
 
+## 2026-12-13 — Captain number, Merchant page alignment, password fields
+
+[Task record](../changes/2026-12-13-admin-merchant-captain-number-password-ui.md). Disposable PostGIS, synthetic data, Debug services untouched.
+
+| Check | Command / method | Result |
+|---|---|---|
+| Backend integration, migration and backfill | build with `'-p:WarningsNotAsErrors="NU1902;NU1903"'`, then `dotnet test … --no-build` | **311 passed, 0 failed, 0 skipped** |
+| Plain Backend build | `dotnet build` | Blocked by the existing advisories NU1902 and NU1903 |
+| Web | `npm run coverage`, `tsc --noEmit`, `vite build` into a temporary folder | **1209 passed, 0 failed, 5 skipped** (the opt-in live tests). Coverage 95.04 / 92.78 / 96.28 / 97. Types and build OK |
+| Web live tests | `npx vitest run tests/live --no-file-parallelism` against an isolated API | **5 of 5 passed** |
+| Browser | Headless Chromium, production build, isolated API | Captain and Merchant lists, drawers and dialogs checked, desktop and 390 px. No console errors |
+| Flutter | `flutter analyze`, `flutter test` | Clean; **1237 passed, 2 skipped** |
+| iOS keyboard | Separate iPhone 17e simulator, iOS 26.5 | Old keyboard type: Latin only. New type: Arabic available, masked and shown |
+| Diagrams | XML, unique IDs, connectors, page links | Valid. Not opened in draw.io |
+| Android, physical devices, hosted database | — | Not run |
+
+## 2026-12-13 — Captain and Merchant lists sorted by name
+
+[Task record](../changes/2026-12-13-directory-name-order.md). Disposable password-protected PostGIS, synthetic data, Debug services untouched.
+
+| Check | Command / method | Result |
+|---|---|---|
+| Backend integration | build with `'-p:WarningsNotAsErrors="NU1902;NU1903"'`, then `dotnet test … --no-build` | **301 passed, 0 failed, 0 skipped** (2 new, 1 rewritten for the new order) |
+| Do the new tests catch a wrong order? | Temporarily used collation `C`, then a descending tie-breaker | Both new tests failed each time. Code restored and rebuilt before the full run |
+| Web | `npm run coverage`, `tsc --noEmit`, `vite build` into a temporary folder | **1200 passed, 0 failed, 5 skipped**. Coverage 94.98 / 92.74 / 96.24 / 96.99. Build OK |
+| Web live tests | `npx vitest run tests/live --no-file-parallelism` against an isolated API | **5 of 5 passed** |
+| Diagrams | XML and unique ids per page | Valid. Not opened in draw.io |
+| Flutter, browser, hosted database | — | Not run. No Dart or screen change; hosted access is outside the task |
+
+## 2026-12-13 — One-statement reads, economical search and session fixes
+
+[Task record](../changes/2026-12-13-query-search-and-sessions.md#checks), with the measurements. Disposable password-protected PostGIS, synthetic data, Debug services untouched.
+
+| Check | Command / method | Result |
+|---|---|---|
+| Plain Backend build | `dotnet build` | **Fails** on NU1902/NU1903 package advisories (existing) |
+| Backend integration | build with `'-p:WarningsNotAsErrors="NU1902;NU1903"'`, then `dotnet test … --no-build` | **299 passed, 0 failed, 0 skipped** (10 new). 8 of the 10 fail on the old code |
+| Web | `npm run coverage`, `tsc --noEmit`, `vite build` into a temporary folder | **1200 passed, 0 failed, 5 skipped**. Coverage 94.98 / 92.74 / 96.24 / 96.99. Build OK |
+| Web live tests | `npx vitest run tests/live --no-file-parallelism` against an isolated API | **5 of 5 passed** |
+| Browser | headless Chrome, production build, two tabs, API restarted with another signing key to expire access tokens | All 17 checks passed |
+| Flutter | `flutter analyze`, `flutter test`, and `test/live` against an isolated API | Clean; **1235 passed, 2 skipped**; live **2 of 2** |
+| iOS simulator | scratch build of the real session, Keychain and API, launched three times | Passed on a separate iPhone 17e simulator (iOS 26.5): sign-in, Keychain restore after relaunch with three calls at once, and a sign-out that overtook a refresh. The stored token was gone and the server session revoked |
+| Class Diagram | XML and unique ids per page | Valid. Not opened in draw.io |
+| Android, physical devices, hosted, Safari, Firefox | — | Not run |
+
+## 2026-12-13 — Smaller Admin reads
+
+[Task record](../changes/2026-12-13-api-efficiency-reads.md), with the before and after measurements. Disposable password-protected PostGIS, synthetic data, Debug services untouched.
+
+| Check | Command / method | Result |
+|---|---|---|
+| Backend integration | build with `'-p:WarningsNotAsErrors="NU1902;NU1903"'`, then `dotnet test … --no-build` | **289 passed, 0 failed, 0 skipped** (5 new). The first full run had 2 failures: an OpenAPI list in wrong order (fixed) and an older intermittent bootstrap test (see the record) |
+| Candidate ranking | Old and new builds compared on 5,000 Captains: every page, four searches, ties, stale fixes, revoked sessions, missing rows | 7,177 output lines, **identical** |
+| Web | `npm run coverage`, `tsc --noEmit`, `vite build` into a temporary folder | **1174 passed, 0 failed, 5 skipped**. Coverage 94.93 / 92.88 / 96.23 / 96.86 (floors met). Build OK |
+| Web live tests | `npx vitest run tests/live --no-file-parallelism` against a disposable API | **5 of 5 passed** |
+| Browser | headless Chrome, production build, requests counted. 1360 px; the area list and offer dialog also at 390 px | Dashboard 1 read, drawer 2, area list 1 per page or search, offer dialog 1, copy preview 1. No overflow or exception |
+| Class Diagram | XML and unique ids per page | Valid. Not opened in draw.io |
+| Flutter, hosted, Safari, Firefox | — | Not run: no Dart change |
+
+## 2026-12-13 — Server pagination for live tables (D-A119)
+
+[Task record](../changes/2026-12-13-server-table-pagination.md#verification). Disposable password-protected PostGIS, synthetic data, Debug services untouched.
+
+| Check | Command / method | Result |
+|---|---|---|
+| Backend integration | build with `'-p:WarningsNotAsErrors="NU1902;NU1903"'`, then `dotnet test tests/Integration --no-build` | **284 passed, 0 failed, 0 skipped** |
+| Web | `npm run coverage`, `npm run build` | **1161 passed, 0 failed, 5 skipped**. Coverage 94.93 / 92.88 / 96.21 / 96.85 (floors met). Build OK |
+| Web live tests | `npx vitest run tests/live --no-file-parallelism` against a disposable API | **5 of 5 passed**, three runs. An earlier parallel run failed one sign-in with `409 concurrent_update` |
+| Browser | headless Chrome, 1360 and 390 px, real API | Page 2 of every paged table and the Captain search work; no overflow or exception |
+| Flutter | — | Not run: no Dart change |
+
+## 2026-12-13 — Live Admin Captain management
+
+[Task record](../changes/2026-12-13-admin-captain-management.md). macOS (Darwin 25.6). Disposable databases in the isolated PostGIS test container; synthetic credentials only.
+
+| Check | Command / method | Result |
+|---|---|---|
+| Backend plain build | `dotnet build tests/Integration` | **Failed:** 6 errors, all `NU1902`/`NU1903` package advisories |
+| Backend integration | build with `'-p:WarningsNotAsErrors="NU1902;NU1903"'`, then `dotnet test tests/Integration --no-build` | **277 passed, 0 failed, 0 skipped** (4 new authorization tests) |
+| Web | `npm run coverage`, `npm run build` | **1138 passed, 5 skipped, 0 failed**. Coverage 94.92 / 93.05 / 96.36 / 96.91 (floors met). Build OK |
+| Flutter | `flutter analyze`, `flutter test` | No issues. **1229 passed, 2 skipped** |
+| Browser | Headless Chrome, production build, local API | List, drawer, edit, taken username, weak and valid reset, rating 0 and 4.25, suspend, reactivate, both placeholders, at 1360 and 390 px. No sideways page scroll at 390, 768 or 1920 px, no console error. After a reset the old token and old password got `401`; after a suspension sign-in got `401`. No password in the page, browser storage or API log |
+| Active-delivery refusal | Backend and Web tests | Passed. Not repeated in the browser |
+| Class Diagram | XML, unique ids, connector ends and page links; five pages rendered | Valid, text fits. Not opened in the draw.io app |
+| Hosted, physical device, Safari, Firefox, live client test files | — | Not run |
+
+## 2026-12-13 — Password symbol changed to `_` (D-P53)
+
+[Task record](../changes/2026-12-13-password-underscore-correction.md). macOS (Darwin 25.6). Disposable databases in the isolated PostGIS test container; synthetic credentials only.
+
+| Check | Command / method | Result |
+|---|---|---|
+| Backend plain build | `dotnet build tests/Integration` | **Failed:** 6 errors, all `NU1902`/`NU1903` package advisories |
+| Backend integration | build with `'-p:WarningsNotAsErrors="NU1902;NU1903"'`, then `dotnet test … --no-build` | **273 passed, 0 failed, 0 skipped** |
+| Flutter | `flutter analyze`, `flutter test` | No issues. **1229 passed, 2 skipped** |
+| Web | `npm test`, `npm run coverage`, `npm run build` | **1093 passed, 5 skipped, 0 failed**. Coverage 94.82 / 93 / 96.24 / 96.85 (floors met). Build OK. One earlier run failed 8 tests while an iOS build loaded the machine; the idle rerun passed |
+| Live clients | Local API on a disposable database | Web 5 of 5, Flutter 2 of 2 |
+| First-Admin command | `bootstrap-admin` | Four invalid passwords refused (exit 6), a valid one accepted |
+| Browser | Headless Chrome, production build | `/admin/captains` is guarded and loads the live list; «_» inserts at the cursor; a legacy `ـ` password signs in |
+| Phone keyboard | Temporary iOS simulator | Both insert actions work with the software keyboard |
+| Links and whitespace | Markdown link check on the changed docs, `git diff --check` | `git diff --check` clean. Every link added by this task resolves. The 24 broken links found are old ones: 21 in the dated Arabic snapshot and 3 to the never-created `mobile_frontend/docs/archive/` |
+| Physical device, Android, Safari, Firefox, hosted | — | Not run |
+
+## 2026-12-13 — Password review fixes, documentation and diagrams
+
+[Task record](../changes/2026-12-13-password-review-docs-and-diagrams.md). macOS (Darwin 25.6). Disposable databases in the isolated PostGIS test container; synthetic credentials only.
+
+| Check | Command / method | Result |
+|---|---|---|
+| Backend plain build | `dotnet build tests/Integration` | **Failed:** 6 errors, all `NU1902`/`NU1903` package advisories |
+| Backend integration | build with `'-p:WarningsNotAsErrors="NU1902;NU1903"'`, then `dotnet test … --no-build` | **256 passed, 0 failed, 0 skipped** |
+| Flutter | `flutter analyze`, `flutter test` | No issues. **1226 passed, 2 skipped** |
+| Web | `npm test`, `npm run coverage`, `npm run build` | **1077 passed, 5 skipped, 0 failed**. Coverage 94.81 / 92.98 / 96.23 / 96.84 (floors met). Build OK |
+| Redirects | Headless Chrome with a `307` to the same and another origin | Password body reached only the intended server |
+| Demo storage | Headless Chrome with data from older versions | No password left in storage after the first load |
+| Schema | R1→R7 on a disposable database | 32 tables, 236 columns, 64 FKs, 25 UNIQUE, 67 CHECK; matches both workbooks |
+| Diagrams | XML, ids, connector ends, page links | ERD 48 pages and Class 150 pages, 0 errors. Not opened in draw.io |
+| Links and whitespace | Markdown link check, `git diff --check` | `git diff --check` clean. Every link in the current docs resolves. Broken links remain in three places, all from before this task: files since removed, in the dated Arabic snapshot (21); Omar's files never merged, in one proposal (3); and the never-created `mobile_frontend/docs/archive/` (3) |
+| Device, live API, hosted | — | Not run |
+
+## 2026-12-12 — Password policy and confidentiality (D-P53, D-A118)
+
+[Task record](../changes/2026-12-12-password-policy-and-confidentiality.md). macOS (Darwin 25.6). Backend against disposable databases in the isolated PostGIS test container; synthetic credentials only.
+
+| Check | Command / method | Result |
+|---|---|---|
+| Backend integration | build with `'-p:WarningsNotAsErrors="NU1902;NU1903"'`, then `dotnet test tests/Integration --no-build` | **256 passed, 0 failed, 0 skipped** |
+| First-Admin command | `bootstrap-admin` on a disposable database | Out-of-policy password refused (exit 6); valid 8-character password accepted (exit 0) |
+| Flutter | `flutter analyze`, `flutter test` | No issues. **1226 passed, 2 skipped** |
+| Web | `npx vitest run --coverage`, `npm run build` | **1034 passed, 0 failed, 5 skipped**. Coverage 94.74 / 92.88 / 96.07 / 96.84 (floors met). Build OK |
+| Browser, device, live API | — | Not run |
+
+## 2026-12-12 — Slice C1/C2 and R7 review fixes
+
+[Task record](../changes/2026-12-12-slice-c-r7-review-fixes.md). macOS (Darwin 25.6), Node v24.14.1. Backend against the isolated PostGIS test container with disposable databases (dropped by the fixtures); the application database and hosted instances were not touched.
+
+| Check | Command / method | Result |
+|---|---|---|
+| Backend integration | `SHAHM_TEST_POSTGRES=… dotnet test tests/Integration` | **211 passed, 0 failed** (includes migration tests and 9 new lock-wait / replay / queue / effective-status tests) |
+| Backend, second review of finding 5 | build with `'-p:WarningsNotAsErrors="NU1902;NU1903"'`, then `dotnet test tests/Integration --no-build` | **218 passed, 0 failed, 0 skipped**. A plain `dotnet test` stops at restore on new NuGet advisories (details in the task record) |
+| Mutation check | new backend tests against the pre-fix behaviour | the 9 new tests failed as expected; fixes restored, build re-verified |
+| Web | `npm test`, `npm run build`, `npm run coverage` | **1015 total: 1010 passed, 0 failed, 5 skipped**. Build OK. Coverage 94.70 / 92.91 / 96.04 / 96.80 (floors met) |
+| Flutter | `flutter analyze`, `flutter test` | No issues. **1172 passed, 2 skipped** |
+| Browser | — | Not run: needs a signed-in Admin against a running API; ports 5147/5149 were off limits. Covered by jsdom route tests |
+
+## 2026-12-11 — Slice C1/C2 and R7 external orders (D-A116/D-A117)
+
+[Task record](../changes/2026-12-11-slice-c-r7-implementation.md). macOS (Darwin 25.6). The backend ran against an isolated PostGIS test container with scratch databases that were dropped afterwards; the application database and hosted instances were not touched.
+
+| Check | Command / method | Result |
+|---|---|---|
+| Backend integration | `SHAHM_TEST_POSTGRES=… dotnet test tests/Integration` | **202 passed, 0 failed** |
+| Web | `npm test`, `npm run build`, `npm run coverage` | **1004 total: 999 passed, 0 failed, 5 skipped**. Build OK. Coverage 94.77 / 92.99 / 95.92 / 96.71 (floors met) |
+| Flutter | `flutter analyze`, `flutter test` | No issues. **1164 passed, 2 skipped** |
+| Catalogue | Scratch database migrated from empty to R7, catalogue queries | 32 tables, 236 columns, 64 FKs (all RESTRICT), 25 UNIQUE, 67 CHECK |
+| Not run | Browser walk-through, Playwright, hosted migration | Not run in this task |
+
 ## 2026-12-09 — Demo «طلب كابتن خارجي», demo registration queue, quick actions (D-A114/D-A115)
 
 [Task record](../changes/2026-12-09-external-captain-request-design.md#demo-version-2026-12-09). macOS (Darwin 25.6), Node 24, from `web_frontend/`. Web only; docs-only for backend (no server code).

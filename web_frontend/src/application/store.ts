@@ -1,6 +1,7 @@
 import { createStore } from 'zustand/vanilla';
 import type { AppRepository } from './ports/AppRepository';
 import { produce } from 'immer';
+import { nextCaptainNumber } from '@/domain/captainNumber';
 import type {
   ActorRef,
   Captain,
@@ -23,7 +24,7 @@ import { isValidLatLng, moveTowards, haversineMeters } from '@/domain/geo';
 import { isAutoDispatchEligible } from '@/domain/dispatch';
 import { isDestinationActive, normalizeAreaName } from '@/domain/regions';
 import { governorateName, isGovernorateId } from '@/domain/governorates';
-import { ACCOUNT_PASSWORD_REQUIRED, USERNAME_INVALID, USERNAME_TAKEN, canonicalUsername, isAccountPasswordAcceptable, isValidUsername, normalizeUsername } from '@/domain/account';
+import { USERNAME_INVALID, USERNAME_TAKEN, canonicalUsername, isValidUsername, newPasswordError, normalizeUsername } from '@/domain/account';
 import { DEMO_ADMIN, isUsernameTaken } from './accountIdentity';
 import { CUSTOMER_PHONE_ERROR, PHONE_ERROR, isValidOptionalPhone, isValidPhone, normalizePhone } from '@/domain/phone';
 import {
@@ -36,7 +37,7 @@ import { formatMoney } from '@/domain/money';
 import { AREA_REQUIRED, AREA_UNAVAILABLE } from '@/domain/destination';
 import { ORDER_TOTAL_ERROR, isValidOrderTotal } from '@/domain/orderTotal';
 import { resolveZoneFee } from './queries';
-import { DELIVERY_NOTES_MAX, DELIVERY_NOTES_TOO_LONG, externalDestinationError } from './externalDelivery';
+import { DELIVERY_NOTES_TOO_LONG, deliveryNotesTooLong, externalDestinationError } from './externalDelivery';
 import { isUnchangedLegacyLocation, pickupAddressLabel, pickupLocationError } from './merchantLocation';
 import { previewPricingCopy, type PricingCopyMode } from './pricingCopy';
 import { planAreaBundle, type BundleDraft } from './areaBundle';
@@ -47,6 +48,7 @@ import { done, fail, ok, type Failure, type Result } from './result';
 import { snapshotCommission, debitCaptainWallet, rechargeCaptainWallet, settleDeliveredCommission, updateCommissionRate } from './walletLedger';
 import { adminCancellationError, merchantCancellationError } from '@/domain/cancellation';
 import { resetAccountPassword, type PasswordResetTarget } from './accountAdmin';
+import { createDemoCredentials } from './demoCredentials';
 import { reportIdleLocations } from './locationReports';
 
 export { captainActiveOrder, captainBalance, captainDeliveryStats, captainEligibility, eligibleCaptains };
@@ -123,14 +125,17 @@ export type Session = { role: 'admin'; id: 'admin' } | { role: 'merchant'; id: I
  * the form's first choice, validated against the Area's governorate and not stored on the Merchant
  * (the Area carries it). Legacy `cityId` is never written.
  */
-export type MerchantInput = Omit<Merchant, 'id' | 'createdAt' | 'status' | 'address' | 'cityId'> & { governorateId?: string | null };
+/** An edit may omit the password: the current one is then left as it is. */
+export type MerchantUpdate = Omit<MerchantInput, 'password'> & { password?: string };
+
+export type MerchantInput = Omit<Merchant, 'id' | 'createdAt' | 'status' | 'address' | 'cityId' | 'credentialRef'> & { password: string; governorateId?: string | null };
 
 /** The governorate the form chose, or (when omitted) the one of the chosen Area. */
-const withGovernorate = (areas: ServiceArea[], input: MerchantInput) => ({
+const withGovernorate = <T extends MerchantUpdate>(areas: ServiceArea[], input: T) => ({
   ...input,
   governorateId: input.governorateId ?? areas.find((a) => a.id === input.areaId)?.governorateId ?? null,
 });
-export type CaptainInput = Pick<Captain, 'fullName' | 'phone' | 'username' | 'password'>;
+export type CaptainInput = Pick<Captain, 'fullName' | 'phone' | 'username'> & { password: string };
 /**
  * Ordinary profile edit (owner request 2026-12-02): name, phone and username only. The password is
  * never loaded into or sent by this form; changing it is the separate, audited reset action.
@@ -142,16 +147,18 @@ export { DEMO_ADMIN };
 const normalizeName = normalizeAreaName;
 
 /**
- * Account credentials for Merchants and Captains: username syntax, the shared any-non-empty password
- * rule and one global username namespace (Admin, Merchants, Captains; case-insensitive, outer
+ * Account credentials for Merchants and Captains: username syntax, the new-password rules
+ * (D-P53) and one global username namespace (Admin, Merchants, Captains; case-insensitive, outer
  * spaces ignored). Runs inside the store's single update, so check-and-create cannot interleave
  * within this browser; cross-tab localStorage writes are last-write-wins (demo limit — production
  * needs a unique index on the canonical username).
  */
-function credentialsFailure(data: AppData, creds: { username: string; password: string }, exceptId?: ID): Failure | null {
+function credentialsFailure(data: AppData, creds: { username: string; newPassword?: string }, exceptId?: ID): Failure | null {
   if (!isValidUsername(creds.username)) return fail(USERNAME_INVALID, { code: 'username_invalid' });
   if (isUsernameTaken(data, creds.username, exceptId)) return fail(USERNAME_TAKEN, { code: 'username_taken' });
-  if (!isAccountPasswordAcceptable(creds.password)) return fail(ACCOUNT_PASSWORD_REQUIRED, { code: 'password_required' });
+  // Only a password being set is checked; an account's existing one may predate the rules.
+  const passwordError = creds.newPassword === undefined ? undefined : newPasswordError(creds.newPassword, creds.username);
+  if (passwordError) return fail(passwordError, { code: creds.newPassword ? 'password_policy' : 'password_required' });
   return null;
 }
 
@@ -196,10 +203,12 @@ function cancelInDraft(d: AppData, order: DeliveryOrder, actor: ActorRef, by: 'm
 interface Actions {
   resetDemo: () => void;
   authenticate: (username: string, password: string) => Result<Session>;
+  /** Presenter entry from the demo accounts panel: opens an existing demo account without a password. */
+  enterDemoAccount: (account: Session) => Result<Session>;
   tick: (now: number) => void;
 
   createMerchant: (input: MerchantInput) => Result<ID>;
-  updateMerchant: (id: ID, input: MerchantInput) => Result;
+  updateMerchant: (id: ID, input: MerchantUpdate) => Result;
   setMerchantStatus: (id: ID, active: boolean) => Result;
 
   createCaptain: (input: CaptainInput) => Result<ID>;
@@ -274,6 +283,8 @@ export type AppState = AppData & Actions;
 
 export const createApplicationStore = (createSeedData: () => AppData, repository: AppRepository) => createStore<AppState>()(
     (setState, get) => {
+      // Passwords typed in the demo: in memory only, never part of the state or the saved data.
+      const credentials = createDemoCredentials();
       // Persist the complete next snapshot before notifying any subscriber. Failure leaves memory unchanged.
       const set = (recipe: (draft: AppState) => void | Partial<AppState>) => {
         const next = produce(get(), (draft) => { const patch = recipe(draft); if (patch) Object.assign(draft, patch); });
@@ -288,25 +299,30 @@ export const createApplicationStore = (createSeedData: () => AppData, repository
           set((draft) => {
             result = fn(draft as unknown as AppData, Date.now());
           });
-        } catch { return fail('تعذّر حفظ البيانات. لم يُطبَّق أي تغيير، حاول مرة أخرى.'); }
+        } catch { return fail('تعذّر حفظ البيانات. لم يُطبَّق أي تغيير، حاول مرة أخرى.'); } finally { credentials.prune(get()); }
         return result;
       };
 
       return {
         ...(repository.load() ?? createSeedData()),
 
-        resetDemo: () => set(() => ({ ...createSeedData() })),
+        resetDemo: () => { set(() => ({ ...createSeedData() })); credentials.prune(get()); },
 
         // Demo authentication only — production uses a real identity provider.
         authenticate: (username, password) => {
           const d = get();
           const u = canonicalUsername(username);
           if (u === DEMO_ADMIN.username && password === DEMO_ADMIN.password) return ok<Session>({ role: 'admin', id: 'admin' });
-          const m = d.merchants.find((x) => canonicalUsername(x.username) === u && x.password === password);
+          const m = d.merchants.find((x) => canonicalUsername(x.username) === u && credentials.matches(x.credentialRef, password));
           if (m) return ok<Session>({ role: 'merchant', id: m.id });
-          const c = d.captains.find((x) => canonicalUsername(x.username) === u && x.password === password);
+          const c = d.captains.find((x) => canonicalUsername(x.username) === u && credentials.matches(x.credentialRef, password));
           if (c) return ok<Session>({ role: 'captain', id: c.id });
           return fail('اسم المستخدم أو كلمة المرور غير صحيحة');
+        },
+        enterDemoAccount: (account) => {
+          const { merchants, captains } = get();
+          const known = account.role === 'admin' || (account.role === 'merchant' ? merchants : captains).some((x) => x.id === account.id);
+          return known ? ok(account) : fail('الحساب غير موجود');
         },
 
         // A failed save (storage full or unavailable) must not throw from the 1-second timer: the
@@ -367,11 +383,11 @@ export const createApplicationStore = (createSeedData: () => AppData, repository
             if (!isValidPhone(input.phone)) return fail(PHONE_ERROR);
             const locErr = pickupLocationError(d.areas, input);
             if (locErr) return fail(locErr);
-            const credErr = credentialsFailure(d, input);
+            const credErr = credentialsFailure(d, { username: input.username, newPassword: input.password });
             if (credErr) return credErr;
             const id = uid('m');
-            const { governorateId: _governorate, cityId: _legacyCity, ...fields } = input as typeof input & { cityId?: unknown };
-            d.merchants.push({ ...fields, username: normalizeUsername(input.username), address: pickupAddressLabel(d.areas, undefined, input), phone: normalizePhone(input.phone), id, status: 'active', createdAt: now });
+            const { governorateId: _governorate, cityId: _legacyCity, password, ...fields } = input as typeof input & { cityId?: unknown };
+            d.merchants.push({ ...fields, credentialRef: credentials.issue(password), username: normalizeUsername(input.username), address: pickupAddressLabel(d.areas, undefined, input), phone: normalizePhone(input.phone), id, status: 'active', createdAt: now });
             return ok(id);
           }),
         updateMerchant: (id, raw) =>
@@ -386,10 +402,12 @@ export const createApplicationStore = (createSeedData: () => AppData, repository
               const locErr = pickupLocationError(d.areas, input);
               if (locErr) return fail(locErr);
             }
-            const credErr = credentialsFailure(d, input, id);
+            // Omitted: the current password stays exactly as it is.
+            const credErr = credentialsFailure(d, { username: input.username, newPassword: input.password }, id);
             if (credErr) return credErr;
-            const { governorateId: _governorate, cityId: _legacyCity, ...fields } = input as typeof input & { cityId?: unknown };
-            Object.assign(m, { ...fields, username: normalizeUsername(input.username), address: pickupAddressLabel(d.areas, m, input), phone: normalizePhone(input.phone) });
+            const { governorateId: _governorate, cityId: _legacyCity, password, ...fields } = input as typeof input & { cityId?: unknown };
+            const credentialRef = password === undefined ? m.credentialRef : credentials.issue(password);
+            Object.assign(m, { ...fields, credentialRef, username: normalizeUsername(input.username), address: pickupAddressLabel(d.areas, m, input), phone: normalizePhone(input.phone) });
             return done;
           }),
         setMerchantStatus: (id, active) =>
@@ -406,22 +424,22 @@ export const createApplicationStore = (createSeedData: () => AppData, repository
             if (!input.fullName.trim()) return fail('اسم الكابتن مطلوب');
             if (!input.phone.trim()) return fail('رقم هاتف الكابتن مطلوب');
             if (!isValidPhone(input.phone)) return fail(PHONE_ERROR);
-            const credErr = credentialsFailure(d, input);
+            const credErr = credentialsFailure(d, { username: input.username, newPassword: input.password });
             if (credErr) return credErr;
             const id = uid('c');
-            d.captains.push({ ...input, username: normalizeUsername(input.username), phone: normalizePhone(input.phone), id, status: 'active', availability: 'offline', gpsSignal: 'ok', createdAt: now });
+            d.captains.push({ captainNumber: nextCaptainNumber(d.captains), fullName: input.fullName, username: normalizeUsername(input.username), credentialRef: credentials.issue(input.password), phone: normalizePhone(input.phone), id, status: 'active', availability: 'offline', gpsSignal: 'ok', createdAt: now });
             return ok(id);
           }),
         submitCaptainRegistration: (input) =>
           run((d, now) => {
             if (!input.fullName.trim()) return fail('اسم الكابتن مطلوب');
             if (!isValidPhone(input.phone)) return fail(PHONE_ERROR);
-            const credErr = credentialsFailure(d, input);
+            const credErr = credentialsFailure(d, { username: input.username, newPassword: input.password });
             if (credErr) return credErr;
             const key = canonicalUsername(input.username);
             if (d.registrationRequests.some((r) => r.status === 'pending' && canonicalUsername(r.username) === key)) return fail(USERNAME_TAKEN, { code: 'username_taken' });
             const id = uid('reg');
-            d.registrationRequests.unshift({ id, fullName: input.fullName.trim(), phone: normalizePhone(input.phone), username: normalizeUsername(input.username), password: input.password, status: 'pending', submittedAt: now });
+            d.registrationRequests.unshift({ id, fullName: input.fullName.trim(), phone: normalizePhone(input.phone), username: normalizeUsername(input.username), credentialRef: credentials.issue(input.password), status: 'pending', submittedAt: now });
             return ok(id);
           }),
         decideCaptainRegistration: (id, decision) =>
@@ -433,13 +451,15 @@ export const createApplicationStore = (createSeedData: () => AppData, repository
               return same ? ok({ changed: false, captainId: request.captainId }) : fail(`تم ${request.status === 'approved' ? 'قبول' : 'رفض'} هذا الطلب مسبقاً`, { code: 'already_decided' });
             }
             if (decision === 'reject') {
+              delete request.credentialRef;
               Object.assign(request, { status: 'rejected', decidedAt: now });
               return ok({ changed: true });
             }
-            const credErr = credentialsFailure(d, request);
+            const credErr = credentialsFailure(d, { username: request.username });
             if (credErr) return credErr;
             const captainId = uid('c');
-            d.captains.push({ fullName: request.fullName, phone: request.phone, username: request.username, password: request.password, id: captainId, status: 'active', availability: 'offline', gpsSignal: 'ok', createdAt: now });
+            d.captains.push({ captainNumber: nextCaptainNumber(d.captains), fullName: request.fullName, phone: request.phone, username: request.username, credentialRef: request.credentialRef, id: captainId, status: 'active', availability: 'offline', gpsSignal: 'ok', createdAt: now });
+            delete request.credentialRef; // the account owns it from here
             Object.assign(request, { status: 'approved', decidedAt: now, captainId });
             return ok({ changed: true, captainId });
           }),
@@ -449,7 +469,7 @@ export const createApplicationStore = (createSeedData: () => AppData, repository
             if (!c) return fail('الكابتن غير موجود');
             if (!input.fullName.trim() || !input.phone.trim()) return fail('الاسم ورقم الهاتف مطلوبان');
             if (!isValidPhone(input.phone)) return fail(PHONE_ERROR);
-            // Same username rules as create; the stored password is left exactly as it is.
+            // Same username rules as create; the current password is left exactly as it is.
             if (!isValidUsername(input.username)) return fail(USERNAME_INVALID, { code: 'username_invalid' });
             if (isUsernameTaken(d, input.username, id)) return fail(USERNAME_TAKEN, { code: 'username_taken' });
             c.fullName = input.fullName;
@@ -700,7 +720,7 @@ export const createApplicationStore = (createSeedData: () => AppData, repository
         rechargeWallet: (captainId, amount, operationId) => run((d, now) => rechargeCaptainWallet(d, now, captainId, amount, operationId)),
         debitWallet: (captainId, amount, reason, operationId) => run((d, now) => debitCaptainWallet(d, now, captainId, amount, reason, operationId)),
         setCommissionRate: (bp) => run((d, now) => updateCommissionRate(d, now, bp)),
-        resetAccountPassword: (target, temporaryPassword) => run((d, now) => resetAccountPassword(d, now, target, temporaryPassword)),
+        resetAccountPassword: (target, temporaryPassword) => run((d, now) => resetAccountPassword(d, now, target, temporaryPassword, credentials)),
 
         // ----- Orders & dispatch -----
         createOrder: (merchantId, input) =>
@@ -776,7 +796,7 @@ export const createApplicationStore = (createSeedData: () => AppData, repository
             if (resolution.kind !== 'ok') return fail(AREA_UNAVAILABLE, { code: resolution.kind });
             if (!input.zoneConfirmed) return fail('أكّد مراجعتك للمنطقة.', { code: 'zone_review_required' });
             if (!isValidOptionalPhone(input.customerPhone)) return fail(CUSTOMER_PHONE_ERROR, { code: 'customer_phone_invalid' });
-            if ((input.deliveryNotes ?? '').length > DELIVERY_NOTES_MAX) return fail(DELIVERY_NOTES_TOO_LONG, { code: 'delivery_notes_too_long' });
+            if (deliveryNotesTooLong(input.deliveryNotes)) return fail(DELIVERY_NOTES_TOO_LONG, { code: 'delivery_notes_too_long' });
             if (input.expectedFee !== undefined && input.expectedFee !== resolution.price) {
               return fail(`تغيّرت رسوم التوصيل لهذه المنطقة إلى ${formatMoney(resolution.price)}. راجع الرسوم الجديدة وأكّد مرة أخرى.`, { code: 'fee_changed', currentFee: resolution.price });
             }

@@ -3,6 +3,7 @@
 import 'package:mobile_frontend/data/api/api_failure.dart';
 import 'package:mobile_frontend/data/api/api_transport.dart';
 import 'package:mobile_frontend/data/api/captain_api_session.dart';
+import 'package:mobile_frontend/data/api/string_api.dart';
 
 /// `CaptainProfileDto`. Only the fields the app reads today are kept; the
 /// server never sends the Admin notes (D-A86).
@@ -61,7 +62,7 @@ class CaptainProfileApi {
   Future<CaptainProfileDto> getProfile() => _session.authorized((token) async {
     final response = await _transport.send(
       'GET',
-      '/captain/profile',
+      StringApi.captainProfile,
       headers: ShahmApiTransport.bearer(token),
     );
     return CaptainProfileDto.fromJson(

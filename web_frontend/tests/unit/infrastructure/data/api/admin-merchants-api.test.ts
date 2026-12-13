@@ -28,16 +28,16 @@ describe('admin merchants API module', () => {
   });
 
   it('reads older copy-history rows without a mode', () => {
-    expect(parseCopyHistory([{ copiedAt: '2026-12-01T10:00:00Z', sourceMerchantId: null, sourceStoreName: null, actorUsername: null, new: 1, updated: 0, unchanged: 0, mode: null, kept: null }]))
-      .toEqual([expect.objectContaining({ mode: null, kept: null })]);
+    expect(parseCopyHistory({ page: 1, pageSize: 10, returnedCount: 1, total: 1, items: [{ copiedAt: '2026-12-01T10:00:00Z', sourceMerchantId: null, sourceStoreName: null, actorUsername: null, new: 1, updated: 0, unchanged: 0, mode: null, kept: null }] }))
+      .toMatchObject({ total: 1, items: [{ mode: null, kept: null }] });
   });
 
   it('sends the directory query and the Idempotency-Key on writes', async () => {
-    const request = vi.fn(async () => answer({ items: [dto()], total: 1, allMerchants: 5, page: 2, pageSize: 25 }));
+    const request = vi.fn(async () => answer({ items: [dto()], returnedCount: 1, total: 1, allMerchants: 5, provisioningEnabled: false, page: 2, pageSize: 10 }));
     const repo = createAdminMerchantsRepository(createAdminMerchantsApi({ request }));
-    const out = await repo.directory({ q: '  خلدا ', categoryCode: 'review', status: 'inactive', page: 2, pageSize: 25 });
-    expect(out).toMatchObject({ ok: true, value: { total: 1, allMerchants: 5, items: [{ merchantId: 'm-1', pickup: { lat: 31.95, lng: 35.9 } }] } });
-    expect(request).toHaveBeenCalledWith('/admin/merchants/directory', { query: { page: '2', pageSize: '25', q: 'خلدا', categoryCode: 'review', status: 'inactive' } });
+    const out = await repo.directory({ q: '  خلدا ', categoryCode: 'review', status: 'inactive', page: 2, pageSize: 10 });
+    expect(out).toMatchObject({ ok: true, value: { total: 1, allMerchants: 5, provisioningEnabled: false, items: [{ merchantId: 'm-1', pickup: { lat: 31.95, lng: 35.9 } }] } });
+    expect(request).toHaveBeenCalledWith('/admin/merchants/directory', { query: { page: '2', pageSize: '10', q: 'خلدا', categoryCode: 'review', status: 'inactive' } });
 
     request.mockResolvedValueOnce(answer(dto(), { 'Idempotent-Replayed': 'true' }));
     const created = await repo.create({ storeName: 'س', categoryCode: 'restaurant', phone: '0791234567', username: 'u.x', password: 'p', pickup: { areaId: 'a', lat: 31.9, lng: 35.9 } }, 'key-1');

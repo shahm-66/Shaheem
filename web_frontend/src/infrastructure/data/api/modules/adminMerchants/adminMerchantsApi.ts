@@ -1,13 +1,15 @@
+import type { TablePage } from '@/application/tablePage';
 import type { BackendSession } from '../../session';
+import { parseTablePage } from '../../tablePage';
 import type { ApiResult } from '../../transport';
-import { parsePickup, type PickupDto } from '../merchant/merchantApi';
+import { parseDeliveryQuote, parsePickup, type DeliveryQuoteDto, type PickupDto } from '../merchant/merchantApi';
 
 /**
  * Admin Merchant management API (2026-12-08): the Merchant directory, detail and edits, the sign-in
  * account commands, branch orders, the catalogue reads the forms need, and per-branch pricing,
  * coverage, price copy and copy history. Raw calls with strict DTO parsing; the mapping to the port
  * lives in the repository. Every write sends the caller's `Idempotency-Key`, so a retry after a lost
- * answer reuses the same key and body.
+ * answer reuses the same key and body. R7 adds the Admin quote and the external order.
  */
 
 export interface AdminMerchantDto {
@@ -30,17 +32,34 @@ export interface AdminMerchantDto {
   openOrderCount: number;
 }
 
-export interface AdminMerchantDirectoryDto { items: AdminMerchantDto[]; total: number; allMerchants: number; page: number; pageSize: number }
-export interface AdminMerchantOrderDto { orderId: string; orderNumber: string; status: string; orderKind: string; destinationLabel: string; deliveryFeeFils: number; createdAt: string }
-export interface AdminMerchantOrderPageDto { items: AdminMerchantOrderDto[]; total: number; open: number; page: number; pageSize: number }
+export interface AdminMerchantDirectoryDto extends TablePage<AdminMerchantDto> { allMerchants: number; provisioningEnabled: boolean }
+export interface AdminMerchantOrderDto { orderId: string; orderNumber: string; status: string; orderKind: string; destinationLabel: string; deliveryFeeFils: number; createdAt: string; origin: string }
+/** `POST /admin/orders/external` body (R7): no fee, pickup, status, origin or actor field. */
+export interface CreateExternalOrderBody {
+  merchantId: string;
+  quoteId: string;
+  destinationAreaId: string;
+  destination: { latitude: number; longitude: number; addressText: string | null; placeId: string | null };
+  buildingDetails: string | null;
+  customerPhone: string | null;
+  deliveryNotes: string | null;
+  zoneReviewConfirmed: true;
+}
+export interface AdminExternalOrderDto {
+  orderId: string; orderNumber: string; status: string; origin: string; merchantId: string; destinationAreaId: string;
+  destinationLabel: string; deliveryFeeFils: number; dispatch: { state: string }; createdAt: string;
+}
+export interface AdminMerchantOrderPageDto extends TablePage<AdminMerchantOrderDto> { open: number }
 export interface MerchantCategoryDto { code: string; nameAr: string; sortOrder: number; isSelectable: boolean }
 export interface GovernorateDto { governorateId: string; nameAr: string; isActive: boolean }
 export interface AreaDto { areaId: string; governorateId: string; parentAreaId: string | null; nameAr: string; isActive: boolean }
 export interface PricingRowDto { areaId: string; governorateId: string; label: string; areaActive: boolean; covered: boolean; deliveryFeeFils: number | null; priceActive: boolean | null; orderable: boolean }
 export interface PricingCountersDto { destinations: number; activeDestinations: number; covered: number; priced: number; orderable: number }
-export interface MerchantPricingDto { counters: PricingCountersDto; rows: PricingRowDto[] }
+export interface MerchantSummaryDto { merchant: AdminMerchantDto; pricing: PricingCountersDto }
+export interface OrderableAreaDto { areaId: string; label: string }
+export interface MerchantPricingPageDto extends TablePage<PricingRowDto> { counters: PricingCountersDto }
 export interface CoverageReceiptDto { added: number; removed: number; coveredCount: number }
-export interface PricingCopyRowDto { areaId: string; label: string; sourceFeeFils: number; sourceActive: boolean; targetFeeFils: number | null; targetActive: boolean | null; change: string }
+export interface PricingCopyRowDto { areaId: string; label: string; sourceFeeFils: number; sourceActive: boolean; targetFeeFils: number | null; targetActive: boolean | null; change: string; targetOrderable: boolean }
 export interface PricingCopyPlanDto { sourceMerchantId: string; new: number; updated: number; unchanged: number; kept: number; mode: string; rows: PricingCopyRowDto[]; planVersion: string }
 export interface PricingCopyReceiptDto { new: number; updated: number; unchanged: number; kept: number; mode: string }
 export interface PricingCopyHistoryDto { copiedAt: string; sourceMerchantId: string | null; sourceStoreName: string | null; actorUsername: string | null; new: number; updated: number; unchanged: number; mode: string | null; kept: number | null }
@@ -93,20 +112,18 @@ export function parseAdminMerchant(v: unknown): AdminMerchantDto | null {
 
 export function parseDirectory(v: unknown): AdminMerchantDirectoryDto | null {
   const d = obj(v);
-  if (!d || !count(d.total) || !count(d.allMerchants) || !int(d.page) || !int(d.pageSize)) return null;
-  const items = all(d.items, parseAdminMerchant);
-  return items && { items, total: d.total, allMerchants: d.allMerchants, page: d.page, pageSize: d.pageSize };
+  const page = parseTablePage(v, parseAdminMerchant);
+  return page && count(d?.allMerchants) && bool(d.provisioningEnabled) ? { ...page, allMerchants: d.allMerchants, provisioningEnabled: d.provisioningEnabled } : null;
 }
 
 export function parseOrderPage(v: unknown): AdminMerchantOrderPageDto | null {
   const d = obj(v);
-  if (!d || !count(d.total) || !count(d.open) || !int(d.page) || !int(d.pageSize)) return null;
-  const items = all(d.items, (x) => {
+  const page = parseTablePage(v, (x) => {
     const o = obj(x);
-    if (!o || !str(o.orderId) || !str(o.orderNumber) || !str(o.status) || !str(o.orderKind) || !str(o.destinationLabel) || !int(o.deliveryFeeFils) || !date(o.createdAt)) return null;
-    return { orderId: o.orderId, orderNumber: o.orderNumber, status: o.status, orderKind: o.orderKind, destinationLabel: o.destinationLabel, deliveryFeeFils: o.deliveryFeeFils, createdAt: o.createdAt };
+    if (!o || !str(o.orderId) || !str(o.orderNumber) || !str(o.status) || !str(o.orderKind) || !str(o.destinationLabel) || !int(o.deliveryFeeFils) || !date(o.createdAt) || !str(o.origin)) return null;
+    return { orderId: o.orderId, orderNumber: o.orderNumber, status: o.status, orderKind: o.orderKind, destinationLabel: o.destinationLabel, deliveryFeeFils: o.deliveryFeeFils, createdAt: o.createdAt, origin: o.origin };
   });
-  return items && { items, total: d.total, open: d.open, page: d.page, pageSize: d.pageSize };
+  return page && count(d?.open) ? { ...page, open: d.open } : null;
 }
 
 export const parseCategories = (v: unknown): MerchantCategoryDto[] | null => all(v, (x) => {
@@ -138,12 +155,28 @@ function parsePricingRow(x: unknown): PricingRowDto | null {
 }
 export { parsePricingRow };
 
-export function parsePricing(v: unknown): MerchantPricingDto | null {
-  const p = obj(v);
-  const c = obj(p?.counters);
-  if (!p || !c || ![c.destinations, c.activeDestinations, c.covered, c.priced, c.orderable].every(count)) return null;
-  const rows = all(p.rows, parsePricingRow);
-  return rows && { counters: { destinations: c.destinations as number, activeDestinations: c.activeDestinations as number, covered: c.covered as number, priced: c.priced as number, orderable: c.orderable as number }, rows };
+function parseCounters(v: unknown): PricingCountersDto | null {
+  const c = obj(v);
+  if (!c || ![c.destinations, c.activeDestinations, c.covered, c.priced, c.orderable].every(count)) return null;
+  return { destinations: c.destinations as number, activeDestinations: c.activeDestinations as number, covered: c.covered as number, priced: c.priced as number, orderable: c.orderable as number };
+}
+
+export function parseMerchantSummary(v: unknown): MerchantSummaryDto | null {
+  const s = obj(v);
+  const merchant = parseAdminMerchant(s?.merchant);
+  const pricing = parseCounters(s?.pricing);
+  return merchant && pricing && { merchant, pricing };
+}
+
+export const parseOrderableAreas = (v: unknown): TablePage<OrderableAreaDto> | null => parseTablePage(v, (x) => {
+  const a = obj(x);
+  return a && str(a.areaId) && str(a.label) ? { areaId: a.areaId, label: a.label } : null;
+});
+
+export function parsePricingPage(v: unknown): MerchantPricingPageDto | null {
+  const counters = parseCounters(obj(v)?.counters);
+  const page = parseTablePage(v, parsePricingRow);
+  return counters && page && { ...page, counters };
 }
 
 export function parseCoverageReceipt(v: unknown): CoverageReceiptDto | null {
@@ -156,10 +189,10 @@ export function parseCopyPlan(v: unknown): PricingCopyPlanDto | null {
   if (!p || !str(p.sourceMerchantId) || !str(p.planVersion) || !str(p.mode) || ![p.new, p.updated, p.unchanged, p.kept].every(count)) return null;
   const rows = all(p.rows, (x) => {
     const r = obj(x);
-    if (!r || !str(r.areaId) || typeof r.label !== 'string' || !int(r.sourceFeeFils) || !bool(r.sourceActive) || !str(r.change)) return null;
+    if (!r || !str(r.areaId) || typeof r.label !== 'string' || !int(r.sourceFeeFils) || !bool(r.sourceActive) || !str(r.change) || !bool(r.targetOrderable)) return null;
     if (r.targetFeeFils != null && !int(r.targetFeeFils)) return null;
     if (r.targetActive != null && !bool(r.targetActive)) return null;
-    return { areaId: r.areaId, label: r.label, sourceFeeFils: r.sourceFeeFils, sourceActive: r.sourceActive, targetFeeFils: (r.targetFeeFils as number | null) ?? null, targetActive: (r.targetActive as boolean | null) ?? null, change: r.change };
+    return { areaId: r.areaId, label: r.label, sourceFeeFils: r.sourceFeeFils, sourceActive: r.sourceActive, targetFeeFils: (r.targetFeeFils as number | null) ?? null, targetActive: (r.targetActive as boolean | null) ?? null, change: r.change, targetOrderable: r.targetOrderable };
   });
   return rows && { sourceMerchantId: p.sourceMerchantId, new: p.new as number, updated: p.updated as number, unchanged: p.unchanged as number, kept: p.kept as number, mode: p.mode, rows, planVersion: p.planVersion };
 }
@@ -170,7 +203,7 @@ export function parseCopyReceipt(v: unknown): PricingCopyReceiptDto | null {
     ? { new: r.new as number, updated: r.updated as number, unchanged: r.unchanged as number, kept: r.kept as number, mode: r.mode } : null;
 }
 
-export const parseCopyHistory = (v: unknown): PricingCopyHistoryDto[] | null => all(v, (x) => {
+export const parseCopyHistory = (v: unknown): TablePage<PricingCopyHistoryDto> | null => parseTablePage(v, (x) => {
   const h = obj(x);
   if (!h || !date(h.copiedAt) || ![h.new, h.updated, h.unchanged].every(count)) return null;
   const [source, name, actor, mode] = [optStr(h.sourceMerchantId), optStr(h.sourceStoreName), optStr(h.actorUsername), optStr(h.mode)];
@@ -188,6 +221,18 @@ export function parsePasswordReset(v: unknown): PasswordResetDto | null {
   return r && count(r.revokedSessions) ? { revokedSessions: r.revokedSessions } : null;
 }
 
+/** Strict read of the external order receipt (R7). */
+export function parseExternalOrder(v: unknown): AdminExternalOrderDto | null {
+  const o = obj(v);
+  const dispatch = obj(o?.dispatch);
+  if (!o || !dispatch || !str(dispatch.state) || !str(o.orderId) || !str(o.orderNumber) || !str(o.status) || !str(o.origin) || !str(o.merchantId)) return null;
+  if (!str(o.destinationAreaId) || !str(o.destinationLabel) || !int(o.deliveryFeeFils) || o.deliveryFeeFils <= 0 || !date(o.createdAt)) return null;
+  return {
+    orderId: o.orderId, orderNumber: o.orderNumber, status: o.status, origin: o.origin, merchantId: o.merchantId, destinationAreaId: o.destinationAreaId,
+    destinationLabel: o.destinationLabel, deliveryFeeFils: o.deliveryFeeFils, dispatch: { state: dispatch.state }, createdAt: o.createdAt,
+  };
+}
+
 function typed<T>(result: ApiResult, parse: (body: unknown) => T | null): ApiResult<T> {
   if (!result.ok) return result;
   const value = parse(result.body);
@@ -199,15 +244,15 @@ const id = encodeURIComponent;
 export function createAdminMerchantsApi(session: Pick<BackendSession, 'request'>) {
   const write = (key: string) => ({ 'Idempotency-Key': key });
   return {
-    async directory(query: Record<string, string>) {
-      return typed(await session.request('/admin/merchants/directory', { query }), parseDirectory);
+    async directory(query: Record<string, string>, signal?: AbortSignal) {
+      return typed(await session.request('/admin/merchants/directory', { query, signal }), parseDirectory);
     },
     async merchant(merchantId: string) {
       return typed(await session.request(`/admin/merchants/${id(merchantId)}`), parseAdminMerchant);
     },
     /** `POST /admin/merchants`. The password is sent once and never stored by the client. */
     async create(body: CreateMerchantBody, key: string) {
-      return typed(await session.request('/admin/merchants', { method: 'POST', body, headers: write(key) }), parseAdminMerchant);
+      return typed(await session.request('/admin/merchants', { method: 'POST', body, headers: write(key), carriesPassword: true }), parseAdminMerchant);
     },
     async updateProfile(merchantId: string, body: MerchantProfileBody, key: string) {
       return typed(await session.request(`/admin/merchants/${id(merchantId)}`, { method: 'PATCH', body, headers: write(key) }), parseAdminMerchant);
@@ -223,10 +268,10 @@ export function createAdminMerchantsApi(session: Pick<BackendSession, 'request'>
     },
     /** `POST /admin/accounts/{userId}/password-reset`: write-only; the answer never contains a password. */
     async resetPassword(userId: string, newPassword: string, key: string) {
-      return typed(await session.request(`/admin/accounts/${id(userId)}/password-reset`, { method: 'POST', body: { newPassword }, headers: write(key) }), parsePasswordReset);
+      return typed(await session.request(`/admin/accounts/${id(userId)}/password-reset`, { method: 'POST', body: { newPassword }, headers: write(key), carriesPassword: true }), parsePasswordReset);
     },
-    async orders(merchantId: string, page: number, pageSize: number) {
-      return typed(await session.request(`/admin/merchants/${id(merchantId)}/orders`, { query: { page: String(page), pageSize: String(pageSize) } }), parseOrderPage);
+    async orders(merchantId: string, page: number, pageSize: number, signal?: AbortSignal) {
+      return typed(await session.request(`/admin/merchants/${id(merchantId)}/orders`, { query: { page: String(page), pageSize: String(pageSize) }, signal }), parseOrderPage);
     },
     async categories() {
       return typed(await session.request('/admin/merchant-categories'), parseCategories);
@@ -237,8 +282,14 @@ export function createAdminMerchantsApi(session: Pick<BackendSession, 'request'>
     async areas(governorateId: string) {
       return typed(await session.request('/admin/areas', { query: { governorateId } }), parseAreas);
     },
-    async pricing(merchantId: string) {
-      return typed(await session.request(`/admin/merchants/${id(merchantId)}/pricing`), parsePricing);
+    async summary(merchantId: string) {
+      return typed(await session.request(`/admin/merchants/${id(merchantId)}/summary`), parseMerchantSummary);
+    },
+    async orderableAreas(merchantId: string, query: Record<string, string>, signal?: AbortSignal) {
+      return typed(await session.request(`/admin/merchants/${id(merchantId)}/orderable-areas`, { query, signal }), parseOrderableAreas);
+    },
+    async pricingPage(merchantId: string, query: Record<string, string>, signal?: AbortSignal) {
+      return typed(await session.request(`/admin/merchants/${id(merchantId)}/pricing/directory`, { query, signal }), parsePricingPage);
     },
     async setPrice(merchantId: string, areaId: string, deliveryFeeFils: number, isActive: boolean, key: string) {
       return typed(await session.request(`/admin/merchants/${id(merchantId)}/pricing/${id(areaId)}`, { method: 'PUT', body: { deliveryFeeFils, isActive }, headers: write(key) }), parsePricingRow);
@@ -252,8 +303,14 @@ export function createAdminMerchantsApi(session: Pick<BackendSession, 'request'>
     async commitCopy(targetId: string, sourceMerchantId: string, mode: string, planVersion: string, key: string) {
       return typed(await session.request(`/admin/merchants/${id(targetId)}/pricing/copy`, { method: 'POST', body: { sourceMerchantId, planVersion, mode }, headers: write(key) }), parseCopyReceipt);
     },
-    async copyHistory(merchantId: string) {
-      return typed(await session.request(`/admin/merchants/${id(merchantId)}/pricing/copy-history`, { query: { limit: '20' } }), parseCopyHistory);
+    async copyHistory(merchantId: string, page: number, signal?: AbortSignal) {
+      return typed(await session.request(`/admin/merchants/${id(merchantId)}/pricing/copy-history/directory`, { query: { page: String(page) }, signal }), parseCopyHistory);
+    },
+    async externalQuote(merchantId: string, destinationAreaId: string): Promise<ApiResult<DeliveryQuoteDto>> {
+      return typed(await session.request(`/admin/merchants/${id(merchantId)}/delivery-quotes`, { method: 'POST', body: { destinationAreaId } }), parseDeliveryQuote);
+    },
+    async createExternalOrder(body: CreateExternalOrderBody, key: string) {
+      return typed(await session.request('/admin/orders/external', { method: 'POST', body, headers: write(key) }), parseExternalOrder);
     },
   };
 }

@@ -9,6 +9,7 @@
  * `infrastructure/data/repositories/adminCaptainWalletsRepository.ts`, wired in `app/backend.ts`.
  */
 import type { AdminRead, AdminWrite } from './adminMerchants';
+import type { TablePage } from './tablePage';
 import { parseJodAmount } from '@/domain/money';
 import type { ID } from '@/domain/types';
 
@@ -52,8 +53,8 @@ export interface WalletReceiptView {
 }
 
 export interface AdminCaptainWalletsPort {
-  /** Every Captain with the current wallet balance. A failed read is a failure, never an empty list. */
-  list(): Promise<AdminRead<CaptainWalletView[]>>;
+  /** One page of Captains with their current wallet balances. */
+  list(page: number, signal?: AbortSignal): Promise<AdminRead<TablePage<CaptainWalletView>>>;
   recharge(captainUserId: ID, draft: RechargeDraft, idempotencyKey: string): Promise<AdminWrite<WalletReceiptView>>;
   debit(captainUserId: ID, draft: DebitDraft, idempotencyKey: string): Promise<AdminWrite<WalletReceiptView>>;
 }

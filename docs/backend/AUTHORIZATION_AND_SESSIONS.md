@@ -5,6 +5,8 @@
 
 ## 1. Approved role and ownership matrix (product rule)
 
+Route by route, with the tests behind it: [route permission matrix](AUTHORIZATION_MATRIX.md) (2026-12-13).
+
 | Action | Admin | Merchant (branch owner) | Captain (assignment/record owner) | Enforced today (R1 + R2) |
 |---|---|---|---|---|
 | Create/suspend/reset Merchant and Captain accounts | ✔ (Captains: by approving a registration, D-A103) | — | — | **Yes:** Merchant creation behind its gate; Captain accounts from approved registrations (R3), direct creation only as the gated operator/test path; reset and suspend/reactivate (Merchant/Captain targets) |
@@ -55,9 +57,9 @@ These are three different things; do not merge them.
 
 | Layer | Rule | Source / status |
 |---|---|---|
-| **Client sign-in validation (Flutter)** | Username rules above; password 8–128 characters, kept exactly as typed (no trim); Arabic messages per the D-A65 supplement | Approved D-A65; implemented in Flutter (Task 03). The web prototype accepts any non-empty password (prototype only) |
+| **Client sign-in validation (Flutter)** | Username rules above; password 8–128 characters, kept exactly as typed (no trim); Arabic messages per the D-A65 supplement | Approved D-A65; implemented in Flutter (Task 03). The web sign-in checks only that it is not empty |
 | **API credential verification (R1 login)** | Username shape checks (`username_required`, `username_length`, `username_characters`); password **non-empty** and **at most `Auth:Password:MaxCodePoints`** (128) Unicode code points; then Identity hash verification. **No minimum length and no blocklist at sign-in.** Every failed credential returns `401 invalid_credentials` | Implemented (`LoginHandler.cs`). Matches the D-A65 supplement: weak-password rejection happens at create/reset, never at sign-in |
-| **Admin credential policy (create/reset, and bootstrap)** | `Auth:Password:MinCodePoints`–`MaxCodePoints` Unicode code points, compared exactly; embedded local blocklist (also rejects one repeated character, a repeated blocked word, and passwords containing the username); no composition rules; never sent to an external service | Implemented mechanism. The **values are configuration**: 15–128 in Development and in prepared Staging. The validator refuses a minimum below 8 (the D-A65 floor) and a maximum outside 64–128. The unified policy is open (**D-P53**); 15 conflicts with the Flutter 8–128 rule |
+| **New-password policy (create, registration, reset and bootstrap, all roles)** | 8–128 Unicode code points; at least one `A–Z`, `a–z`, `0–9` and `_` (U+005F); no other character; compared exactly as entered; embedded local blocklist (also rejects one repeated character and a repeated blocked word) and username check, which also compare with `_` ignored; never sent to an external service | Implemented (`PasswordPolicy.cs`). Approved **D-P53** (2026-12-12; the symbol changed from `ـ` to `_` on 2026-12-13, [record](../changes/2026-12-13-password-underscore-correction.md)). Never applied at sign-in, so older passwords keep working. The validator accepts only 8 and 128 in every profile |
 
 Length unit: R1 counts Unicode code points, as Flutter does. The open "password length unit" item in [Flutter `PROJECT_STATUS.md` §4](../../mobile_frontend/docs/project/PROJECT_STATUS.md#4-known-issues-and-housekeeping) therefore has a backend answer for R1.
 
@@ -68,14 +70,14 @@ Length unit: R1 counts Unicode code points, as Flutter does. The open "password 
 | Profile | Allowed environment | Needs | Captain creation | Status |
 |---|---|---|---|---|
 | *(empty)* | — | — | — | `appsettings.json` default: startup refused |
-| `local-test` | Development or Testing only | Nothing more. Values are technical proposals for D-P44/D-P45/D-P53 | Direct creation and registration (R3) always enabled | Implemented; `appsettings.Development.json` |
+| `local-test` | Development or Testing only | Nothing more. Values are technical proposals for D-P44/D-P45; the password values are the approved D-P53 rules | Direct creation and registration (R3) always enabled | Implemented; `appsettings.Development.json` |
 | `staging` | `Staging` only | `Auth:Approvals:StagingScopeAuthorization`: a reference to the owner's authorization of the Staging values, **for Staging only** | Direct creation only with a separate `Auth:Approvals:StagingProvisioningAuthorization`; registration (R3) **never mapped** | Implemented, uncommitted, not deployed ([`STAGING_RENDER.md`](STAGING_RENDER.md)). Neither reference counts as D-P44, D-P45 or D-P53 |
-| any other name | any environment (including Production) | `Auth:Approvals:SessionPolicyDecision` **and** `PasswordPolicyDecision`, which are owner decisions for D-P44/D-P53 | Registration (R3) only with `UsernameReservationDecision` (D-P45); direct creation never | Code path exists. **No such configuration exists**, because those decisions are open. Production is a pending choice |
+| any other name | any environment (including Production) | `Auth:Approvals:SessionPolicyDecision` **and** `PasswordPolicyDecision`, which are owner decisions for D-P44/D-P53 | Registration (R3) only with `UsernameReservationDecision` (D-P45); direct creation never | Code path exists. **No such configuration exists**, because D-P44 is open (D-P53 was approved 2026-12-12). Production is a pending choice |
 
 In every profile:
 - Session mode must be `fixed` (sliding is not implemented).
 - Lifetime must be 1–90 days.
-- The password minimum must be at least 8 and the maximum 64–128.
+- The password minimum must be exactly 8 and the maximum exactly 128 (D-P53).
 
 ### Configured values per environment
 
@@ -83,7 +85,7 @@ In every profile:
 |---|---|---|---|
 | Access token | **Approved: 15 min** (D-A53/D-A97) | 15 | 15 |
 | Session | "One month" approved; fixed vs sliding **open (D-P44)** | fixed 30 days | fixed 30 days |
-| Password create/reset | Open (D-P53) | 15–128 + blocklist | 15–128 + blocklist |
+| New password | **Approved (D-P53)** | 8–128, character rules, blocklist | same |
 | Lockout | Implementation choice | 10 failures / 15 min (tests use 5) | 10 / 15 min |
 | Rate limits (per 60 s) | Implementation choice | login 30/IP, 10/username; refresh 60/IP; registration submit 10/IP, status 60/IP, 4 concurrent password hashes (R3) | login/refresh same; registration not mapped |
 | Username reservations | Rule approved; mechanism open (D-P45) | on | written by the offline Admin bootstrap and by every Captain rename (always on, as everywhere); HTTP Captain creation only with the provisioning authorization; Merchant creation never mapped in Staging |
@@ -159,6 +161,16 @@ The Staging values are proposals that await the owner's Staging-scoped authoriza
 - `unavailable`: a network failure, timeout, `5xx`, `429` or the Staging team gate. Protected screens stay closed and a retry is offered. The session is not ended, and access is never granted before the server confirms it.
 
 This client behaviour follows the table above; the server policy is unchanged.
+
+**Overlapping calls (2026-12-13, [task](../changes/2026-12-13-query-search-and-sessions.md)).** Both clients follow these rules:
+
+- An answer belongs to the session that asked for it. After a sign-out or another sign-in, a late answer is discarded (`aborted` on the web, `ApiSessionSuperseded` in Flutter). It never restores the closed session, ends the new one, or is retried as another user.
+- A `401` for a token that has already been renewed is retried with the new token, without another refresh. There is at most one refresh and one retry per call, with the same method, body and `Idempotency-Key`.
+- **Web:** sign-in, refresh and sign-out run one at a time across tabs through the Web Lock `shahm-refresh-credential`. No token is shared between tabs. A tab whose cookie now belongs to another account ends its session.
+- **Web sign-out with an expired access token:** the client renews once, only to revoke, and never keeps the new token.
+- **Flutter:** writes to secure storage run in order, so a late save cannot land after a sign-out.
+
+A credential that the server renewed while the page or app was closing is lost; the user signs in again. Rotation has no grace period.
 
 The mobile mapping of sign-in failures (every failure is the generic `invalid_credentials`; a blocked account shows up later as `invalid_session` / `invalid_refresh_token`) is in the [R1 frontend-impact table](../changes/2026-12-04-auth-identity.md#frontend-impact-frontend-folders-were-not-changed).
 

@@ -1,5 +1,147 @@
 # Changelog
 
+## 2026-12-13 — Captain number, Merchant page alignment, password buttons removed (D-A120–D-A122)
+
+- **Captain number:** permanent `KP-0001`, issued at approval, first column in the Admin list, with exact code search. Migration `CaptainNumberR8`; existing Captains are numbered by approval time.
+- **Status order:** reported availability before account status; «استقبال الطلبات» before «تسجيل الدخول».
+- **Merchants:** create and rename are disabled with a reason where the environment does not allow them. The schema was verified and needed no change.
+- **Password fields:** the buttons that insert `_` or `ـ` are gone. Flutter sign-in now offers the Arabic keyboard on iOS, so older passwords can still be typed.
+- **Relaunch Debug:** the new Web needs an API with R8.
+- Backend **311 passed**; Web **1209 passed, 5 skipped**; live tests **5 of 5**; Flutter **1237 passed, 2 skipped**.
+- D-P59 stays open. New open question: D-P64, a Merchant display number.
+- [Action list, number design, checks and limits](2026-12-13-admin-merchant-captain-number-password-ui.md).
+
+## 2026-12-13 — Captain and Merchant lists sorted by name (D-A119)
+
+- **Captains and wallets:** by full name, then user ID. **Merchants and branch pickers:** by store name, then branch ID. The capped older lists follow the same order.
+- Arabic and Latin names share one collation (`ar-x-icu`), Arabic first. The owner's approval resolves D-P63 and replaces registration order.
+- Dispatch, registrations, order history and offer ranking keep their own order.
+- No route, response, migration, index or dependency change. **Before deploying:** check that the hosted database has `ar-x-icu`.
+- Backend **301 passed**; Web **1200 passed, 5 skipped**; live tests **5 of 5**.
+- D-P59 stays open.
+- [Rule, checks and limits](2026-12-13-directory-name-order.md).
+
+## 2026-12-13 — One-statement reads, economical search and session fixes
+
+- **Private offer:** the Captain list, its counts and eligibility now describe one moment.
+- **Quotes, orders and price saves** read one area instead of the whole branch (about 600 rows → 1).
+- **Order of the Captain and Merchant lists (D-A119):** "oldest first" is no longer the default rule. The order that followed it was temporary and has been replaced (entry above).
+- **Search:** the branch search and the price-copy source ask nothing until two letters or Enter. Old requests are cancelled.
+- **Sessions, Web and Flutter:** a closed session no longer comes back, late answers never reach another account, and two tabs no longer sign each other out.
+- No route, migration, index or dependency change.
+- Backend **299 passed**; Web **1200 passed, 5 skipped**; live tests **5 of 5**; Flutter **1235 passed, 2 skipped**.
+- D-P59 stays open.
+- [Measurements, limits and checks](2026-12-13-query-search-and-sessions.md).
+
+## 2026-12-13 — Smaller Admin reads
+
+- **Dashboard:** the pending count no longer loads registration rows.
+- **Merchant drawer:** one summary read replaces the branch and pricing-page reads.
+- **External order form:** delivery areas are searched and paged on the server, ten at a time. The chosen area stays while browsing.
+- **Price copy:** the review no longer downloads the full price list.
+- **Private offer:** PostgreSQL ranks the Captains, and their coordinates and wallet balance are no longer sent to the browser. Order, totals and eligibility are unchanged.
+- **API:** three new reads and no migration. `offer-candidates` drops fields that the dialog did not show.
+- Backend **289 passed**; Web **1174 passed, 5 skipped**; live tests **5 of 5**.
+- D-P59 stays open.
+- [Measurements, remaining full reads and checks](2026-12-13-api-efficiency-reads.md).
+
+## 2026-12-13 — D-A119 server pagination
+
+- Every live Admin and Merchant table now loads ten rows at a time from the server, with numbered pages. Search and filters run on the server.
+- Captain and Merchant lists show the oldest registration first.
+- **API:** five new `…/directory` reads. The older array routes return only their first ten rows. No migration.
+- **Fixed:** a Merchant name search containing a digit matched unrelated phone numbers.
+- Backend **284 passed**; Web **1161 passed, 5 skipped**; live tests **5 of 5** on a disposable API.
+- `KP-0001` style numbers remain a proposal. D-P59 stays open.
+- [Decision, rollout and checks](2026-12-13-server-table-pagination.md).
+
+## 2026-12-13 — Live Admin Captain management
+
+- **Web:** `/admin/captains` now has a details drawer, edit, password reset, rating, and suspend or reactivate. There is also an availability filter.
+- **Placeholders:** recharge (waits for the approved handoff), the live map, and completed deliveries.
+- **Backend:** one new Admin read, `GET /admin/captains/{captainId}/offer-eligibility`. No migration.
+- **Authorization:** every route is checked by role, session and resource in the new [permission matrix](../backend/AUTHORIZATION_MATRIX.md). No gap found.
+- Backend **277 passed**; Web **1138 passed, 5 skipped**; Flutter **1229 passed, 2 skipped**.
+- D-P59 stays open.
+- [Task record](2026-12-13-admin-captain-management.md).
+
+## 2026-12-13 — New passwords use `_` instead of `ـ` (D-P53)
+
+- The required and only symbol in a new password is now the ASCII underscore `_`, for all roles in Backend, Flutter and Web. The other rules are unchanged.
+- The error code `password_missing_underscore` replaces `password_missing_tatweel`.
+- Existing passwords still sign in, including those with `ـ`.
+- Backend **273 passed**; Flutter **1229 passed, 2 skipped**; Web **1093 passed, 5 skipped**.
+- D-P59 stays open.
+- [Task record](2026-12-13-password-underscore-correction.md).
+
+## 2026-12-13 — Password review fixes, documentation and diagrams
+
+- **Web demo:** passwords are no longer saved in the browser, and old saved ones are removed at first load. After a reload, open demo accounts from «أدوات وحسابات العرض».
+- **Web:** requests that carry a password refuse redirects.
+- **Docs and diagrams:** aligned with R7 and Slice C. The Debug runbook now covers the Flutter launchers, API origins and maps.
+- **Known issue:** the plain Backend build stops on NuGet vulnerability advisories in three packages.
+- D-P59 stays open (who pays and who receives the delivery fee).
+- [Task record](2026-12-13-password-review-docs-and-diagrams.md).
+
+## 2026-12-12 — Password policy and confidentiality (D-P53, D-A118)
+
+- One policy for every new password, all roles: 8–128 characters with `A–Z`, `a–z`, `0–9` and `ـ`, and nothing else. Existing accounts still sign in.
+- The password travels only in the create, sign-in or reset request, over HTTPS (loopback excepted), and leaves the form's memory afterwards.
+- **Before deploying:** startup now refuses password bounds other than 8 and 128.
+- Backend **256 passed**; Flutter **1226 passed, 2 skipped**; Web **1034 passed, 5 skipped**.
+- [Task record](2026-12-12-password-policy-and-confidentiality.md).
+
+## 2026-12-12 — Local Captain registration password minimum (superseded the same day by D-P53)
+
+- Local Captain self-registration accepts passwords starting at 12 code points. The shared weak-password checks and the 15-code-point minimum for Admin-set passwords still apply to their respective flows. D-P53 is open. [Task record](2026-12-12-local-captain-registration-password.md).
+
+## 2026-12-12 — Flutter: API routes in one `StringApi` class
+
+- The origin value, the `/api/v1` prefix and all 13 Captain endpoint paths are defined once in `mobile_frontend/lib/data/api/string_api.dart`. Requests are unchanged.
+- `flutter analyze` clean; `flutter test` **1216 passed, 0 failed, 2 skipped**; the registration client reached the local API from an iOS simulator.
+- [Task record](2026-12-12-flutter-string-api.md).
+
+## 2026-12-12 — Slice C1/C2 and R7 review fixes
+
+- **Web:** live «مركز التوزيع» at `/admin/dispatch` (guarded, in the real sidebar): one queue for Merchant and external orders, server candidates with reasons, confirmed private offer with one `Idempotency-Key` per attempt, affected row refreshed. Demo unchanged.
+- **Backend:** offer expiry and GPS freshness judged at the server time read after all locks (accept and private offer); quote expiry after the quote lock on both create paths; queue filtered by effective status before the 200-row limit, oldest first; Merchant list/detail and Admin Merchant orders show the effective status without writing; Captain accept/arrival replays never return assignment-only data after the assignment ends.
+- **Flutter:** one `OfferAcceptPolicy` for the new-offer sheet and the Home card; an explicit, local-only, non-release `SHAHM_LOCAL_TEST_ACCEPT_WITHOUT_EARNINGS` exception; zero commission never invented.
+- **Still open:** D-P59. No schema change.
+- **Results:** backend **211 passed, 0 failed**; web **1010 passed, 0 failed, 5 skipped**, coverage 94.70 / 92.91 / 96.04 / 96.80, build OK; Flutter analyze clean, **1172 passed, 2 skipped**.
+- **Second review, finding 5:** Captain accept and arrival replays no longer send the stored body after the assignment ends; the answer is rebuilt from an allowlist, so records written before the redaction are safe without a backfill. Backend **218 passed, 0 failed**. New NuGet advisories block a plain build; see the record.
+- [Task record](2026-12-12-slice-c-r7-review-fixes.md).
+
+## 2026-12-11 — Slice C (C1, C2) and R7 implemented locally (D-A116, D-A117)
+
+- **C1:**
+  - Shared Admin queue and two-minute private offers.
+  - Server eligibility checked at offer and at acceptance: account, Available, a fix in this session ≤ 90 s and ≤ 100 m, no live assignment, balance > −1,000 fils.
+  - First acceptance wins under the order lock.
+  - Flutter: real availability, offers, active-order recovery and foreground GPS reports every 30 s.
+  - Migration `DispatchPrivateOfferC1`.
+- **C2:** first arrival and own-branch Merchant cancellation on the same order lock. Migration `OrderArrivalCancellationC2`. Live web Merchant «إلغاء الطلب».
+- **R7:**
+  - Admin quote and `POST /admin/orders/external` into the same queue.
+  - A quote is usable only by the account that issued it, on both channels.
+  - Text limits counted in code points; the address «، » separator is not counted.
+  - Labels «طلب خارجي» (Admin) and «أنشأه فريق شهم» (Merchant).
+  - The exact destination goes only to the assigned Captain, after pickup.
+  - The real `/admin/orders/external/new` now creates orders; the demo has the same labels.
+  - Migration `OrdersAdminExternalR7`.
+- **Still open:** D-P59 (who pays and who receives the external delivery fee).
+- **Results:**
+  - Backend: **202 passed, 0 failed**.
+  - Web: **1004 total: 999 passed, 0 failed, 5 skipped**, coverage 94.77 / 92.99 / 95.92 / 96.71, build OK.
+  - Flutter: analyze clean, **1164 passed, 2 skipped**.
+  - R7 catalogue: 32 tables, 236 columns, 64 FKs.
+- [Task record](2026-12-11-slice-c-r7-implementation.md).
+
+## 2026-12-11 — R7 and Slice C design approvals (D-A116 and D-A117)
+
+- R7 now records approved field limits, same-issuer quotes, Merchant visibility/cancellation, origin labels and access to the exact external destination after pickup. Delivery-fee payer and recipient stay open under D-P59.
+- Slice C records the local two-minute private-offer path with current-session GPS, wallet eligibility, expiry and atomic assignment. C2 follows with first arrival and Merchant cancellation on the same order lock.
+- Updated the editable ERD, Class Diagram and owning contracts. [Task record](2026-12-11-r7-slice-c-decisions.md).
+
 ## 2026-12-09 — «طلب كابتن خارجي» design (D-A114), demo version and demo parity (D-A115), registration shortcut
 
 - **D-A114**, a new client request: an Admin creates an immediate order on behalf of one Merchant branch. Documented in the register §1.17, the feature spec, the planned API (`POST /admin/merchants/{id}/delivery-quotes`, `POST /admin/orders/external`), the planned R7 schema (origin, exact destination and zone-review columns on `orders.orders`; no new table) and new ERD and class-diagram pages. Open D-P58–D-P62. Server not implemented, and the live screen stays review only.

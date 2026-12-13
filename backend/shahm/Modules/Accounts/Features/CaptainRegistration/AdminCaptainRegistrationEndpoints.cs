@@ -9,6 +9,7 @@ using Shahm.Modules.Tracking.Contracts;
 using Shahm.Platform.Audit;
 using Shahm.Platform.Hosting;
 using Shahm.Platform.Idempotency;
+using Shahm.Platform.Paging;
 using Shahm.Platform.Persistence;
 using Shahm.Platform.Problems;
 
@@ -21,6 +22,9 @@ namespace Shahm.Modules.Accounts.Features.CaptainRegistration;
 public sealed record AdminCaptainRegistrationDto(
     Guid RequestId, string FullName, string PhoneNumber, string Username, string Status,
     DateTimeOffset SubmittedAt, DateTimeOffset? DecidedAt);
+
+/// <summary>How many Captain registration requests wait for a decision; a count only, no applicant data.</summary>
+public sealed record AdminCaptainRegistrationSummary(int Pending);
 
 /// <summary>
 /// Result of an approve/reject call. <see cref="Changed"/> is false when the request already carried
@@ -39,8 +43,6 @@ public sealed record AdminCaptainRegistrationDecision(
 /// </summary>
 public static class AdminCaptainRegistrationEndpoints
 {
-    private const int MaxListRows = 200;
-
     private static readonly ProblemKind[] DecisionProblems =
     [
         ApiProblems.ValidationFailed, ApiProblems.InvalidIdempotencyKey, ApiProblems.AuthenticationRequired, ApiProblems.InvalidSession,
@@ -53,8 +55,14 @@ public static class AdminCaptainRegistrationEndpoints
     {
         var group = admin.MapGroup("/captain-registration-requests").WithTags("Admin captain registrations");
         group.MapGet("", ListAsync).WithName("ListCaptainRegistrations").Produces<AdminCaptainRegistrationDto[]>()
-            .WithSummary("List Captain registration requests (`?status=pending|approved|rejected`)")
+            .WithSummary("First ten Captain registration requests of a status; use the directory for other pages")
             .WithProblems(ApiProblems.ValidationFailed, ApiProblems.AuthenticationRequired, ApiProblems.InvalidSession, ApiProblems.Forbidden, ApiProblems.ServiceUnavailable);
+        group.MapGet("/directory", DirectoryAsync).WithName("ListCaptainRegistrationDirectory").Produces<TablePage<AdminCaptainRegistrationDto>>()
+            .WithSummary("One page of Captain registration requests, ten rows each (`?status=pending|approved|rejected&page=`)")
+            .WithProblems(ApiProblems.ValidationFailed, ApiProblems.AuthenticationRequired, ApiProblems.InvalidSession, ApiProblems.Forbidden, ApiProblems.ServiceUnavailable);
+        group.MapGet("/summary", SummaryAsync).WithName("GetCaptainRegistrationSummary").Produces<AdminCaptainRegistrationSummary>()
+            .WithSummary("The number of pending Captain registration requests, without the requests (dashboard)")
+            .WithProblems(ApiProblems.AuthenticationRequired, ApiProblems.InvalidSession, ApiProblems.Forbidden, ApiProblems.ServiceUnavailable);
         group.MapPost("/{requestId}/approve", (string requestId, HttpContext http, [AsParameters] DecisionServices s) => DecideAsync(requestId, approve: true, http, s))
             .WithName("ApproveCaptainRegistration").Produces<AdminCaptainRegistrationDecision>().WithProblems(DecisionProblems)
             .WithSummary("Approve a registration request: activates the Captain account");
@@ -65,14 +73,42 @@ public static class AdminCaptainRegistrationEndpoints
 
     /// <summary>
     /// <c>?status=</c> pending (default) | approved | rejected. Pending rows are oldest first (the queue);
-    /// decided rows are newest decision first. At most 200 rows.
+    /// decided rows are newest decision first. At most ten rows per answer (D-A119); <c>total</c> counts
+    /// every request of that status.
     /// </summary>
+    private static async Task<IResult> DirectoryAsync(string? status, string? page, HttpContext http, ShahmDbContext db, CancellationToken ct)
+    {
+        var errors = new Dictionary<string, string[]>();
+        var pageNumber = TablePaging.ParsePage(page, errors);
+        var filter = string.IsNullOrEmpty(status) ? CaptainRegistrationStatuses.Pending : status;
+        if (!CaptainRegistrationStatuses.All.Contains(filter))
+            errors["status"] = ["status_invalid"];
+        if (errors.Count > 0) return ApiProblems.Result(ApiProblems.ValidationFailed, http, errors);
+
+        http.Response.Headers.CacheControl = "no-store";
+        var total = await db.Set<CaptainRegistrationRequest>().CountAsync(r => r.Status == filter, ct);
+        return TypedResults.Ok(TablePaging.Of(await PageAsync(db, filter, pageNumber, ct), pageNumber, total));
+    }
+
+    private static async Task<IResult> SummaryAsync(HttpContext http, ShahmDbContext db, CancellationToken ct)
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        return TypedResults.Ok(new AdminCaptainRegistrationSummary(
+            await db.Set<CaptainRegistrationRequest>().CountAsync(r => r.Status == CaptainRegistrationStatuses.Pending, ct)));
+    }
+
+    /// <summary>The older array route: the first page only, kept for clients that predate the directory.</summary>
     private static async Task<IResult> ListAsync(string? status, HttpContext http, ShahmDbContext db, CancellationToken ct)
     {
         var filter = string.IsNullOrEmpty(status) ? CaptainRegistrationStatuses.Pending : status;
         if (!CaptainRegistrationStatuses.All.Contains(filter))
             return ApiProblems.Result(ApiProblems.ValidationFailed, http, new Dictionary<string, string[]> { ["status"] = ["status_invalid"] });
+        http.Response.Headers.CacheControl = "no-store";
+        return TypedResults.Ok(await PageAsync(db, filter, 1, ct));
+    }
 
+    private static async Task<IReadOnlyList<AdminCaptainRegistrationDto>> PageAsync(ShahmDbContext db, string filter, int page, CancellationToken ct)
+    {
         var rows = from r in db.Set<CaptainRegistrationRequest>().AsNoTracking()
                    join u in db.Users on r.UserId equals u.Id
                    where r.Status == filter
@@ -80,11 +116,9 @@ public static class AdminCaptainRegistrationEndpoints
         var ordered = filter == CaptainRegistrationStatuses.Pending
             ? rows.OrderBy(x => x.r.SubmittedAt).ThenBy(x => x.r.Id)
             : rows.OrderByDescending(x => x.r.DecidedAt).ThenBy(x => x.r.Id);
-        var list = await ordered.Take(MaxListRows)
+        return await ordered.Skip(TablePaging.Offset(page)).Take(TablePaging.PageSize)
             .Select(x => new AdminCaptainRegistrationDto(x.r.Id, x.r.FullName, x.r.PhoneNumber, x.UserName!, x.r.Status, x.r.SubmittedAt, x.r.DecidedAt))
             .ToListAsync(ct);
-        http.Response.Headers.CacheControl = "no-store";
-        return TypedResults.Ok(list);
     }
 
     private static async Task<IResult> DecideAsync(string requestId, bool approve, HttpContext http, [AsParameters] DecisionServices s)

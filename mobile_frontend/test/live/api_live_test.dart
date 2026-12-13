@@ -58,7 +58,8 @@ void main() {
     n,
     (_) => 'abcdefghjkmnpqrstuvwxyz23456789'[random.nextInt(31)],
   ).join();
-  final captainPassword = 'live-${token(20)}';
+  // Synthetic, and valid under the D-P53 rules.
+  final captainPassword = 'L7_${token(20)}';
   final suffix = token(6);
 
   late ShahmApiTransport transport;

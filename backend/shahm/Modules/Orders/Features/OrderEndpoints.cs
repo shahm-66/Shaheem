@@ -1,12 +1,17 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Shahm.Modules.Accounts.Domain;
+using Shahm.Modules.Dispatch.Infrastructure;
+using Shahm.Modules.Identity.Domain;
 using Shahm.Modules.Identity.Security;
 using Shahm.Modules.Orders.Domain;
 using Shahm.Modules.Pricing.Features;
 using Shahm.Platform.Audit;
 using Shahm.Platform.Hosting;
 using Shahm.Platform.Idempotency;
+using Shahm.Platform.Paging;
 using Shahm.Platform.Persistence;
 using Shahm.Platform.Problems;
 
@@ -28,22 +33,41 @@ public sealed record DeliveryQuoteDto(Guid QuoteId, Guid DestinationAreaId, stri
 public sealed record CreateOrderRequest(
     Guid? QuoteId, Guid? DestinationAreaId, string? CustomerName, string? CustomerPhone, string? DeliveryNotes, long? GoodsAmountFils);
 
-/// <summary>The Merchant's own order. No Captain data: none is assigned before dispatch exists.</summary>
+/// <summary>
+/// The Merchant's own order. The only Captain data is <see cref="CaptainFirstName"/>, the first word of
+/// the assigned Captain's name while the assignment is live (D-A96): never a phone, id or location.
+/// <see cref="PickupArrivedAt"/> and <see cref="CancelledAt"/> are server times (Slice C2); the Merchant
+/// can cancel only while both are null and the order is not picked up or finished. <see cref="Origin"/> is
+/// <c>admin_external</c> for an order SHAHM's team created for the branch («أنشأه فريق شهم», R7); the
+/// exact external destination is never part of the Merchant's view. <see cref="Status"/> is the effective
+/// status: an order whose private offer has expired reads as <c>pending_dispatch</c> (D-A117), like the Admin queue.
+/// </summary>
 public sealed record MerchantOrderDto(
     Guid OrderId, string OrderNumber, string Status, string OrderKind, Guid DestinationAreaId, string DestinationLabel,
-    string? CustomerName, string? CustomerPhone, string? DeliveryNotes, long DeliveryFeeFils, long? GoodsAmountFils, DateTimeOffset CreatedAt);
+    string? CustomerName, string? CustomerPhone, string? DeliveryNotes, long DeliveryFeeFils, long? GoodsAmountFils, DateTimeOffset CreatedAt,
+    string? CaptainFirstName, DateTimeOffset? PickupArrivedAt, DateTimeOffset? CancelledAt, string Origin);
 
 /// <summary>The pickup point on the Captain's order details.</summary>
 public sealed record OrderPickupDto(double Latitude, double Longitude);
 
 /// <summary>
+/// The exact destination of an Admin external order (R7, D-A116): the customer point and the address
+/// and/or building details the Admin entered. Given only to the currently assigned Captain, and only
+/// once the goods are picked up (<c>picked_up</c> or <c>on_the_way</c>).
+/// </summary>
+public sealed record CaptainExternalDestinationDto(double Latitude, double Longitude, string? AddressText, string? BuildingDetails);
+
+/// <summary>
 /// The assigned Captain's order details. <see cref="GoodsAmountFils"/> is the amount to collect from
 /// the customer for the goods (a manual reminder, D-A98 as amended); <see cref="DeliveryFeeFils"/> is
-/// shown separately. Neither involves payment processing.
+/// shown separately. Neither involves payment processing. <see cref="PickupArrivedAt"/> is the server
+/// time of the first arrival at the pickup (Slice C2), null until then. <see cref="ExternalDestination"/> is
+/// set only for an Admin external order after pickup (R7, D-A116); otherwise null.
 /// </summary>
 public sealed record CaptainOrderDto(
     Guid OrderId, string OrderNumber, string Status, string StoreName, OrderPickupDto Pickup, string DestinationLabel,
-    string? CustomerName, string? CustomerPhone, string? DeliveryNotes, long DeliveryFeeFils, long? GoodsAmountFils, DateTimeOffset CreatedAt);
+    string? CustomerName, string? CustomerPhone, string? DeliveryNotes, long DeliveryFeeFils, long? GoodsAmountFils, DateTimeOffset CreatedAt,
+    DateTimeOffset? PickupArrivedAt, string Origin, CaptainExternalDestinationDto? ExternalDestination);
 
 /// <summary>
 /// Merchant order creation and own-branch reads (owner decisions 2026-12-06, Slice B). A quote binds a
@@ -71,13 +95,25 @@ public static class MerchantOrderEndpoints
                 ApiProblems.QuoteAlreadyUsed, ApiProblems.IdempotencyConflict, ApiProblems.ConcurrentUpdate, ApiProblems.PayloadTooLarge,
                 ApiProblems.UnsupportedMediaType, ApiProblems.ServiceUnavailable);
         merchant.MapGet("/orders", ListAsync).WithTags("Merchant orders").WithName("ListOwnOrders")
-            .WithSummary("The signed-in branch's latest orders, newest first").Produces<MerchantOrderDto[]>().WithProblems(ReadProblems);
+            .WithSummary("The signed-in branch's ten latest orders, newest first; use the directory for other pages")
+            .Produces<MerchantOrderDto[]>().WithProblems(ReadProblems);
+        merchant.MapGet("/orders/directory", DirectoryAsync).WithTags("Merchant orders").WithName("ListOwnOrderDirectory")
+            .WithSummary("One page of the signed-in branch's orders, ten rows each, newest first (group=waiting|active, page)")
+            .Produces<TablePage<MerchantOrderDto>>().WithProblems([ApiProblems.ValidationFailed, .. ReadProblems]);
         merchant.MapGet("/orders/{orderRef}", GetAsync).WithTags("Merchant orders").WithName("GetOwnOrder")
             .WithSummary("One order of the signed-in branch, by UUID or display number").Produces<MerchantOrderDto>().WithProblems(ReadProblems);
     }
 
-    /// <summary>The most orders one list read returns.</summary>
-    public const int ListLimit = 50;
+    /// <summary>
+    /// The <c>group</c> filter of the directory: <c>waiting</c> = open orders without a Captain,
+    /// <c>active</c> = a Captain is assigned and the order is not finished. Both are read from the stored
+    /// status: an expired private offer is still waiting, so the effective status never changes the group.
+    /// </summary>
+    private static readonly Dictionary<string, string[]> Groups = new()
+    {
+        ["waiting"] = [OrderStatuses.PendingDispatch, OrderStatuses.AwaitingCaptain, OrderStatuses.OfferedPrivately, OrderStatuses.DispatchExpired],
+        ["active"] = [OrderStatuses.Accepted, OrderStatuses.HeadingToPickup, OrderStatuses.PickedUp, OrderStatuses.OnTheWay],
+    };
 
     private static async Task<IResult> QuoteAsync(DeliveryQuoteRequest? body, HttpContext http, ShahmDbContext db, IOptions<OrderOptions> options,
         TimeProvider clock, CancellationToken ct)
@@ -90,18 +126,11 @@ public static class MerchantOrderEndpoints
         var merchant = await db.Set<Merchant>().AsNoTracking().SingleOrDefaultAsync(m => m.UserId == actor.UserId, ct);
         if (merchant is null) return ApiProblems.Result(ApiProblems.NotFound, http);
 
-        var state = await PricingEndpoints.EvaluateOrderingAsync(db, merchant, ct);
-        if (Unavailable(state, areaId, out var destination) is { } failure) return ApiProblems.Result(failure.Kind, http, failure.Errors);
-
-        var now = clock.GetUtcNow();
-        var quote = new DeliveryQuote
-        {
-            Id = Guid.NewGuid(), MerchantId = merchant.Id, DestinationAreaId = areaId, DeliveryFeeFils = destination!.DeliveryFeeFils,
-            CreatedByUserId = actor.UserId, CreatedAt = now, ExpiresAt = now.AddMinutes(options.Value.QuoteLifetimeMinutes),
-        };
-        db.Add(quote);
-        await db.SaveChangesAsync(ct);
-        return TypedResults.Json(new DeliveryQuoteDto(quote.Id, areaId, destination.Label, quote.DeliveryFeeFils, quote.ExpiresAt), statusCode: StatusCodes.Status201Created);
+        var (failure, quote) = await DeliveryQuoteIssuer.IssueAsync(db, merchant, areaId, actor.UserId, requireActiveLogin: false,
+            options.Value.QuoteLifetimeMinutes, clock.GetUtcNow(), ct);
+        return failure is not null
+            ? ApiProblems.Result(failure.Kind, http, failure.Errors)
+            : TypedResults.Json(quote, statusCode: StatusCodes.Status201Created);
     }
 
     private static async Task<IResult> CreateAsync(CreateOrderRequest? body, HttpContext http, IdempotentCommandRunner runner, ShahmDbContext db,
@@ -112,9 +141,9 @@ public static class MerchantOrderEndpoints
         if (body.QuoteId is not { } quoteId || quoteId == Guid.Empty) errors["quoteId"] = ["quote_required"];
         if (body.DestinationAreaId is not { } areaId || areaId == Guid.Empty) errors["destinationAreaId"] = ["destination_required"];
         var customerName = RequestHelpers.Clean(body.CustomerName);
-        if (customerName is { Length: > OrderRules.CustomerNameMaxLength }) errors["customerName"] = ["customer_name_too_long"];
+        if (OrderRules.TextLength(customerName) > OrderRules.CustomerNameMaxLength) errors["customerName"] = ["customer_name_too_long"];
         var notes = RequestHelpers.Clean(body.DeliveryNotes);
-        if (notes is { Length: > OrderRules.DeliveryNotesMaxLength }) errors["deliveryNotes"] = ["delivery_notes_too_long"];
+        if (OrderRules.TextLength(notes) > OrderRules.DeliveryNotesMaxLength) errors["deliveryNotes"] = ["delivery_notes_too_long"];
         var (phone, phoneError) = OrderRules.NormalizeCustomerPhone(body.CustomerPhone);
         if (phoneError is not null) errors["customerPhone"] = [phoneError];
         if (OrderRules.ValidateGoodsAmount(body.GoodsAmountFils) is { } goodsError) errors["goodsAmountFils"] = [goodsError];
@@ -129,20 +158,15 @@ public static class MerchantOrderEndpoints
             var merchant = await db.Set<Merchant>().AsNoTracking().SingleOrDefaultAsync(m => m.UserId == actor.UserId, ct2);
             if (merchant is null) return new ApiFailure(ApiProblems.NotFound);
 
-            // Lock the quote so two submissions with different keys cannot both use it.
-            var quote = await db.Set<DeliveryQuote>()
-                .FromSql($"SELECT * FROM orders.delivery_quotes WHERE id = {qid} AND merchant_id = {merchant.Id} FOR UPDATE")
-                .AsNoTracking().SingleOrDefaultAsync(ct2);
-            // Another branch's quote answers like an unknown one, so it reveals nothing.
-            if (quote is null) return ApiFailure.Field(ApiProblems.ValidationFailed, "quoteId", "quote_invalid");
-            if (quote.DestinationAreaId != aid) return ApiFailure.Field(ApiProblems.ValidationFailed, "destinationAreaId", "quote_destination_mismatch");
-            if (await db.Set<Order>().AnyAsync(o => o.QuoteId == qid, ct2)) return new ApiFailure(ApiProblems.QuoteAlreadyUsed);
-            var now = clock.GetUtcNow();
-            if (now >= quote.ExpiresAt) return new ApiFailure(ApiProblems.QuoteExpired);
+            // Lock the quote so two submissions with different keys cannot both use it. Only a quote this
+            // Merchant account requested qualifies (D-A116): another branch's quote, or one an Admin issued
+            // for this branch, answers like an unknown one, so it reveals nothing.
+            var (quoteFailure, quote, now) = await DeliveryQuoteIssuer.ConsumeAsync(db, qid, merchant.Id, actor.UserId, aid, clock, ct2);
+            if (quoteFailure is not null) return quoteFailure;
 
             // Current eligibility is still required; only the fee is honored from the quote.
-            var state = await PricingEndpoints.EvaluateOrderingAsync(db, merchant, ct2);
-            if (Unavailable(state, aid, out var destination) is { } failure) return failure;
+            var state = await DeliveryQuoteIssuer.EvaluateAsync(db, merchant, aid, requireActiveLogin: false, ct2);
+            if (DeliveryQuoteIssuer.Unavailable(state, out var destination) is { } failure) return failure;
 
             var order = new Order
             {
@@ -150,7 +174,8 @@ public static class MerchantOrderEndpoints
                 DestinationAreaId = aid, QuoteId = qid, OrderKind = OrderKinds.Instant, Status = OrderStatuses.PendingDispatch,
                 MerchantNameSnapshot = merchant.StoreName, PickupPointSnapshot = state.Pickup.PickupPoint, DestinationLabelSnapshot = destination!.Label,
                 CustomerName = customerName, CustomerPhone = phone, DeliveryNotes = notes,
-                DeliveryFeeFils = quote.DeliveryFeeFils, GoodsAmountFils = goods, CreatedAt = now, UpdatedAt = now,
+                DeliveryFeeFils = quote!.DeliveryFeeFils, GoodsAmountFils = goods, CreatedAt = now, UpdatedAt = now,
+                Origin = OrderOrigins.MerchantPortal,
             };
             db.Add(order);
             await db.SaveChangesAsync(ct2);
@@ -158,57 +183,103 @@ public static class MerchantOrderEndpoints
                 resourceType: "order", resourceId: order.Id.ToString("D"),
                 changes: new
                 {
-                    orderNumber = OrderReferences.Format(order.OrderNumber), quoteId = qid, deliveryFeeFils = order.DeliveryFeeFils,
+                    orderNumber = OrderReferences.Format(order.OrderNumber), origin = order.Origin, quoteId = qid, deliveryFeeFils = order.DeliveryFeeFils,
                     currentPriceFils = destination.DeliveryFeeFils, goodsAmountEntered = goods is not null,
                 });
             await db.SaveChangesAsync(ct2);
-            return new CommandSuccess(StatusCodes.Status201Created, ToMerchantDto(order), $"/api/v1/merchant/orders/{order.Id:D}");
+            return new CommandSuccess(StatusCodes.Status201Created, ToMerchantDto(order, null), $"/api/v1/merchant/orders/{order.Id:D}");
         });
     }
 
-    private static async Task<IResult> ListAsync(HttpContext http, ShahmDbContext db, CancellationToken ct)
+    private static async Task<IResult> ListAsync(HttpContext http, ShahmDbContext db, TimeProvider clock, CancellationToken ct)
     {
         var merchantId = await OwnMerchantIdAsync(db, http, ct);
         if (merchantId is null) return ApiProblems.Result(ApiProblems.NotFound, http);
-        var orders = await db.Set<Order>().AsNoTracking().Where(o => o.MerchantId == merchantId)
-            .OrderByDescending(o => o.CreatedAt).ThenByDescending(o => o.OrderNumber).Take(ListLimit).ToListAsync(ct);
-        return TypedResults.Ok(orders.Select(ToMerchantDto).ToArray());
+        return TypedResults.Ok(await PageAsync(db, db.Set<Order>().AsNoTracking().Where(o => o.MerchantId == merchantId), 1, clock.GetUtcNow(), ct));
     }
 
-    private static async Task<IResult> GetAsync(string orderRef, HttpContext http, ShahmDbContext db, CancellationToken ct)
+    private static async Task<IResult> DirectoryAsync(HttpContext http, ShahmDbContext db, TimeProvider clock, CancellationToken ct,
+        string? group = null, string? page = null)
+    {
+        var errors = new Dictionary<string, string[]>();
+        var pageNumber = TablePaging.ParsePage(page, errors);
+        string[]? statuses = null;
+        if (!string.IsNullOrEmpty(group) && !Groups.TryGetValue(group, out statuses)) errors["group"] = ["group_invalid"];
+        if (errors.Count > 0) return ApiProblems.Result(ApiProblems.ValidationFailed, http, errors);
+        var merchantId = await OwnMerchantIdAsync(db, http, ct);
+        if (merchantId is null) return ApiProblems.Result(ApiProblems.NotFound, http);
+
+        var source = db.Set<Order>().AsNoTracking().Where(o => o.MerchantId == merchantId);
+        if (statuses is not null) source = source.Where(o => statuses.Contains(o.Status));
+        var total = await source.CountAsync(ct);
+        return TypedResults.Ok(TablePaging.Of(await PageAsync(db, source, pageNumber, clock.GetUtcNow(), ct), pageNumber, total));
+    }
+
+    /// <summary>One page of <paramref name="source"/> (already limited to the branch), newest first.</summary>
+    private static async Task<IReadOnlyList<MerchantOrderDto>> PageAsync(ShahmDbContext db, IQueryable<Order> source, int page, DateTimeOffset now, CancellationToken ct)
+    {
+        var orders = await source.OrderByDescending(o => o.CreatedAt).ThenByDescending(o => o.OrderNumber)
+            .Skip(TablePaging.Offset(page)).Take(TablePaging.PageSize).ToListAsync(ct);
+        Guid[] ids = [.. orders.Select(o => o.Id)];
+        var names = await CaptainFirstNamesAsync(db, ids, ct);
+        var live = await OrderDispatchLock.OrdersWithLiveOfferAsync(db, ids, now, ct);
+        return [.. orders.Select(o => ToMerchantDto(o, names.GetValueOrDefault(o.Id), live.Contains(o.Id)))];
+    }
+
+    private static async Task<IResult> GetAsync(string orderRef, HttpContext http, ShahmDbContext db, TimeProvider clock, CancellationToken ct)
     {
         var merchantId = await OwnMerchantIdAsync(db, http, ct);
         if (merchantId is null || !OrderReferences.TryParse(orderRef, out var id, out var number)) return ApiProblems.Result(ApiProblems.NotFound, http);
         // Ownership is part of the query: another branch's order is "not found", whichever identifier is used.
         var order = await OrderLookup.ByReference(db.Set<Order>().AsNoTracking(), id, number)
             .Where(o => o.MerchantId == merchantId).SingleOrDefaultAsync(ct);
-        return order is null ? ApiProblems.Result(ApiProblems.NotFound, http) : TypedResults.Ok(ToMerchantDto(order));
+        if (order is null) return ApiProblems.Result(ApiProblems.NotFound, http);
+        var names = await CaptainFirstNamesAsync(db, [order.Id], ct);
+        var live = await OrderDispatchLock.OrdersWithLiveOfferAsync(db, [order.Id], clock.GetUtcNow(), ct);
+        return TypedResults.Ok(ToMerchantDto(order, names.GetValueOrDefault(order.Id), live.Contains(order.Id)));
     }
 
-    private static Task<Guid?> OwnMerchantIdAsync(ShahmDbContext db, HttpContext http, CancellationToken ct)
+    /// <summary>The signed-in Merchant's branch id, or null when the caller has no Merchant row.</summary>
+    internal static Task<Guid?> OwnMerchantIdAsync(ShahmDbContext db, HttpContext http, CancellationToken ct)
     {
         var userId = http.Current().UserId;
         return db.Set<Merchant>().Where(m => m.UserId == userId).Select(m => (Guid?)m.Id).SingleOrDefaultAsync(ct);
     }
 
-    /// <summary>A blocker failure, or null with the orderable destination for <paramref name="areaId"/>.</summary>
-    private static ApiFailure? Unavailable(OrderingState state, Guid areaId, out DestinationDto? destination)
+    /// <summary>
+    /// The Merchant's view of <paramref name="o"/>; <paramref name="captainFirstName"/> comes from
+    /// <see cref="CaptainFirstNamesAsync"/>. <paramref name="hasLiveOffer"/> feeds the effective status: reads
+    /// pass the result of <see cref="OrderDispatchLock.OrdersWithLiveOfferAsync"/>; writes that just changed
+    /// the order under its lock pass true, because their stored status is already current.
+    /// </summary>
+    internal static MerchantOrderDto ToMerchantDto(Order o, string? captainFirstName, bool hasLiveOffer = true) => new(
+        o.Id, OrderReferences.Format(o.OrderNumber), OrderDispatchLock.EffectiveStatus(o.Status, hasLiveOffer), o.OrderKind, o.DestinationAreaId, o.DestinationLabelSnapshot,
+        o.CustomerName, o.CustomerPhone, o.DeliveryNotes, o.DeliveryFeeFils, o.GoodsAmountFils, o.CreatedAt,
+        captainFirstName, o.PickupArrivedAt, o.CancelledAt, o.Origin);
+
+    /// <summary>
+    /// First names of the Captains holding a live assignment on <paramref name="orderIds"/> (D-A96). Only the
+    /// first word of the profile name is returned; a Captain without a profile name has none (never the username).
+    /// </summary>
+    internal static async Task<Dictionary<Guid, string?>> CaptainFirstNamesAsync(ShahmDbContext db, Guid[] orderIds, CancellationToken ct)
     {
-        destination = null;
-        if (!state.Available) return new ApiFailure(ApiProblems.OrderingUnavailable, new Dictionary<string, string[]> { ["ordering"] = [.. state.Blockers] });
-        destination = state.Destinations.FirstOrDefault(d => d.AreaId == areaId);
-        return destination is null ? ApiFailure.Field(ApiProblems.OrderingUnavailable, "destinationAreaId", "destination_not_orderable") : null;
+        if (orderIds.Length == 0) return [];
+        var rows = await (from a in db.Set<OrderAssignment>().AsNoTracking()
+                          join p in db.Set<UserProfile>().AsNoTracking() on a.CaptainUserId equals p.UserId into profiles
+                          from p in profiles.DefaultIfEmpty()
+                          where orderIds.Contains(a.OrderId) && a.EndedAt == null
+                          select new { a.OrderId, FullName = p != null ? p.FullName : null }).ToListAsync(ct);
+        return rows.ToDictionary(r => r.OrderId, r => FirstName(r.FullName));
     }
 
-    private static MerchantOrderDto ToMerchantDto(Order o) => new(
-        o.Id, OrderReferences.Format(o.OrderNumber), o.Status, o.OrderKind, o.DestinationAreaId, o.DestinationLabelSnapshot,
-        o.CustomerName, o.CustomerPhone, o.DeliveryNotes, o.DeliveryFeeFils, o.GoodsAmountFils, o.CreatedAt);
+    private static string? FirstName(string? fullName) =>
+        string.IsNullOrWhiteSpace(fullName) ? null : fullName.Trim().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)[0];
 }
 
 /// <summary>
 /// The assigned Captain's order details (Slice B). Readable only while the caller holds the order's
-/// active assignment; otherwise the order is "not found", whichever identifier is used. No route
-/// creates assignments yet: dispatch arrives in a later slice.
+/// active assignment; otherwise the order is "not found", whichever identifier is used. Assignments
+/// are created by accepting a private offer (Slice C1, <c>CaptainOfferEndpoints</c>).
 /// </summary>
 public static class CaptainOrderEndpoints
 {
@@ -226,12 +297,83 @@ public static class CaptainOrderEndpoints
         var order = await OrderLookup.ByReference(db.Set<Order>().AsNoTracking(), id, number)
             .Where(o => db.Set<OrderAssignment>().Any(a => a.OrderId == o.Id && a.CaptainUserId == captainId && a.EndedAt == null))
             .SingleOrDefaultAsync(ct);
-        if (order is null) return ApiProblems.Result(ApiProblems.NotFound, http);
-        return TypedResults.Ok(new CaptainOrderDto(
-            order.Id, OrderReferences.Format(order.OrderNumber), order.Status, order.MerchantNameSnapshot,
-            new OrderPickupDto(order.PickupPointSnapshot.Y, order.PickupPointSnapshot.X), order.DestinationLabelSnapshot,
-            order.CustomerName, order.CustomerPhone, order.DeliveryNotes, order.DeliveryFeeFils, order.GoodsAmountFils, order.CreatedAt));
+        return order is null ? ApiProblems.Result(ApiProblems.NotFound, http) : TypedResults.Ok(ToCaptainDto(order));
     }
+
+    /// <summary>
+    /// The assigned Captain's view of an order; shared by this route, acceptance and the active-order read.
+    /// Callers pass only orders the Captain currently holds; the exact external destination is added here
+    /// only after pickup (D-A116).
+    /// </summary>
+    public static CaptainOrderDto ToCaptainDto(Order order) => new(
+        order.Id, OrderReferences.Format(order.OrderNumber), order.Status, order.MerchantNameSnapshot,
+        new OrderPickupDto(order.PickupPointSnapshot.Y, order.PickupPointSnapshot.X), order.DestinationLabelSnapshot,
+        order.CustomerName, order.CustomerPhone, order.DeliveryNotes, order.DeliveryFeeFils, order.GoodsAmountFils, order.CreatedAt,
+        order.PickupArrivedAt, order.Origin, ExternalDestinationAfterPickup(order));
+
+    /// <summary>
+    /// The replay copy of <see cref="ToCaptainDto"/> kept by Captain commands (acceptance, arrival): no
+    /// customer name, phone, notes, goods amount or exact destination. Those are assignment-only (D-A105,
+    /// D-A116), and a stored response must not keep handing them out after the assignment ends.
+    /// </summary>
+    public static CaptainOrderDto ToStoredCaptainDto(Order order) => ToCaptainDto(order) with
+    {
+        CustomerName = null, CustomerPhone = null, DeliveryNotes = null, GoodsAmountFils = null, ExternalDestination = null,
+    };
+
+    /// <summary>
+    /// The success of a Captain command on <paramref name="order"/>: the full assigned view in the answer and
+    /// <see cref="ToStoredCaptainDto"/> in the replay record.
+    /// </summary>
+    public static CommandSuccess CaptainCommandSuccess(Order order) =>
+        new(StatusCodes.Status200OK, ToCaptainDto(order)) { StoredBody = ToStoredCaptainDto(order) };
+
+    /// <summary>
+    /// The answer to a replay of a Captain command (acceptance, arrival). While <paramref name="captainId"/>
+    /// still holds the order's live assignment: the current authorized view, with the exact destination only
+    /// after pickup (D-A116). Otherwise: <see cref="ToEndedReplayDto"/> of the stored answer. One query reads
+    /// the assignment and the order together. Read-only.
+    /// </summary>
+    public static async Task<object> CaptainReplayBodyAsync(ShahmDbContext db, Guid orderId, Guid captainId, JsonNode? stored, CancellationToken ct)
+    {
+        var order = await db.Set<Order>().AsNoTracking()
+            .Where(o => o.Id == orderId && db.Set<OrderAssignment>().Any(a => a.OrderId == o.Id && a.CaptainUserId == captainId && a.EndedAt == null))
+            .SingleOrDefaultAsync(ct);
+        return order is null ? ToEndedReplayDto(stored) : ToCaptainDto(order);
+    }
+
+    /// <summary>
+    /// The only fields a replay takes from a stored Captain answer once the assignment has ended. Anything
+    /// else in the payload is dropped on reading. That covers records written before
+    /// <see cref="ToStoredCaptainDto"/> existed, which still hold the customer's data. <c>Origin</c> is
+    /// absent from records older than R7, when every order came from the Merchant portal.
+    /// </summary>
+    private sealed record EndedReplayFields(
+        Guid OrderId, string OrderNumber, string Status, string StoreName, OrderPickupDto Pickup, string DestinationLabel,
+        long DeliveryFeeFils, DateTimeOffset CreatedAt, DateTimeOffset? PickupArrivedAt, string? Origin);
+
+    /// <summary>
+    /// The stored answer rebuilt from <see cref="EndedReplayFields"/>, in the same response shape with every
+    /// assignment-only field null. It describes the original operation (status, first arrival time), not the
+    /// order's later progress, which the former Captain may not read.
+    /// </summary>
+    private static CaptainOrderDto ToEndedReplayDto(JsonNode? stored)
+    {
+        var f = stored.Deserialize<EndedReplayFields>(JsonSerializerOptions.Web)
+            ?? throw new InvalidOperationException("The stored Captain command answer has no body.");
+        return new CaptainOrderDto(
+            f.OrderId, f.OrderNumber, f.Status, f.StoreName, f.Pickup, f.DestinationLabel,
+            CustomerName: null, CustomerPhone: null, DeliveryNotes: null, f.DeliveryFeeFils, GoodsAmountFils: null, f.CreatedAt,
+            f.PickupArrivedAt, f.Origin ?? OrderOrigins.MerchantPortal, ExternalDestination: null);
+    }
+
+    /// <summary>The statuses after pickup in which the exact external destination is released (D-A116).</summary>
+    public static readonly IReadOnlyList<string> DestinationReleaseStatuses = [OrderStatuses.PickedUp, OrderStatuses.OnTheWay];
+
+    private static CaptainExternalDestinationDto? ExternalDestinationAfterPickup(Order order) =>
+        order is { Origin: OrderOrigins.AdminExternal, DestinationPoint: { } point } && DestinationReleaseStatuses.Contains(order.Status)
+            ? new CaptainExternalDestinationDto(point.Y, point.X, order.DestinationAddressText, order.DestinationBuildingDetails)
+            : null;
 }
 
 /// <summary>Filters orders by the identifier parsed with <see cref="OrderReferences.TryParse"/>.</summary>

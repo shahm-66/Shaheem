@@ -53,7 +53,7 @@ export function createAuthApi(transport: ApiTransport) {
   return {
     /** `POST /auth/login`. The password is sent exactly as typed and never kept. */
     async login(username: string, password: string, clientType: BrowserClientType): Promise<ApiResult<BrowserTokensDto>> {
-      return typed(await transport.send('/auth/login', { method: 'POST', body: { username, password, clientType } }), parseBrowserTokens);
+      return typed(await transport.send('/auth/login', { method: 'POST', body: { username, password, clientType }, carriesPassword: true }), parseBrowserTokens);
     },
     /** `POST /auth/refresh` with the cookie and the CSRF header; no body. */
     async refresh(): Promise<ApiResult<BrowserTokensDto>> {

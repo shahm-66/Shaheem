@@ -3,7 +3,11 @@ using System.Text.Json.Serialization;
 namespace Shahm.Modules.Identity.Features.Sessions;
 
 /// <summary>Sign-in body. <c>clientType</c> selects the portal; it is validated against the account's role.</summary>
-public sealed record LoginRequest(string? Username, string? Password, string? ClientType);
+public sealed record LoginRequest(string? Username, string? Password, string? ClientType)
+{
+    /// <summary>Records print every property by default; a password must never reach a log that way.</summary>
+    public override string ToString() => nameof(LoginRequest);
+}
 
 /// <summary>Native (Captain app) refresh body. Browsers send no body and use the refresh cookie instead.</summary>
 public sealed record RefreshRequest(string? RefreshToken);

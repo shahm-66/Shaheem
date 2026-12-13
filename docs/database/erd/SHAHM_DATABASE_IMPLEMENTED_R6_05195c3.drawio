@@ -1,0 +1,1483 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="generated" version="24.0.0">
+  <diagram id="implemented-r6-05195c3" name="Implemented R1–R6 · 05195c3">
+    <mxGraphModel dx="1600" dy="1000" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="t2" value="auth.users" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeLast=0;collapsible=1;marginBottom=0;fillColor=#dae8fc;strokeColor=#666666;rounded=0;" vertex="1" parent="1">
+          <mxGeometry x="40" y="40" width="300" height="336" as="geometry" />
+        </mxCell>
+        <mxCell id="t2c0" value="PK id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;fontStyle=1;" vertex="1" parent="t2">
+          <mxGeometry y="28" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t2c1" value="is_active : boolean NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t2">
+          <mxGeometry y="50" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t2c2" value="created_at : timestamptz NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t2">
+          <mxGeometry y="72" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t2c3" value="updated_at : timestamptz NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t2">
+          <mxGeometry y="94" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t2c4" value="FK created_by_user_id : uuid" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t2">
+          <mxGeometry y="116" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t2c5" value="username : varchar(30) NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t2">
+          <mxGeometry y="138" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t2c6" value="normalized_username : varchar(30) NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t2">
+          <mxGeometry y="160" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t2c7" value="password_hash : text NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t2">
+          <mxGeometry y="182" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t2c8" value="security_stamp : text" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t2">
+          <mxGeometry y="204" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t2c9" value="concurrency_stamp : text" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t2">
+          <mxGeometry y="226" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t2c10" value="lockout_end : timestamptz" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t2">
+          <mxGeometry y="248" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t2c11" value="lockout_enabled : boolean NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t2">
+          <mxGeometry y="270" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t2c12" value="access_failed_count : integer NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t2">
+          <mxGeometry y="292" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t2c13" value="user_number : bigint NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t2">
+          <mxGeometry y="314" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t3" value="auth.roles" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeLast=0;collapsible=1;marginBottom=0;fillColor=#dae8fc;strokeColor=#666666;rounded=0;" vertex="1" parent="1">
+          <mxGeometry x="40" y="466" width="300" height="116" as="geometry" />
+        </mxCell>
+        <mxCell id="t3c0" value="PK id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;fontStyle=1;" vertex="1" parent="t3">
+          <mxGeometry y="28" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t3c1" value="name : varchar(50) NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t3">
+          <mxGeometry y="50" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t3c2" value="normalized_name : varchar(50) NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t3">
+          <mxGeometry y="72" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t3c3" value="concurrency_stamp : text" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t3">
+          <mxGeometry y="94" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t4" value="auth.user_roles" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeLast=0;collapsible=1;marginBottom=0;fillColor=#dae8fc;strokeColor=#666666;rounded=0;" vertex="1" parent="1">
+          <mxGeometry x="460" y="466" width="300" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="t4c0" value="PK FK user_id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;fontStyle=1;" vertex="1" parent="t4">
+          <mxGeometry y="28" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t4c1" value="PK FK role_id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;fontStyle=1;" vertex="1" parent="t4">
+          <mxGeometry y="50" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t5" value="auth.username_reservations" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeLast=0;collapsible=1;marginBottom=0;fillColor=#dae8fc;strokeColor=#666666;rounded=0;" vertex="1" parent="1">
+          <mxGeometry x="880" y="466" width="300" height="94" as="geometry" />
+        </mxCell>
+        <mxCell id="t5c0" value="PK normalized_username : varchar(30) NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;fontStyle=1;" vertex="1" parent="t5">
+          <mxGeometry y="28" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t5c1" value="FK user_id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t5">
+          <mxGeometry y="50" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t5c2" value="reserved_at : timestamptz NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t5">
+          <mxGeometry y="72" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t6" value="auth.user_sessions" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeLast=0;collapsible=1;marginBottom=0;fillColor=#dae8fc;strokeColor=#666666;rounded=0;" vertex="1" parent="1">
+          <mxGeometry x="460" y="40" width="300" height="182" as="geometry" />
+        </mxCell>
+        <mxCell id="t6c0" value="PK id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;fontStyle=1;" vertex="1" parent="t6">
+          <mxGeometry y="28" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t6c1" value="FK user_id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t6">
+          <mxGeometry y="50" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t6c2" value="client_type : varchar(20) NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t6">
+          <mxGeometry y="72" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t6c3" value="created_at : timestamptz NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t6">
+          <mxGeometry y="94" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t6c4" value="expires_at : timestamptz NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t6">
+          <mxGeometry y="116" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t6c5" value="revoked_at : timestamptz" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t6">
+          <mxGeometry y="138" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t6c6" value="revocation_reason : varchar(40)" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t6">
+          <mxGeometry y="160" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t7" value="auth.refresh_tokens" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeLast=0;collapsible=1;marginBottom=0;fillColor=#dae8fc;strokeColor=#666666;rounded=0;" vertex="1" parent="1">
+          <mxGeometry x="880" y="40" width="300" height="204" as="geometry" />
+        </mxCell>
+        <mxCell id="t7c0" value="PK id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;fontStyle=1;" vertex="1" parent="t7">
+          <mxGeometry y="28" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t7c1" value="FK session_id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t7">
+          <mxGeometry y="50" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t7c2" value="token_hash : varchar(64) NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t7">
+          <mxGeometry y="72" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t7c3" value="created_at : timestamptz NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t7">
+          <mxGeometry y="94" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t7c4" value="expires_at : timestamptz NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t7">
+          <mxGeometry y="116" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t7c5" value="used_at : timestamptz" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t7">
+          <mxGeometry y="138" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t7c6" value="revoked_at : timestamptz" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t7">
+          <mxGeometry y="160" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t7c7" value="FK replaced_by_token_id : uuid" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t7">
+          <mxGeometry y="182" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t8" value="auth.user_claims" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeLast=0;collapsible=1;marginBottom=0;fillColor=#dae8fc;strokeColor=#666666;rounded=0;" vertex="1" parent="1">
+          <mxGeometry x="40" y="1098" width="300" height="116" as="geometry" />
+        </mxCell>
+        <mxCell id="t8c0" value="PK id : integer NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;fontStyle=1;" vertex="1" parent="t8">
+          <mxGeometry y="28" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t8c1" value="FK user_id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t8">
+          <mxGeometry y="50" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t8c2" value="claim_type : text" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t8">
+          <mxGeometry y="72" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t8c3" value="claim_value : text" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t8">
+          <mxGeometry y="94" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t9" value="auth.user_logins" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeLast=0;collapsible=1;marginBottom=0;fillColor=#dae8fc;strokeColor=#666666;rounded=0;" vertex="1" parent="1">
+          <mxGeometry x="460" y="1098" width="300" height="116" as="geometry" />
+        </mxCell>
+        <mxCell id="t9c0" value="PK login_provider : text NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;fontStyle=1;" vertex="1" parent="t9">
+          <mxGeometry y="28" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t9c1" value="PK provider_key : text NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;fontStyle=1;" vertex="1" parent="t9">
+          <mxGeometry y="50" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t9c2" value="provider_display_name : text" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t9">
+          <mxGeometry y="72" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t9c3" value="FK user_id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t9">
+          <mxGeometry y="94" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t10" value="auth.user_tokens" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeLast=0;collapsible=1;marginBottom=0;fillColor=#dae8fc;strokeColor=#666666;rounded=0;" vertex="1" parent="1">
+          <mxGeometry x="880" y="1098" width="300" height="116" as="geometry" />
+        </mxCell>
+        <mxCell id="t10c0" value="PK FK user_id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;fontStyle=1;" vertex="1" parent="t10">
+          <mxGeometry y="28" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t10c1" value="PK login_provider : text NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;fontStyle=1;" vertex="1" parent="t10">
+          <mxGeometry y="50" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t10c2" value="PK name : text NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;fontStyle=1;" vertex="1" parent="t10">
+          <mxGeometry y="72" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t10c3" value="value : text" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t10">
+          <mxGeometry y="94" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t11" value="auth.role_claims" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeLast=0;collapsible=1;marginBottom=0;fillColor=#dae8fc;strokeColor=#666666;rounded=0;" vertex="1" parent="1">
+          <mxGeometry x="1300" y="1098" width="300" height="116" as="geometry" />
+        </mxCell>
+        <mxCell id="t11c0" value="PK id : integer NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;fontStyle=1;" vertex="1" parent="t11">
+          <mxGeometry y="28" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t11c1" value="FK role_id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t11">
+          <mxGeometry y="50" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t11c2" value="claim_type : text" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t11">
+          <mxGeometry y="72" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t11c3" value="claim_value : text" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t11">
+          <mxGeometry y="94" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t12" value="accounts.user_profiles" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeLast=0;collapsible=1;marginBottom=0;fillColor=#d5e8d4;strokeColor=#666666;rounded=0;" vertex="1" parent="1">
+          <mxGeometry x="40" y="804" width="300" height="94" as="geometry" />
+        </mxCell>
+        <mxCell id="t12c0" value="PK FK user_id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;fontStyle=1;" vertex="1" parent="t12">
+          <mxGeometry y="28" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t12c1" value="full_name : varchar(100)" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t12">
+          <mxGeometry y="50" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t12c2" value="updated_at : timestamptz NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t12">
+          <mxGeometry y="72" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t13" value="accounts.captains" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeLast=0;collapsible=1;marginBottom=0;fillColor=#d5e8d4;strokeColor=#666666;rounded=0;" vertex="1" parent="1">
+          <mxGeometry x="460" y="804" width="300" height="204" as="geometry" />
+        </mxCell>
+        <mxCell id="t13c0" value="PK FK user_id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;fontStyle=1;" vertex="1" parent="t13">
+          <mxGeometry y="28" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t13c1" value="phone_number : varchar(10) NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t13">
+          <mxGeometry y="50" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t13c2" value="created_at : timestamptz NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t13">
+          <mxGeometry y="72" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t13c3" value="updated_at : timestamptz NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t13">
+          <mxGeometry y="94" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t13c4" value="admin_rating : numeric(3,2)" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t13">
+          <mxGeometry y="116" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t13c5" value="FK rated_by_user_id : uuid" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t13">
+          <mxGeometry y="138" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t13c6" value="rated_at : timestamptz" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t13">
+          <mxGeometry y="160" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t13c7" value="admin_notes : text" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t13">
+          <mxGeometry y="182" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t14" value="finance.wallets" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeLast=0;collapsible=1;marginBottom=0;fillColor=#fff2cc;strokeColor=#666666;rounded=0;" vertex="1" parent="1">
+          <mxGeometry x="880" y="804" width="300" height="138" as="geometry" />
+        </mxCell>
+        <mxCell id="t14c0" value="PK id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;fontStyle=1;" vertex="1" parent="t14">
+          <mxGeometry y="28" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t14c1" value="FK captain_user_id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t14">
+          <mxGeometry y="50" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t14c2" value="balance_fils : bigint NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t14">
+          <mxGeometry y="72" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t14c3" value="created_at : timestamptz NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t14">
+          <mxGeometry y="94" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t14c4" value="updated_at : timestamptz NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t14">
+          <mxGeometry y="116" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t15" value="tracking.captain_availability" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeLast=0;collapsible=1;marginBottom=0;fillColor=#e1d5e7;strokeColor=#666666;rounded=0;" vertex="1" parent="1">
+          <mxGeometry x="1300" y="804" width="300" height="116" as="geometry" />
+        </mxCell>
+        <mxCell id="t15c0" value="PK FK captain_user_id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;fontStyle=1;" vertex="1" parent="t15">
+          <mxGeometry y="28" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t15c1" value="is_available : boolean NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t15">
+          <mxGeometry y="50" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t15c2" value="changed_at : timestamptz NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t15">
+          <mxGeometry y="72" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t15c3" value="FK changed_by_user_id : uuid" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t15">
+          <mxGeometry y="94" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t16" value="system.idempotency_records" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeLast=0;collapsible=1;marginBottom=0;fillColor=#f5f5f5;strokeColor=#666666;rounded=0;" vertex="1" parent="1">
+          <mxGeometry x="1300" y="466" width="300" height="248" as="geometry" />
+        </mxCell>
+        <mxCell id="t16c0" value="PK id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;fontStyle=1;" vertex="1" parent="t16">
+          <mxGeometry y="28" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t16c1" value="FK actor_user_id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t16">
+          <mxGeometry y="50" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t16c2" value="operation_key : varchar(64) NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t16">
+          <mxGeometry y="72" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t16c3" value="command_type : varchar(64) NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t16">
+          <mxGeometry y="94" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t16c4" value="request_fingerprint : varchar(64) NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t16">
+          <mxGeometry y="116" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t16c5" value="processing_state : varchar(16) NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t16">
+          <mxGeometry y="138" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t16c6" value="created_at : timestamptz NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t16">
+          <mxGeometry y="160" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t16c7" value="completed_at : timestamptz" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t16">
+          <mxGeometry y="182" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t16c8" value="response_code : smallint" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t16">
+          <mxGeometry y="204" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t16c9" value="response_payload : jsonb" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t16">
+          <mxGeometry y="226" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t17" value="system.audit_events" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeLast=0;collapsible=1;marginBottom=0;fillColor=#f5f5f5;strokeColor=#666666;rounded=0;" vertex="1" parent="1">
+          <mxGeometry x="1300" y="40" width="300" height="270" as="geometry" />
+        </mxCell>
+        <mxCell id="t17c0" value="PK id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;fontStyle=1;" vertex="1" parent="t17">
+          <mxGeometry y="28" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t17c1" value="FK actor_user_id : uuid" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t17">
+          <mxGeometry y="50" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t17c2" value="FK subject_user_id : uuid" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t17">
+          <mxGeometry y="72" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t17c3" value="FK session_id : uuid" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t17">
+          <mxGeometry y="94" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t17c4" value="event_type : varchar(64) NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t17">
+          <mxGeometry y="116" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t17c5" value="resource_type : varchar(64)" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t17">
+          <mxGeometry y="138" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t17c6" value="resource_id : varchar(64)" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t17">
+          <mxGeometry y="160" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t17c7" value="outcome : varchar(32) NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t17">
+          <mxGeometry y="182" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t17c8" value="occurred_at : timestamptz NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t17">
+          <mxGeometry y="204" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t17c9" value="reason : varchar(200)" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t17">
+          <mxGeometry y="226" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t17c10" value="changes : jsonb" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t17">
+          <mxGeometry y="248" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t18" value="reference.governorates" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeLast=0;collapsible=1;marginBottom=0;fillColor=#ffe6cc;strokeColor=#666666;rounded=0;" vertex="1" parent="1">
+          <mxGeometry x="40" y="1304" width="300" height="160" as="geometry" />
+        </mxCell>
+        <mxCell id="t18c0" value="PK id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;fontStyle=1;" vertex="1" parent="t18">
+          <mxGeometry y="28" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t18c1" value="name_ar : varchar(100) NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t18">
+          <mxGeometry y="50" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t18c2" value="name_en : varchar(100)" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t18">
+          <mxGeometry y="72" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t18c3" value="is_active : boolean NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t18">
+          <mxGeometry y="94" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t18c4" value="created_at : timestamptz NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t18">
+          <mxGeometry y="116" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t18c5" value="updated_at : timestamptz NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t18">
+          <mxGeometry y="138" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t19" value="reference.areas" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeLast=0;collapsible=1;marginBottom=0;fillColor=#ffe6cc;strokeColor=#666666;rounded=0;" vertex="1" parent="1">
+          <mxGeometry x="460" y="1304" width="300" height="270" as="geometry" />
+        </mxCell>
+        <mxCell id="t19c0" value="PK id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;fontStyle=1;" vertex="1" parent="t19">
+          <mxGeometry y="28" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t19c1" value="FK governorate_id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t19">
+          <mxGeometry y="50" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t19c2" value="FK parent_area_id : uuid" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t19">
+          <mxGeometry y="72" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t19c3" value="name_ar : varchar(100) NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t19">
+          <mxGeometry y="94" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t19c4" value="normalized_name : text GENERATED NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t19">
+          <mxGeometry y="116" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t19c5" value="name_en : varchar(100)" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t19">
+          <mxGeometry y="138" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t19c6" value="is_active : boolean NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t19">
+          <mxGeometry y="160" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t19c7" value="aliases : text[] NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t19">
+          <mxGeometry y="182" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t19c8" value="admin_notes : varchar(1000)" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t19">
+          <mxGeometry y="204" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t19c9" value="created_at : timestamptz NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t19">
+          <mxGeometry y="226" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t19c10" value="updated_at : timestamptz NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t19">
+          <mxGeometry y="248" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t20" value="reference.merchant_categories" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeLast=0;collapsible=1;marginBottom=0;fillColor=#ffe6cc;strokeColor=#666666;rounded=0;" vertex="1" parent="1">
+          <mxGeometry x="880" y="1304" width="300" height="116" as="geometry" />
+        </mxCell>
+        <mxCell id="t20c0" value="PK code : varchar(40) NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;fontStyle=1;" vertex="1" parent="t20">
+          <mxGeometry y="28" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t20c1" value="name_ar : varchar(100) NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t20">
+          <mxGeometry y="50" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t20c2" value="sort_order : integer NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t20">
+          <mxGeometry y="72" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t20c3" value="is_selectable : boolean NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t20">
+          <mxGeometry y="94" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t21" value="accounts.merchants" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeLast=0;collapsible=1;marginBottom=0;fillColor=#d5e8d4;strokeColor=#666666;rounded=0;" vertex="1" parent="1">
+          <mxGeometry x="40" y="1664" width="300" height="226" as="geometry" />
+        </mxCell>
+        <mxCell id="t21c0" value="PK id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;fontStyle=1;" vertex="1" parent="t21">
+          <mxGeometry y="28" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t21c1" value="FK user_id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t21">
+          <mxGeometry y="50" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t21c2" value="store_name : varchar(100) NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t21">
+          <mxGeometry y="72" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t21c3" value="FK category_code : varchar(40)" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t21">
+          <mxGeometry y="94" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t21c4" value="store_phone_number : varchar(10) NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t21">
+          <mxGeometry y="116" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t21c5" value="is_active : boolean NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t21">
+          <mxGeometry y="138" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t21c6" value="created_at : timestamptz NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t21">
+          <mxGeometry y="160" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t21c7" value="updated_at : timestamptz NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t21">
+          <mxGeometry y="182" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t21c8" value="FK created_by_user_id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t21">
+          <mxGeometry y="204" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t22" value="accounts.merchant_pickup_locations" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeLast=0;collapsible=1;marginBottom=0;fillColor=#d5e8d4;strokeColor=#666666;rounded=0;" vertex="1" parent="1">
+          <mxGeometry x="460" y="1664" width="300" height="204" as="geometry" />
+        </mxCell>
+        <mxCell id="t22c0" value="PK id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;fontStyle=1;" vertex="1" parent="t22">
+          <mxGeometry y="28" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t22c1" value="FK merchant_id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t22">
+          <mxGeometry y="50" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t22c2" value="FK area_id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t22">
+          <mxGeometry y="72" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t22c3" value="pickup_point : geography(Point,4326) NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t22">
+          <mxGeometry y="94" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t22c4" value="is_active : boolean NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t22">
+          <mxGeometry y="116" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t22c5" value="created_at : timestamptz NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t22">
+          <mxGeometry y="138" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t22c6" value="updated_at : timestamptz NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t22">
+          <mxGeometry y="160" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t22c7" value="FK updated_by_user_id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t22">
+          <mxGeometry y="182" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t23" value="pricing.merchant_area_prices" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeLast=0;collapsible=1;marginBottom=0;fillColor=#f8cecc;strokeColor=#666666;rounded=0;" vertex="1" parent="1">
+          <mxGeometry x="880" y="1664" width="300" height="160" as="geometry" />
+        </mxCell>
+        <mxCell id="t23c0" value="PK FK merchant_id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;fontStyle=1;" vertex="1" parent="t23">
+          <mxGeometry y="28" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t23c1" value="PK FK area_id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;fontStyle=1;" vertex="1" parent="t23">
+          <mxGeometry y="50" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t23c2" value="delivery_fee_fils : bigint NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t23">
+          <mxGeometry y="72" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t23c3" value="is_active : boolean NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t23">
+          <mxGeometry y="94" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t23c4" value="updated_at : timestamptz NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t23">
+          <mxGeometry y="116" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t23c5" value="FK updated_by_user_id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t23">
+          <mxGeometry y="138" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t24" value="pricing.merchant_area_coverage" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeLast=0;collapsible=1;marginBottom=0;fillColor=#f8cecc;strokeColor=#666666;rounded=0;" vertex="1" parent="1">
+          <mxGeometry x="1300" y="1664" width="300" height="116" as="geometry" />
+        </mxCell>
+        <mxCell id="t24c0" value="PK FK merchant_id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;fontStyle=1;" vertex="1" parent="t24">
+          <mxGeometry y="28" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t24c1" value="PK FK area_id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;fontStyle=1;" vertex="1" parent="t24">
+          <mxGeometry y="50" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t24c2" value="enabled_at : timestamptz NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t24">
+          <mxGeometry y="72" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t24c3" value="FK enabled_by_user_id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t24">
+          <mxGeometry y="94" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t25" value="accounts.captain_registration_requests" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeLast=0;collapsible=1;marginBottom=0;fillColor=#d5e8d4;strokeColor=#666666;rounded=0;" vertex="1" parent="1">
+          <mxGeometry x="40" y="1980" width="300" height="270" as="geometry" />
+        </mxCell>
+        <mxCell id="t25c0" value="PK id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;fontStyle=1;" vertex="1" parent="t25">
+          <mxGeometry y="28" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t25c1" value="FK user_id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t25">
+          <mxGeometry y="50" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t25c2" value="full_name : varchar(100) NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t25">
+          <mxGeometry y="72" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t25c3" value="phone_number : varchar(10) NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t25">
+          <mxGeometry y="94" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t25c4" value="status : varchar(16) NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t25">
+          <mxGeometry y="116" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t25c5" value="submitted_at : timestamptz NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t25">
+          <mxGeometry y="138" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t25c6" value="FK reviewed_by_user_id : uuid" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t25">
+          <mxGeometry y="160" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t25c7" value="decided_at : timestamptz" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t25">
+          <mxGeometry y="182" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t25c8" value="submission_operation_id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t25">
+          <mxGeometry y="204" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t25c9" value="submission_fingerprint : varchar(64) NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t25">
+          <mxGeometry y="226" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t25c10" value="proof_digest : varchar(64) NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t25">
+          <mxGeometry y="248" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t26" value="orders.delivery_quotes" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeLast=0;collapsible=1;marginBottom=0;fillColor=#b1ddf0;strokeColor=#666666;rounded=0;" vertex="1" parent="1">
+          <mxGeometry x="40" y="2340" width="300" height="182" as="geometry" />
+        </mxCell>
+        <mxCell id="t26c0" value="PK id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;fontStyle=1;" vertex="1" parent="t26">
+          <mxGeometry y="28" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t26c1" value="FK merchant_id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t26">
+          <mxGeometry y="50" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t26c2" value="FK destination_area_id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t26">
+          <mxGeometry y="72" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t26c3" value="delivery_fee_fils : bigint NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t26">
+          <mxGeometry y="94" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t26c4" value="FK created_by_user_id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t26">
+          <mxGeometry y="116" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t26c5" value="created_at : timestamptz NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t26">
+          <mxGeometry y="138" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t26c6" value="expires_at : timestamptz NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t26">
+          <mxGeometry y="160" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t27" value="orders.orders" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeLast=0;collapsible=1;marginBottom=0;fillColor=#b1ddf0;strokeColor=#666666;rounded=0;" vertex="1" parent="1">
+          <mxGeometry x="460" y="2340" width="300" height="446" as="geometry" />
+        </mxCell>
+        <mxCell id="t27c0" value="PK id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;fontStyle=1;" vertex="1" parent="t27">
+          <mxGeometry y="28" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t27c1" value="order_number : bigint NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t27">
+          <mxGeometry y="50" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t27c2" value="FK merchant_id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t27">
+          <mxGeometry y="72" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t27c3" value="FK created_by_user_id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t27">
+          <mxGeometry y="94" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t27c4" value="FK pickup_location_id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t27">
+          <mxGeometry y="116" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t27c5" value="FK destination_area_id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t27">
+          <mxGeometry y="138" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t27c6" value="FK quote_id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t27">
+          <mxGeometry y="160" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t27c7" value="order_kind : varchar(20) NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t27">
+          <mxGeometry y="182" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t27c8" value="status : varchar(30) NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t27">
+          <mxGeometry y="204" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t27c9" value="merchant_name_snapshot : varchar(100) NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t27">
+          <mxGeometry y="226" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t27c10" value="pickup_point_snapshot : geography(Point,4326) NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t27">
+          <mxGeometry y="248" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t27c11" value="destination_label_snapshot : text NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t27">
+          <mxGeometry y="270" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t27c12" value="customer_name : varchar(100)" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t27">
+          <mxGeometry y="292" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t27c13" value="customer_phone : varchar(10)" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t27">
+          <mxGeometry y="314" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t27c14" value="delivery_notes : varchar(500)" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t27">
+          <mxGeometry y="336" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t27c15" value="delivery_fee_fils : bigint NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t27">
+          <mxGeometry y="358" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t27c16" value="goods_amount_fils : bigint" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t27">
+          <mxGeometry y="380" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t27c17" value="created_at : timestamptz NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t27">
+          <mxGeometry y="402" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t27c18" value="updated_at : timestamptz NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t27">
+          <mxGeometry y="424" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t28" value="orders.order_assignments" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeLast=0;collapsible=1;marginBottom=0;fillColor=#b1ddf0;strokeColor=#666666;rounded=0;" vertex="1" parent="1">
+          <mxGeometry x="880" y="2340" width="300" height="138" as="geometry" />
+        </mxCell>
+        <mxCell id="t28c0" value="PK id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;fontStyle=1;" vertex="1" parent="t28">
+          <mxGeometry y="28" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t28c1" value="FK order_id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t28">
+          <mxGeometry y="50" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t28c2" value="FK captain_user_id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t28">
+          <mxGeometry y="72" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t28c3" value="assigned_at : timestamptz NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t28">
+          <mxGeometry y="94" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t28c4" value="ended_at : timestamptz" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t28">
+          <mxGeometry y="116" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t29" value="finance.wallet_recharges" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeLast=0;collapsible=1;marginBottom=0;fillColor=#fff2cc;strokeColor=#666666;rounded=0;" vertex="1" parent="1">
+          <mxGeometry x="40" y="2876" width="300" height="182" as="geometry" />
+        </mxCell>
+        <mxCell id="t29c0" value="PK id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;fontStyle=1;" vertex="1" parent="t29">
+          <mxGeometry y="28" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t29c1" value="FK wallet_id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t29">
+          <mxGeometry y="50" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t29c2" value="amount_fils : bigint NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t29">
+          <mxGeometry y="72" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t29c3" value="transfer_method : varchar(32)" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t29">
+          <mxGeometry y="94" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t29c4" value="external_reference : varchar(100)" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t29">
+          <mxGeometry y="116" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t29c5" value="FK confirmed_by_user_id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t29">
+          <mxGeometry y="138" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t29c6" value="confirmed_at : timestamptz NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t29">
+          <mxGeometry y="160" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t30" value="finance.wallet_entries" style="swimlane;fontStyle=1;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeLast=0;collapsible=1;marginBottom=0;fillColor=#fff2cc;strokeColor=#666666;rounded=0;" vertex="1" parent="1">
+          <mxGeometry x="460" y="2876" width="300" height="248" as="geometry" />
+        </mxCell>
+        <mxCell id="t30c0" value="PK id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;fontStyle=1;" vertex="1" parent="t30">
+          <mxGeometry y="28" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t30c1" value="FK wallet_id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t30">
+          <mxGeometry y="50" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t30c2" value="entry_type : varchar(32) NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t30">
+          <mxGeometry y="72" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t30c3" value="delta_fils : bigint NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t30">
+          <mxGeometry y="94" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t30c4" value="FK order_id : uuid" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t30">
+          <mxGeometry y="116" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t30c5" value="FK recharge_id : uuid" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t30">
+          <mxGeometry y="138" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t30c6" value="financial_effect_id : uuid NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t30">
+          <mxGeometry y="160" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t30c7" value="FK actor_user_id : uuid" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t30">
+          <mxGeometry y="182" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t30c8" value="reason : varchar(500)" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t30">
+          <mxGeometry y="204" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="t30c9" value="created_at : timestamptz NOT NULL" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=6;overflow=hidden;rotatable=0;" vertex="1" parent="t30">
+          <mxGeometry y="226" width="300" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="e0" value="fk_areas_governorate" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t19" target="t18">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e1" value="fk_areas_parent_within_governorate" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t19" target="t19">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" value="fk_audit_events_actor" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t17" target="t2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" value="fk_audit_events_session" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t17" target="t6">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" value="fk_audit_events_subject" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t17" target="t2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e5" value="fk_captain_availability_captain" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t15" target="t13">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e6" value="fk_captain_availability_changed_by" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t15" target="t2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e7" value="fk_captain_registration_reviewer" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t25" target="t2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e8" value="fk_captain_registration_user" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t25" target="t2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e9" value="fk_captains_profile" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t13" target="t12">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e10" value="fk_captains_rated_by" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t13" target="t2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e11" value="fk_delivery_quotes_created_by" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t26" target="t2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e12" value="fk_delivery_quotes_destination_area" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t26" target="t19">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e13" value="fk_delivery_quotes_merchant" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t26" target="t21">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e14" value="fk_idempotency_records_actor" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t16" target="t2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e15" value="fk_merchant_area_coverage_area" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t24" target="t19">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e16" value="fk_merchant_area_coverage_enabled_by" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t24" target="t2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e17" value="fk_merchant_area_coverage_merchant" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t24" target="t21">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e18" value="fk_merchant_area_prices_area" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t23" target="t19">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e19" value="fk_merchant_area_prices_merchant" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t23" target="t21">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e20" value="fk_merchant_area_prices_updated_by" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t23" target="t2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e21" value="fk_merchant_pickups_area" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t22" target="t19">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e22" value="fk_merchant_pickups_merchant" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t22" target="t21">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e23" value="fk_merchant_pickups_updated_by" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t22" target="t2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e24" value="fk_merchants_category" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t21" target="t20">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e25" value="fk_merchants_created_by" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t21" target="t2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e26" value="fk_merchants_user" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t21" target="t2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e27" value="fk_order_assignments_captain" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t28" target="t13">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e28" value="fk_order_assignments_order" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t28" target="t27">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e29" value="fk_orders_created_by" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t27" target="t2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e30" value="fk_orders_destination_area" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t27" target="t19">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e31" value="fk_orders_merchant" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t27" target="t21">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e32" value="fk_orders_pickup_location" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t27" target="t22">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e33" value="fk_orders_quote" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t27" target="t26">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e34" value="fk_refresh_tokens_replaced_by" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t7" target="t7">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e35" value="fk_refresh_tokens_session" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t7" target="t6">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e36" value="fk_role_claims_role" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t11" target="t3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e37" value="fk_user_claims_user" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t8" target="t2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e38" value="fk_user_logins_user" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t9" target="t2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e39" value="fk_user_profiles_user" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t12" target="t2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e40" value="fk_user_roles_role" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t4" target="t3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e41" value="fk_user_roles_user" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t4" target="t2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e42" value="fk_user_sessions_user" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t6" target="t2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e43" value="fk_user_tokens_user" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t10" target="t2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e44" value="fk_username_reservations_user" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t5" target="t2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e45" value="fk_users_created_by" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t2" target="t2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e46" value="fk_wallet_entries_actor" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t30" target="t2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e47" value="fk_wallet_entries_order" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t30" target="t27">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e48" value="fk_wallet_entries_recharge" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t30" target="t29">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e49" value="fk_wallet_entries_wallet" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t30" target="t14">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e50" value="fk_wallet_recharges_confirmed_by" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t29" target="t2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e51" value="fk_wallet_recharges_wallet" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t29" target="t14">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e52" value="fk_wallets_captain" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=ERmandOne;startArrow=ERmany;fontSize=9;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="t14" target="t13">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <object id="catalog-constraints" label="Constraints → 22 UNIQUE · 51 CHECK" link="data:page/id,implemented-r6-05195c3-constraints">
+          <mxCell vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=13;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+            <mxGeometry as="geometry" x="40" y="-55" width="300" height="38" />
+          </mxCell>
+        </object>
+        <mxCell id="catalog-key" value="PK = primary key · FK = foreign key · columns without NOT NULL are nullable" vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=10;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=14;">
+          <mxGeometry as="geometry" x="370" y="-55" width="890" height="38" />
+        </mxCell>
+        <object id="constraints-t2" label="2 UNIQUE · 3 CHECK →" link="data:page/id,implemented-r6-05195c3-constraints-auth" catalogTable="auth.users">
+          <mxCell vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=13;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+            <mxGeometry as="geometry" x="40" y="381" width="300" height="27" />
+          </mxCell>
+        </object>
+        <object id="constraints-t3" label="1 UNIQUE →" link="data:page/id,implemented-r6-05195c3-constraints-auth" catalogTable="auth.roles">
+          <mxCell vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=13;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+            <mxGeometry as="geometry" x="40" y="587" width="300" height="27" />
+          </mxCell>
+        </object>
+        <object id="constraints-t4" label="1 UNIQUE →" link="data:page/id,implemented-r6-05195c3-constraints-auth" catalogTable="auth.user_roles">
+          <mxCell vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=13;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+            <mxGeometry as="geometry" x="460" y="543" width="300" height="27" />
+          </mxCell>
+        </object>
+        <object id="constraints-t5" label="1 CHECK →" link="data:page/id,implemented-r6-05195c3-constraints-auth" catalogTable="auth.username_reservations">
+          <mxCell vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=13;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+            <mxGeometry as="geometry" x="880" y="565" width="300" height="27" />
+          </mxCell>
+        </object>
+        <object id="constraints-t6" label="1 UNIQUE · 3 CHECK →" link="data:page/id,implemented-r6-05195c3-constraints-auth" catalogTable="auth.user_sessions">
+          <mxCell vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=13;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+            <mxGeometry as="geometry" x="460" y="227" width="300" height="27" />
+          </mxCell>
+        </object>
+        <object id="constraints-t7" label="1 UNIQUE · 2 CHECK →" link="data:page/id,implemented-r6-05195c3-constraints-auth" catalogTable="auth.refresh_tokens">
+          <mxCell vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=13;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+            <mxGeometry as="geometry" x="880" y="249" width="300" height="27" />
+          </mxCell>
+        </object>
+        <object id="constraints-t13" label="3 CHECK →" link="data:page/id,implemented-r6-05195c3-constraints-accounts" catalogTable="accounts.captains">
+          <mxCell vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=13;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+            <mxGeometry as="geometry" x="460" y="1013" width="300" height="27" />
+          </mxCell>
+        </object>
+        <object id="constraints-t14" label="1 UNIQUE →" link="data:page/id,implemented-r6-05195c3-constraints-finance" catalogTable="finance.wallets">
+          <mxCell vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=13;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+            <mxGeometry as="geometry" x="880" y="947" width="300" height="27" />
+          </mxCell>
+        </object>
+        <object id="constraints-t16" label="1 UNIQUE · 2 CHECK →" link="data:page/id,implemented-r6-05195c3-constraints-system" catalogTable="system.idempotency_records">
+          <mxCell vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=13;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+            <mxGeometry as="geometry" x="1300" y="719" width="300" height="27" />
+          </mxCell>
+        </object>
+        <object id="constraints-t18" label="1 CHECK →" link="data:page/id,implemented-r6-05195c3-constraints-reference" catalogTable="reference.governorates">
+          <mxCell vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=13;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+            <mxGeometry as="geometry" x="40" y="1469" width="300" height="27" />
+          </mxCell>
+        </object>
+        <object id="constraints-t19" label="2 UNIQUE · 2 CHECK →" link="data:page/id,implemented-r6-05195c3-constraints-reference" catalogTable="reference.areas">
+          <mxCell vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=13;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+            <mxGeometry as="geometry" x="460" y="1579" width="300" height="27" />
+          </mxCell>
+        </object>
+        <object id="constraints-t20" label="1 UNIQUE · 1 CHECK →" link="data:page/id,implemented-r6-05195c3-constraints-reference" catalogTable="reference.merchant_categories">
+          <mxCell vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=13;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+            <mxGeometry as="geometry" x="880" y="1425" width="300" height="27" />
+          </mxCell>
+        </object>
+        <object id="constraints-t21" label="1 UNIQUE · 2 CHECK →" link="data:page/id,implemented-r6-05195c3-constraints-accounts" catalogTable="accounts.merchants">
+          <mxCell vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=13;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+            <mxGeometry as="geometry" x="40" y="1895" width="300" height="27" />
+          </mxCell>
+        </object>
+        <object id="constraints-t22" label="2 UNIQUE · 2 CHECK →" link="data:page/id,implemented-r6-05195c3-constraints-accounts" catalogTable="accounts.merchant_pickup_locations">
+          <mxCell vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=13;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+            <mxGeometry as="geometry" x="460" y="1873" width="300" height="27" />
+          </mxCell>
+        </object>
+        <object id="constraints-t23" label="2 CHECK →" link="data:page/id,implemented-r6-05195c3-constraints-pricing" catalogTable="pricing.merchant_area_prices">
+          <mxCell vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=13;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+            <mxGeometry as="geometry" x="880" y="1829" width="300" height="27" />
+          </mxCell>
+        </object>
+        <object id="constraints-t25" label="2 UNIQUE · 5 CHECK →" link="data:page/id,implemented-r6-05195c3-constraints-accounts" catalogTable="accounts.captain_registration_requests">
+          <mxCell vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=13;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+            <mxGeometry as="geometry" x="40" y="2255" width="300" height="27" />
+          </mxCell>
+        </object>
+        <object id="constraints-t26" label="3 CHECK →" link="data:page/id,implemented-r6-05195c3-constraints-orders" catalogTable="orders.delivery_quotes">
+          <mxCell vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=13;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+            <mxGeometry as="geometry" x="40" y="2527" width="300" height="27" />
+          </mxCell>
+        </object>
+        <object id="constraints-t27" label="2 UNIQUE · 10 CHECK →" link="data:page/id,implemented-r6-05195c3-constraints-orders" catalogTable="orders.orders">
+          <mxCell vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=13;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+            <mxGeometry as="geometry" x="460" y="2791" width="300" height="27" />
+          </mxCell>
+        </object>
+        <object id="constraints-t28" label="1 UNIQUE · 1 CHECK →" link="data:page/id,implemented-r6-05195c3-constraints-orders" catalogTable="orders.order_assignments">
+          <mxCell vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=13;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+            <mxGeometry as="geometry" x="880" y="2483" width="300" height="27" />
+          </mxCell>
+        </object>
+        <object id="constraints-t29" label="3 CHECK →" link="data:page/id,implemented-r6-05195c3-constraints-finance" catalogTable="finance.wallet_recharges">
+          <mxCell vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=13;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+            <mxGeometry as="geometry" x="40" y="3063" width="300" height="27" />
+          </mxCell>
+        </object>
+        <object id="constraints-t30" label="3 UNIQUE · 5 CHECK →" link="data:page/id,implemented-r6-05195c3-constraints-finance" catalogTable="finance.wallet_entries">
+          <mxCell vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=13;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+            <mxGeometry as="geometry" x="460" y="3129" width="300" height="27" />
+          </mxCell>
+        </object>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="implemented-r6-05195c3-constraints" name="Implemented constraints · index">
+    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" page="0" pageWidth="1540" pageHeight="1100" background="#FCFCFA">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="Implemented constraints · index" vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=10;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=28;fontStyle=1;fontColor=#214E36;">
+          <mxGeometry as="geometry" x="40" y="30" width="1130" height="48" />
+        </mxCell>
+        <mxCell id="intro" value="22 UNIQUE constraints/indexes and 51 CHECK constraints from PostgreSQL. Primary keys are shown on the table diagram." vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=10;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=15;fontColor=#475569;">
+          <mxGeometry as="geometry" x="40" y="87" width="1460" height="50" />
+        </mxCell>
+        <object id="master" label="← Tables and FKs" link="data:page/id,implemented-r6-05195c3">
+          <mxCell vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=13;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+            <mxGeometry as="geometry" x="1300" y="37" width="200" height="36" />
+          </mxCell>
+        </object>
+        <object id="schema-accounts" label="accounts · 5 UNIQUE · 12 CHECK →" link="data:page/id,implemented-r6-05195c3-constraints-accounts">
+          <mxCell vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=13;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+            <mxGeometry as="geometry" x="40" y="170" width="714" height="56" />
+          </mxCell>
+        </object>
+        <object id="schema-auth" label="auth · 6 UNIQUE · 9 CHECK →" link="data:page/id,implemented-r6-05195c3-constraints-auth">
+          <mxCell vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=13;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+            <mxGeometry as="geometry" x="784" y="170" width="714" height="56" />
+          </mxCell>
+        </object>
+        <object id="schema-finance" label="finance · 4 UNIQUE · 8 CHECK →" link="data:page/id,implemented-r6-05195c3-constraints-finance">
+          <mxCell vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=13;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+            <mxGeometry as="geometry" x="40" y="245" width="714" height="56" />
+          </mxCell>
+        </object>
+        <object id="schema-orders" label="orders · 3 UNIQUE · 14 CHECK →" link="data:page/id,implemented-r6-05195c3-constraints-orders">
+          <mxCell vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=13;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+            <mxGeometry as="geometry" x="784" y="245" width="714" height="56" />
+          </mxCell>
+        </object>
+        <object id="schema-pricing" label="pricing · 0 UNIQUE · 2 CHECK →" link="data:page/id,implemented-r6-05195c3-constraints-pricing">
+          <mxCell vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=13;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+            <mxGeometry as="geometry" x="40" y="320" width="714" height="56" />
+          </mxCell>
+        </object>
+        <object id="schema-reference" label="reference · 3 UNIQUE · 4 CHECK →" link="data:page/id,implemented-r6-05195c3-constraints-reference">
+          <mxCell vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=13;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+            <mxGeometry as="geometry" x="784" y="320" width="714" height="56" />
+          </mxCell>
+        </object>
+        <object id="schema-system" label="system · 1 UNIQUE · 2 CHECK →" link="data:page/id,implemented-r6-05195c3-constraints-system">
+          <mxCell vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=13;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+            <mxGeometry as="geometry" x="40" y="395" width="714" height="56" />
+          </mxCell>
+        </object>
+        <mxCell id="legend" value="UNIQUE constraint = named alternate key. UNIQUE INDEX includes predicates and NULLS NOT DISTINCT where present. CHECK text is the PostgreSQL catalog definition." vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=10;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=15;">
+          <mxGeometry as="geometry" x="40" y="489" width="1460" height="56" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="implemented-r6-05195c3-constraints-accounts" name="Constraints · accounts">
+    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" page="0" pageWidth="1540" pageHeight="1529" background="#FCFCFA">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="Constraints · accounts" vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=10;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=28;fontStyle=1;fontColor=#214E36;">
+          <mxGeometry as="geometry" x="40" y="30" width="1130" height="48" />
+        </mxCell>
+        <mxCell id="intro" value="Definitions from pg_get_constraintdef / pg_get_indexdef. Filtered indexes include their WHERE predicate." vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=10;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=15;fontColor=#475569;">
+          <mxGeometry as="geometry" x="40" y="87" width="1460" height="50" />
+        </mxCell>
+        <object id="master" label="← Tables and FKs" link="data:page/id,implemented-r6-05195c3">
+          <mxCell vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=13;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+            <mxGeometry as="geometry" x="1300" y="37" width="200" height="36" />
+          </mxCell>
+        </object>
+        <object id="key" label="← Constraint index" link="data:page/id,implemented-r6-05195c3-constraints">
+          <mxCell vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=13;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+            <mxGeometry as="geometry" x="1070" y="37" width="200" height="36" />
+          </mxCell>
+        </object>
+        <mxCell id="table-0" value="accounts.captain_registration_requests" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;fontFamily=Arial;fontSize=16;fontStyle=1;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+          <mxGeometry as="geometry" x="40" y="160" width="1460" height="38" />
+        </mxCell>
+        <mxCell id="constraint-0" value="&lt;b&gt;ck_captain_registration_decision&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK (((((status)::text = &amp;#x27;pending&amp;#x27;::text) AND (reviewed_by_user_id IS NULL) AND (decided_at IS NULL)) OR (((status)::text &amp;lt;&amp;gt; &amp;#x27;pending&amp;#x27;::text)&lt;br/&gt;AND (reviewed_by_user_id IS NOT NULL) AND (decided_at IS NOT NULL) AND (decided_at &amp;gt;= submitted_at))))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="accounts.captain_registration_requests" catalogKind="CHECK" catalogName="ck_captain_registration_decision" catalogDefinition="CHECK (((((status)::text = 'pending'::text) AND (reviewed_by_user_id IS NULL) AND (decided_at IS NULL)) OR (((status)::text &lt;&gt; 'pending'::text) AND (reviewed_by_user_id IS NOT NULL) AND (decided_at IS NOT NULL) AND (decided_at &gt;= submitted_at))))">
+          <mxGeometry as="geometry" x="40" y="198" width="1460" height="78" />
+        </mxCell>
+        <mxCell id="constraint-1" value="&lt;b&gt;ck_captain_registration_digests&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK ((((proof_digest)::text ~ &amp;#x27;^[0-9a-f]{64}$&amp;#x27;::text) AND ((submission_fingerprint)::text ~ &amp;#x27;^[0-9a-f]{64}$&amp;#x27;::text)))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="accounts.captain_registration_requests" catalogKind="CHECK" catalogName="ck_captain_registration_digests" catalogDefinition="CHECK ((((proof_digest)::text ~ '^[0-9a-f]{64}$'::text) AND ((submission_fingerprint)::text ~ '^[0-9a-f]{64}$'::text)))">
+          <mxGeometry as="geometry" x="40" y="276" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="constraint-2" value="&lt;b&gt;ck_captain_registration_full_name&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK ((btrim((full_name)::text) &amp;lt;&amp;gt; &amp;#x27;&amp;#x27;::text))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="accounts.captain_registration_requests" catalogKind="CHECK" catalogName="ck_captain_registration_full_name" catalogDefinition="CHECK ((btrim((full_name)::text) &lt;&gt; ''::text))">
+          <mxGeometry as="geometry" x="40" y="335" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="constraint-3" value="&lt;b&gt;ck_captain_registration_phone&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK (((phone_number)::text ~ &amp;#x27;^[0-9]{10}$&amp;#x27;::text))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="accounts.captain_registration_requests" catalogKind="CHECK" catalogName="ck_captain_registration_phone" catalogDefinition="CHECK (((phone_number)::text ~ '^[0-9]{10}$'::text))">
+          <mxGeometry as="geometry" x="40" y="394" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="constraint-4" value="&lt;b&gt;ck_captain_registration_status&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK (((status)::text = ANY ((ARRAY[&amp;#x27;pending&amp;#x27;::character varying, &amp;#x27;approved&amp;#x27;::character varying, &amp;#x27;rejected&amp;#x27;::character varying])::text[])))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="accounts.captain_registration_requests" catalogKind="CHECK" catalogName="ck_captain_registration_status" catalogDefinition="CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'approved'::character varying, 'rejected'::character varying])::text[])))">
+          <mxGeometry as="geometry" x="40" y="453" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="constraint-5" value="&lt;b&gt;uq_captain_registration_operation&lt;/b&gt; &amp;nbsp;·&amp;nbsp; UNIQUE INDEX&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CREATE UNIQUE INDEX uq_captain_registration_operation ON accounts.captain_registration_requests USING btree (submission_operation_id)&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="accounts.captain_registration_requests" catalogKind="UNIQUE INDEX" catalogName="uq_captain_registration_operation" catalogDefinition="CREATE UNIQUE INDEX uq_captain_registration_operation ON accounts.captain_registration_requests USING btree (submission_operation_id)">
+          <mxGeometry as="geometry" x="40" y="512" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="constraint-6" value="&lt;b&gt;uq_captain_registration_user&lt;/b&gt; &amp;nbsp;·&amp;nbsp; UNIQUE INDEX&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CREATE UNIQUE INDEX uq_captain_registration_user ON accounts.captain_registration_requests USING btree (user_id)&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="accounts.captain_registration_requests" catalogKind="UNIQUE INDEX" catalogName="uq_captain_registration_user" catalogDefinition="CREATE UNIQUE INDEX uq_captain_registration_user ON accounts.captain_registration_requests USING btree (user_id)">
+          <mxGeometry as="geometry" x="40" y="571" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="table-7" value="accounts.captains" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;fontFamily=Arial;fontSize=16;fontStyle=1;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+          <mxGeometry as="geometry" x="40" y="657" width="1460" height="38" />
+        </mxCell>
+        <mxCell id="constraint-7" value="&lt;b&gt;ck_captains_phone&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK (((phone_number)::text ~ &amp;#x27;^[0-9]{10}$&amp;#x27;::text))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="accounts.captains" catalogKind="CHECK" catalogName="ck_captains_phone" catalogDefinition="CHECK (((phone_number)::text ~ '^[0-9]{10}$'::text))">
+          <mxGeometry as="geometry" x="40" y="695" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="constraint-8" value="&lt;b&gt;ck_captains_rating_metadata&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK ((((admin_rating IS NULL) AND (rated_at IS NULL) AND (rated_by_user_id IS NULL)) OR ((admin_rating IS NOT NULL) AND (rated_at IS NOT&lt;br/&gt;NULL) AND (rated_by_user_id IS NOT NULL))))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="accounts.captains" catalogKind="CHECK" catalogName="ck_captains_rating_metadata" catalogDefinition="CHECK ((((admin_rating IS NULL) AND (rated_at IS NULL) AND (rated_by_user_id IS NULL)) OR ((admin_rating IS NOT NULL) AND (rated_at IS NOT NULL) AND (rated_by_user_id IS NOT NULL))))">
+          <mxGeometry as="geometry" x="40" y="754" width="1460" height="78" />
+        </mxCell>
+        <mxCell id="constraint-9" value="&lt;b&gt;ck_captains_rating_range&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK (((admin_rating IS NULL) OR ((admin_rating &amp;gt;= (0)::numeric) AND (admin_rating &amp;lt;= (5)::numeric))))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="accounts.captains" catalogKind="CHECK" catalogName="ck_captains_rating_range" catalogDefinition="CHECK (((admin_rating IS NULL) OR ((admin_rating &gt;= (0)::numeric) AND (admin_rating &lt;= (5)::numeric))))">
+          <mxGeometry as="geometry" x="40" y="832" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="table-10" value="accounts.merchant_pickup_locations" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;fontFamily=Arial;fontSize=16;fontStyle=1;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+          <mxGeometry as="geometry" x="40" y="918" width="1460" height="38" />
+        </mxCell>
+        <mxCell id="constraint-10" value="&lt;b&gt;ck_merchant_pickups_coordinates&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK ((((st_x((pickup_point)::geometry) &amp;gt;= (&amp;#x27;-180&amp;#x27;::integer)::double precision) AND (st_x((pickup_point)::geometry) &amp;lt;= (180)::double&lt;br/&gt;precision)) AND ((st_y((pickup_point)::geometry) &amp;gt;= (&amp;#x27;-90&amp;#x27;::integer)::double precision) AND (st_y((pickup_point)::geometry) &amp;lt;= (90)::double&lt;br/&gt;precision))))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="accounts.merchant_pickup_locations" catalogKind="CHECK" catalogName="ck_merchant_pickups_coordinates" catalogDefinition="CHECK ((((st_x((pickup_point)::geometry) &gt;= ('-180'::integer)::double precision) AND (st_x((pickup_point)::geometry) &lt;= (180)::double precision)) AND ((st_y((pickup_point)::geometry) &gt;= ('-90'::integer)::double precision) AND (st_y((pickup_point)::geometry) &lt;= (90)::double precision))))">
+          <mxGeometry as="geometry" x="40" y="956" width="1460" height="97" />
+        </mxCell>
+        <mxCell id="constraint-11" value="&lt;b&gt;ck_merchant_pickups_not_null_island&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK ((NOT ((st_x((pickup_point)::geometry) = (0)::double precision) AND (st_y((pickup_point)::geometry) = (0)::double precision))))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="accounts.merchant_pickup_locations" catalogKind="CHECK" catalogName="ck_merchant_pickups_not_null_island" catalogDefinition="CHECK ((NOT ((st_x((pickup_point)::geometry) = (0)::double precision) AND (st_y((pickup_point)::geometry) = (0)::double precision))))">
+          <mxGeometry as="geometry" x="40" y="1053" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="constraint-12" value="&lt;b&gt;uq_merchant_pickups_id_merchant&lt;/b&gt; &amp;nbsp;·&amp;nbsp; UNIQUE constraint&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;UNIQUE (id, merchant_id)&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="accounts.merchant_pickup_locations" catalogKind="UNIQUE constraint" catalogName="uq_merchant_pickups_id_merchant" catalogDefinition="UNIQUE (id, merchant_id)">
+          <mxGeometry as="geometry" x="40" y="1112" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="constraint-13" value="&lt;b&gt;uq_merchant_pickups_merchant&lt;/b&gt; &amp;nbsp;·&amp;nbsp; UNIQUE INDEX&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CREATE UNIQUE INDEX uq_merchant_pickups_merchant ON accounts.merchant_pickup_locations USING btree (merchant_id)&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="accounts.merchant_pickup_locations" catalogKind="UNIQUE INDEX" catalogName="uq_merchant_pickups_merchant" catalogDefinition="CREATE UNIQUE INDEX uq_merchant_pickups_merchant ON accounts.merchant_pickup_locations USING btree (merchant_id)">
+          <mxGeometry as="geometry" x="40" y="1171" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="table-14" value="accounts.merchants" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;fontFamily=Arial;fontSize=16;fontStyle=1;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+          <mxGeometry as="geometry" x="40" y="1257" width="1460" height="38" />
+        </mxCell>
+        <mxCell id="constraint-14" value="&lt;b&gt;ck_merchants_store_name_not_blank&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK ((btrim((store_name)::text) &amp;lt;&amp;gt; &amp;#x27;&amp;#x27;::text))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="accounts.merchants" catalogKind="CHECK" catalogName="ck_merchants_store_name_not_blank" catalogDefinition="CHECK ((btrim((store_name)::text) &lt;&gt; ''::text))">
+          <mxGeometry as="geometry" x="40" y="1295" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="constraint-15" value="&lt;b&gt;ck_merchants_store_phone&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK (((store_phone_number)::text ~ &amp;#x27;^[0-9]{10}$&amp;#x27;::text))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="accounts.merchants" catalogKind="CHECK" catalogName="ck_merchants_store_phone" catalogDefinition="CHECK (((store_phone_number)::text ~ '^[0-9]{10}$'::text))">
+          <mxGeometry as="geometry" x="40" y="1354" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="constraint-16" value="&lt;b&gt;uq_merchants_user&lt;/b&gt; &amp;nbsp;·&amp;nbsp; UNIQUE INDEX&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CREATE UNIQUE INDEX uq_merchants_user ON accounts.merchants USING btree (user_id)&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="accounts.merchants" catalogKind="UNIQUE INDEX" catalogName="uq_merchants_user" catalogDefinition="CREATE UNIQUE INDEX uq_merchants_user ON accounts.merchants USING btree (user_id)">
+          <mxGeometry as="geometry" x="40" y="1413" width="1460" height="59" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="implemented-r6-05195c3-constraints-auth" name="Constraints · auth">
+    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" page="0" pageWidth="1540" pageHeight="1503" background="#FCFCFA">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="Constraints · auth" vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=10;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=28;fontStyle=1;fontColor=#214E36;">
+          <mxGeometry as="geometry" x="40" y="30" width="1130" height="48" />
+        </mxCell>
+        <mxCell id="intro" value="Definitions from pg_get_constraintdef / pg_get_indexdef. Filtered indexes include their WHERE predicate." vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=10;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=15;fontColor=#475569;">
+          <mxGeometry as="geometry" x="40" y="87" width="1460" height="50" />
+        </mxCell>
+        <object id="master" label="← Tables and FKs" link="data:page/id,implemented-r6-05195c3">
+          <mxCell vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=13;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+            <mxGeometry as="geometry" x="1300" y="37" width="200" height="36" />
+          </mxCell>
+        </object>
+        <object id="key" label="← Constraint index" link="data:page/id,implemented-r6-05195c3-constraints">
+          <mxCell vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=13;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+            <mxGeometry as="geometry" x="1070" y="37" width="200" height="36" />
+          </mxCell>
+        </object>
+        <mxCell id="table-0" value="auth.refresh_tokens" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;fontFamily=Arial;fontSize=16;fontStyle=1;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+          <mxGeometry as="geometry" x="40" y="160" width="1460" height="38" />
+        </mxCell>
+        <mxCell id="constraint-0" value="&lt;b&gt;ck_refresh_tokens_expiry&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK ((expires_at &amp;gt; created_at))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="auth.refresh_tokens" catalogKind="CHECK" catalogName="ck_refresh_tokens_expiry" catalogDefinition="CHECK ((expires_at &gt; created_at))">
+          <mxGeometry as="geometry" x="40" y="198" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="constraint-1" value="&lt;b&gt;ck_refresh_tokens_replacement&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK (((replaced_by_token_id IS NULL) OR (used_at IS NOT NULL)))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="auth.refresh_tokens" catalogKind="CHECK" catalogName="ck_refresh_tokens_replacement" catalogDefinition="CHECK (((replaced_by_token_id IS NULL) OR (used_at IS NOT NULL)))">
+          <mxGeometry as="geometry" x="40" y="257" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="constraint-2" value="&lt;b&gt;uq_refresh_tokens_token_hash&lt;/b&gt; &amp;nbsp;·&amp;nbsp; UNIQUE INDEX&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CREATE UNIQUE INDEX uq_refresh_tokens_token_hash ON auth.refresh_tokens USING btree (token_hash)&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="auth.refresh_tokens" catalogKind="UNIQUE INDEX" catalogName="uq_refresh_tokens_token_hash" catalogDefinition="CREATE UNIQUE INDEX uq_refresh_tokens_token_hash ON auth.refresh_tokens USING btree (token_hash)">
+          <mxGeometry as="geometry" x="40" y="316" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="table-3" value="auth.roles" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;fontFamily=Arial;fontSize=16;fontStyle=1;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+          <mxGeometry as="geometry" x="40" y="402" width="1460" height="38" />
+        </mxCell>
+        <mxCell id="constraint-3" value="&lt;b&gt;uq_roles_normalized_name&lt;/b&gt; &amp;nbsp;·&amp;nbsp; UNIQUE INDEX&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CREATE UNIQUE INDEX uq_roles_normalized_name ON auth.roles USING btree (normalized_name)&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="auth.roles" catalogKind="UNIQUE INDEX" catalogName="uq_roles_normalized_name" catalogDefinition="CREATE UNIQUE INDEX uq_roles_normalized_name ON auth.roles USING btree (normalized_name)">
+          <mxGeometry as="geometry" x="40" y="440" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="table-4" value="auth.user_roles" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;fontFamily=Arial;fontSize=16;fontStyle=1;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+          <mxGeometry as="geometry" x="40" y="526" width="1460" height="38" />
+        </mxCell>
+        <mxCell id="constraint-4" value="&lt;b&gt;uq_user_roles_single_role&lt;/b&gt; &amp;nbsp;·&amp;nbsp; UNIQUE INDEX&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CREATE UNIQUE INDEX uq_user_roles_single_role ON auth.user_roles USING btree (user_id)&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="auth.user_roles" catalogKind="UNIQUE INDEX" catalogName="uq_user_roles_single_role" catalogDefinition="CREATE UNIQUE INDEX uq_user_roles_single_role ON auth.user_roles USING btree (user_id)">
+          <mxGeometry as="geometry" x="40" y="564" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="table-5" value="auth.user_sessions" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;fontFamily=Arial;fontSize=16;fontStyle=1;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+          <mxGeometry as="geometry" x="40" y="650" width="1460" height="38" />
+        </mxCell>
+        <mxCell id="constraint-5" value="&lt;b&gt;ck_user_sessions_client_type&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK (((client_type)::text = ANY ((ARRAY[&amp;#x27;admin_web&amp;#x27;::character varying, &amp;#x27;merchant_web&amp;#x27;::character varying, &amp;#x27;captain_mobile&amp;#x27;::character&lt;br/&gt;varying])::text[])))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="auth.user_sessions" catalogKind="CHECK" catalogName="ck_user_sessions_client_type" catalogDefinition="CHECK (((client_type)::text = ANY ((ARRAY['admin_web'::character varying, 'merchant_web'::character varying, 'captain_mobile'::character varying])::text[])))">
+          <mxGeometry as="geometry" x="40" y="688" width="1460" height="78" />
+        </mxCell>
+        <mxCell id="constraint-6" value="&lt;b&gt;ck_user_sessions_expiry&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK ((expires_at &amp;gt; created_at))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="auth.user_sessions" catalogKind="CHECK" catalogName="ck_user_sessions_expiry" catalogDefinition="CHECK ((expires_at &gt; created_at))">
+          <mxGeometry as="geometry" x="40" y="766" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="constraint-7" value="&lt;b&gt;ck_user_sessions_revocation_pair&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK (((revoked_at IS NULL) = (revocation_reason IS NULL)))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="auth.user_sessions" catalogKind="CHECK" catalogName="ck_user_sessions_revocation_pair" catalogDefinition="CHECK (((revoked_at IS NULL) = (revocation_reason IS NULL)))">
+          <mxGeometry as="geometry" x="40" y="825" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="constraint-8" value="&lt;b&gt;uq_captain_unrevoked_mobile_session&lt;/b&gt; &amp;nbsp;·&amp;nbsp; PARTIAL UNIQUE INDEX&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CREATE UNIQUE INDEX uq_captain_unrevoked_mobile_session ON auth.user_sessions USING btree (user_id) WHERE (((client_type)::text =&lt;br/&gt;&amp;#x27;captain_mobile&amp;#x27;::text) AND (revoked_at IS NULL))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="auth.user_sessions" catalogKind="PARTIAL UNIQUE INDEX" catalogName="uq_captain_unrevoked_mobile_session" catalogDefinition="CREATE UNIQUE INDEX uq_captain_unrevoked_mobile_session ON auth.user_sessions USING btree (user_id) WHERE (((client_type)::text = 'captain_mobile'::text) AND (revoked_at IS NULL))">
+          <mxGeometry as="geometry" x="40" y="884" width="1460" height="78" />
+        </mxCell>
+        <mxCell id="table-9" value="auth.username_reservations" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;fontFamily=Arial;fontSize=16;fontStyle=1;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+          <mxGeometry as="geometry" x="40" y="989" width="1460" height="38" />
+        </mxCell>
+        <mxCell id="constraint-9" value="&lt;b&gt;ck_username_reservations_normalized&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK (((normalized_username)::text = lower((normalized_username)::text)))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="auth.username_reservations" catalogKind="CHECK" catalogName="ck_username_reservations_normalized" catalogDefinition="CHECK (((normalized_username)::text = lower((normalized_username)::text)))">
+          <mxGeometry as="geometry" x="40" y="1027" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="table-10" value="auth.users" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;fontFamily=Arial;fontSize=16;fontStyle=1;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+          <mxGeometry as="geometry" x="40" y="1113" width="1460" height="38" />
+        </mxCell>
+        <mxCell id="constraint-10" value="&lt;b&gt;ck_users_access_failed_count&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK ((access_failed_count &amp;gt;= 0))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="auth.users" catalogKind="CHECK" catalogName="ck_users_access_failed_count" catalogDefinition="CHECK ((access_failed_count &gt;= 0))">
+          <mxGeometry as="geometry" x="40" y="1151" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="constraint-11" value="&lt;b&gt;ck_users_normalized_username&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK (((normalized_username)::text = lower((username)::text)))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="auth.users" catalogKind="CHECK" catalogName="ck_users_normalized_username" catalogDefinition="CHECK (((normalized_username)::text = lower((username)::text)))">
+          <mxGeometry as="geometry" x="40" y="1210" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="constraint-12" value="&lt;b&gt;ck_users_username_length&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK (((char_length((username)::text) &amp;gt;= 4) AND (char_length((username)::text) &amp;lt;= 30)))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="auth.users" catalogKind="CHECK" catalogName="ck_users_username_length" catalogDefinition="CHECK (((char_length((username)::text) &gt;= 4) AND (char_length((username)::text) &lt;= 30)))">
+          <mxGeometry as="geometry" x="40" y="1269" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="constraint-13" value="&lt;b&gt;uq_users_normalized_username&lt;/b&gt; &amp;nbsp;·&amp;nbsp; UNIQUE INDEX&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CREATE UNIQUE INDEX uq_users_normalized_username ON auth.users USING btree (normalized_username)&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="auth.users" catalogKind="UNIQUE INDEX" catalogName="uq_users_normalized_username" catalogDefinition="CREATE UNIQUE INDEX uq_users_normalized_username ON auth.users USING btree (normalized_username)">
+          <mxGeometry as="geometry" x="40" y="1328" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="constraint-14" value="&lt;b&gt;uq_users_user_number&lt;/b&gt; &amp;nbsp;·&amp;nbsp; UNIQUE INDEX&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CREATE UNIQUE INDEX uq_users_user_number ON auth.users USING btree (user_number)&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="auth.users" catalogKind="UNIQUE INDEX" catalogName="uq_users_user_number" catalogDefinition="CREATE UNIQUE INDEX uq_users_user_number ON auth.users USING btree (user_number)">
+          <mxGeometry as="geometry" x="40" y="1387" width="1460" height="59" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="implemented-r6-05195c3-constraints-finance" name="Constraints · finance">
+    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" page="0" pageWidth="1540" pageHeight="1188" background="#FCFCFA">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="Constraints · finance" vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=10;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=28;fontStyle=1;fontColor=#214E36;">
+          <mxGeometry as="geometry" x="40" y="30" width="1130" height="48" />
+        </mxCell>
+        <mxCell id="intro" value="Definitions from pg_get_constraintdef / pg_get_indexdef. Filtered indexes include their WHERE predicate." vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=10;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=15;fontColor=#475569;">
+          <mxGeometry as="geometry" x="40" y="87" width="1460" height="50" />
+        </mxCell>
+        <object id="master" label="← Tables and FKs" link="data:page/id,implemented-r6-05195c3">
+          <mxCell vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=13;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+            <mxGeometry as="geometry" x="1300" y="37" width="200" height="36" />
+          </mxCell>
+        </object>
+        <object id="key" label="← Constraint index" link="data:page/id,implemented-r6-05195c3-constraints">
+          <mxCell vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=13;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+            <mxGeometry as="geometry" x="1070" y="37" width="200" height="36" />
+          </mxCell>
+        </object>
+        <mxCell id="table-0" value="finance.wallet_entries" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;fontFamily=Arial;fontSize=16;fontStyle=1;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+          <mxGeometry as="geometry" x="40" y="160" width="1460" height="38" />
+        </mxCell>
+        <mxCell id="constraint-0" value="&lt;b&gt;ck_wallet_entries_adjustment_shape&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK ((((entry_type)::text &amp;lt;&amp;gt; &amp;#x27;manual_adjustment&amp;#x27;::text) OR ((delta_fils &amp;lt;&amp;gt; 0) AND (actor_user_id IS NOT NULL) AND (reason IS NOT NULL) AND&lt;br/&gt;(recharge_id IS NULL) AND (order_id IS NULL))))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="finance.wallet_entries" catalogKind="CHECK" catalogName="ck_wallet_entries_adjustment_shape" catalogDefinition="CHECK ((((entry_type)::text &lt;&gt; 'manual_adjustment'::text) OR ((delta_fils &lt;&gt; 0) AND (actor_user_id IS NOT NULL) AND (reason IS NOT NULL) AND (recharge_id IS NULL) AND (order_id IS NULL))))">
+          <mxGeometry as="geometry" x="40" y="198" width="1460" height="78" />
+        </mxCell>
+        <mxCell id="constraint-1" value="&lt;b&gt;ck_wallet_entries_commission_shape&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK ((((entry_type)::text &amp;lt;&amp;gt; &amp;#x27;commission_debit&amp;#x27;::text) OR ((delta_fils &amp;lt;= 0) AND (order_id IS NOT NULL) AND (recharge_id IS NULL))))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="finance.wallet_entries" catalogKind="CHECK" catalogName="ck_wallet_entries_commission_shape" catalogDefinition="CHECK ((((entry_type)::text &lt;&gt; 'commission_debit'::text) OR ((delta_fils &lt;= 0) AND (order_id IS NOT NULL) AND (recharge_id IS NULL))))">
+          <mxGeometry as="geometry" x="40" y="276" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="constraint-2" value="&lt;b&gt;ck_wallet_entries_reason_length&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK (((reason IS NULL) OR ((char_length((reason)::text) &amp;gt;= 1) AND (char_length((reason)::text) &amp;lt;= 500))))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="finance.wallet_entries" catalogKind="CHECK" catalogName="ck_wallet_entries_reason_length" catalogDefinition="CHECK (((reason IS NULL) OR ((char_length((reason)::text) &gt;= 1) AND (char_length((reason)::text) &lt;= 500))))">
+          <mxGeometry as="geometry" x="40" y="335" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="constraint-3" value="&lt;b&gt;ck_wallet_entries_recharge_shape&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK ((((entry_type)::text &amp;lt;&amp;gt; &amp;#x27;recharge_credit&amp;#x27;::text) OR ((delta_fils &amp;gt; 0) AND (recharge_id IS NOT NULL) AND (order_id IS NULL) AND&lt;br/&gt;(actor_user_id IS NOT NULL))))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="finance.wallet_entries" catalogKind="CHECK" catalogName="ck_wallet_entries_recharge_shape" catalogDefinition="CHECK ((((entry_type)::text &lt;&gt; 'recharge_credit'::text) OR ((delta_fils &gt; 0) AND (recharge_id IS NOT NULL) AND (order_id IS NULL) AND (actor_user_id IS NOT NULL))))">
+          <mxGeometry as="geometry" x="40" y="394" width="1460" height="78" />
+        </mxCell>
+        <mxCell id="constraint-4" value="&lt;b&gt;ck_wallet_entries_type&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK (((entry_type)::text = ANY ((ARRAY[&amp;#x27;recharge_credit&amp;#x27;::character varying, &amp;#x27;commission_debit&amp;#x27;::character varying,&lt;br/&gt;&amp;#x27;manual_adjustment&amp;#x27;::character varying])::text[])))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="finance.wallet_entries" catalogKind="CHECK" catalogName="ck_wallet_entries_type" catalogDefinition="CHECK (((entry_type)::text = ANY ((ARRAY['recharge_credit'::character varying, 'commission_debit'::character varying, 'manual_adjustment'::character varying])::text[])))">
+          <mxGeometry as="geometry" x="40" y="472" width="1460" height="78" />
+        </mxCell>
+        <mxCell id="constraint-5" value="&lt;b&gt;uq_wallet_entries_commission_order&lt;/b&gt; &amp;nbsp;·&amp;nbsp; PARTIAL UNIQUE INDEX&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CREATE UNIQUE INDEX uq_wallet_entries_commission_order ON finance.wallet_entries USING btree (order_id) WHERE ((entry_type)::text =&lt;br/&gt;&amp;#x27;commission_debit&amp;#x27;::text)&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="finance.wallet_entries" catalogKind="PARTIAL UNIQUE INDEX" catalogName="uq_wallet_entries_commission_order" catalogDefinition="CREATE UNIQUE INDEX uq_wallet_entries_commission_order ON finance.wallet_entries USING btree (order_id) WHERE ((entry_type)::text = 'commission_debit'::text)">
+          <mxGeometry as="geometry" x="40" y="550" width="1460" height="78" />
+        </mxCell>
+        <mxCell id="constraint-6" value="&lt;b&gt;uq_wallet_entries_financial_effect&lt;/b&gt; &amp;nbsp;·&amp;nbsp; UNIQUE INDEX&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CREATE UNIQUE INDEX uq_wallet_entries_financial_effect ON finance.wallet_entries USING btree (financial_effect_id)&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="finance.wallet_entries" catalogKind="UNIQUE INDEX" catalogName="uq_wallet_entries_financial_effect" catalogDefinition="CREATE UNIQUE INDEX uq_wallet_entries_financial_effect ON finance.wallet_entries USING btree (financial_effect_id)">
+          <mxGeometry as="geometry" x="40" y="628" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="constraint-7" value="&lt;b&gt;uq_wallet_entries_recharge&lt;/b&gt; &amp;nbsp;·&amp;nbsp; PARTIAL UNIQUE INDEX&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CREATE UNIQUE INDEX uq_wallet_entries_recharge ON finance.wallet_entries USING btree (recharge_id) WHERE (recharge_id IS NOT NULL)&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="finance.wallet_entries" catalogKind="PARTIAL UNIQUE INDEX" catalogName="uq_wallet_entries_recharge" catalogDefinition="CREATE UNIQUE INDEX uq_wallet_entries_recharge ON finance.wallet_entries USING btree (recharge_id) WHERE (recharge_id IS NOT NULL)">
+          <mxGeometry as="geometry" x="40" y="687" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="table-8" value="finance.wallet_recharges" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;fontFamily=Arial;fontSize=16;fontStyle=1;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+          <mxGeometry as="geometry" x="40" y="773" width="1460" height="38" />
+        </mxCell>
+        <mxCell id="constraint-8" value="&lt;b&gt;ck_wallet_recharges_amount_positive&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK ((amount_fils &amp;gt; 0))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="finance.wallet_recharges" catalogKind="CHECK" catalogName="ck_wallet_recharges_amount_positive" catalogDefinition="CHECK ((amount_fils &gt; 0))">
+          <mxGeometry as="geometry" x="40" y="811" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="constraint-9" value="&lt;b&gt;ck_wallet_recharges_reference_length&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK (((external_reference IS NULL) OR ((char_length((external_reference)::text) &amp;gt;= 1) AND (char_length((external_reference)::text) &amp;lt;= 100))))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="finance.wallet_recharges" catalogKind="CHECK" catalogName="ck_wallet_recharges_reference_length" catalogDefinition="CHECK (((external_reference IS NULL) OR ((char_length((external_reference)::text) &gt;= 1) AND (char_length((external_reference)::text) &lt;= 100))))">
+          <mxGeometry as="geometry" x="40" y="870" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="constraint-10" value="&lt;b&gt;ck_wallet_recharges_transfer_method&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK (((transfer_method IS NULL) OR ((transfer_method)::text = ANY ((ARRAY[&amp;#x27;cliq&amp;#x27;::character varying, &amp;#x27;bank_transfer&amp;#x27;::character varying,&lt;br/&gt;&amp;#x27;e_wallet&amp;#x27;::character varying])::text[]))))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="finance.wallet_recharges" catalogKind="CHECK" catalogName="ck_wallet_recharges_transfer_method" catalogDefinition="CHECK (((transfer_method IS NULL) OR ((transfer_method)::text = ANY ((ARRAY['cliq'::character varying, 'bank_transfer'::character varying, 'e_wallet'::character varying])::text[]))))">
+          <mxGeometry as="geometry" x="40" y="929" width="1460" height="78" />
+        </mxCell>
+        <mxCell id="table-11" value="finance.wallets" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;fontFamily=Arial;fontSize=16;fontStyle=1;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+          <mxGeometry as="geometry" x="40" y="1034" width="1460" height="38" />
+        </mxCell>
+        <mxCell id="constraint-11" value="&lt;b&gt;uq_wallets_captain&lt;/b&gt; &amp;nbsp;·&amp;nbsp; UNIQUE INDEX&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CREATE UNIQUE INDEX uq_wallets_captain ON finance.wallets USING btree (captain_user_id)&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="finance.wallets" catalogKind="UNIQUE INDEX" catalogName="uq_wallets_captain" catalogDefinition="CREATE UNIQUE INDEX uq_wallets_captain ON finance.wallets USING btree (captain_user_id)">
+          <mxGeometry as="geometry" x="40" y="1072" width="1460" height="59" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="implemented-r6-05195c3-constraints-orders" name="Constraints · orders">
+    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" page="0" pageWidth="1540" pageHeight="1445" background="#FCFCFA">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="Constraints · orders" vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=10;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=28;fontStyle=1;fontColor=#214E36;">
+          <mxGeometry as="geometry" x="40" y="30" width="1130" height="48" />
+        </mxCell>
+        <mxCell id="intro" value="Definitions from pg_get_constraintdef / pg_get_indexdef. Filtered indexes include their WHERE predicate." vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=10;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=15;fontColor=#475569;">
+          <mxGeometry as="geometry" x="40" y="87" width="1460" height="50" />
+        </mxCell>
+        <object id="master" label="← Tables and FKs" link="data:page/id,implemented-r6-05195c3">
+          <mxCell vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=13;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+            <mxGeometry as="geometry" x="1300" y="37" width="200" height="36" />
+          </mxCell>
+        </object>
+        <object id="key" label="← Constraint index" link="data:page/id,implemented-r6-05195c3-constraints">
+          <mxCell vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=13;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+            <mxGeometry as="geometry" x="1070" y="37" width="200" height="36" />
+          </mxCell>
+        </object>
+        <mxCell id="table-0" value="orders.delivery_quotes" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;fontFamily=Arial;fontSize=16;fontStyle=1;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+          <mxGeometry as="geometry" x="40" y="160" width="1460" height="38" />
+        </mxCell>
+        <mxCell id="constraint-0" value="&lt;b&gt;ck_delivery_quotes_expiry&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK ((expires_at &amp;gt; created_at))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="orders.delivery_quotes" catalogKind="CHECK" catalogName="ck_delivery_quotes_expiry" catalogDefinition="CHECK ((expires_at &gt; created_at))">
+          <mxGeometry as="geometry" x="40" y="198" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="constraint-1" value="&lt;b&gt;ck_delivery_quotes_fee_positive&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK ((delivery_fee_fils &amp;gt; 0))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="orders.delivery_quotes" catalogKind="CHECK" catalogName="ck_delivery_quotes_fee_positive" catalogDefinition="CHECK ((delivery_fee_fils &gt; 0))">
+          <mxGeometry as="geometry" x="40" y="257" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="constraint-2" value="&lt;b&gt;ck_delivery_quotes_fee_step&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK (((delivery_fee_fils % (500)::bigint) = 0))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="orders.delivery_quotes" catalogKind="CHECK" catalogName="ck_delivery_quotes_fee_step" catalogDefinition="CHECK (((delivery_fee_fils % (500)::bigint) = 0))">
+          <mxGeometry as="geometry" x="40" y="316" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="table-3" value="orders.order_assignments" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;fontFamily=Arial;fontSize=16;fontStyle=1;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+          <mxGeometry as="geometry" x="40" y="402" width="1460" height="38" />
+        </mxCell>
+        <mxCell id="constraint-3" value="&lt;b&gt;ck_order_assignments_ended_after_assigned&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK (((ended_at IS NULL) OR (ended_at &amp;gt;= assigned_at)))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="orders.order_assignments" catalogKind="CHECK" catalogName="ck_order_assignments_ended_after_assigned" catalogDefinition="CHECK (((ended_at IS NULL) OR (ended_at &gt;= assigned_at)))">
+          <mxGeometry as="geometry" x="40" y="440" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="constraint-4" value="&lt;b&gt;uq_order_assignments_active_order&lt;/b&gt; &amp;nbsp;·&amp;nbsp; PARTIAL UNIQUE INDEX&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CREATE UNIQUE INDEX uq_order_assignments_active_order ON orders.order_assignments USING btree (order_id) WHERE (ended_at IS NULL)&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="orders.order_assignments" catalogKind="PARTIAL UNIQUE INDEX" catalogName="uq_order_assignments_active_order" catalogDefinition="CREATE UNIQUE INDEX uq_order_assignments_active_order ON orders.order_assignments USING btree (order_id) WHERE (ended_at IS NULL)">
+          <mxGeometry as="geometry" x="40" y="499" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="table-5" value="orders.orders" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;fontFamily=Arial;fontSize=16;fontStyle=1;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+          <mxGeometry as="geometry" x="40" y="585" width="1460" height="38" />
+        </mxCell>
+        <mxCell id="constraint-5" value="&lt;b&gt;ck_orders_customer_name_not_blank&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK (((customer_name IS NULL) OR (btrim((customer_name)::text) &amp;lt;&amp;gt; &amp;#x27;&amp;#x27;::text)))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="orders.orders" catalogKind="CHECK" catalogName="ck_orders_customer_name_not_blank" catalogDefinition="CHECK (((customer_name IS NULL) OR (btrim((customer_name)::text) &lt;&gt; ''::text)))">
+          <mxGeometry as="geometry" x="40" y="623" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="constraint-6" value="&lt;b&gt;ck_orders_customer_phone&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK (((customer_phone IS NULL) OR ((customer_phone)::text ~ &amp;#x27;^07[0-9]{8}$&amp;#x27;::text)))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="orders.orders" catalogKind="CHECK" catalogName="ck_orders_customer_phone" catalogDefinition="CHECK (((customer_phone IS NULL) OR ((customer_phone)::text ~ '^07[0-9]{8}$'::text)))">
+          <mxGeometry as="geometry" x="40" y="682" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="constraint-7" value="&lt;b&gt;ck_orders_delivery_notes_not_blank&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK (((delivery_notes IS NULL) OR (btrim((delivery_notes)::text) &amp;lt;&amp;gt; &amp;#x27;&amp;#x27;::text)))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="orders.orders" catalogKind="CHECK" catalogName="ck_orders_delivery_notes_not_blank" catalogDefinition="CHECK (((delivery_notes IS NULL) OR (btrim((delivery_notes)::text) &lt;&gt; ''::text)))">
+          <mxGeometry as="geometry" x="40" y="741" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="constraint-8" value="&lt;b&gt;ck_orders_fee_positive&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK ((delivery_fee_fils &amp;gt; 0))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="orders.orders" catalogKind="CHECK" catalogName="ck_orders_fee_positive" catalogDefinition="CHECK ((delivery_fee_fils &gt; 0))">
+          <mxGeometry as="geometry" x="40" y="800" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="constraint-9" value="&lt;b&gt;ck_orders_fee_step&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK (((delivery_fee_fils % (500)::bigint) = 0))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="orders.orders" catalogKind="CHECK" catalogName="ck_orders_fee_step" catalogDefinition="CHECK (((delivery_fee_fils % (500)::bigint) = 0))">
+          <mxGeometry as="geometry" x="40" y="859" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="constraint-10" value="&lt;b&gt;ck_orders_goods_amount_range&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK (((goods_amount_fils IS NULL) OR ((goods_amount_fils &amp;gt;= 0) AND (goods_amount_fils &amp;lt;= 99999999))))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="orders.orders" catalogKind="CHECK" catalogName="ck_orders_goods_amount_range" catalogDefinition="CHECK (((goods_amount_fils IS NULL) OR ((goods_amount_fils &gt;= 0) AND (goods_amount_fils &lt;= 99999999))))">
+          <mxGeometry as="geometry" x="40" y="918" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="constraint-11" value="&lt;b&gt;ck_orders_kind&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK (((order_kind)::text = ANY ((ARRAY[&amp;#x27;instant&amp;#x27;::character varying, &amp;#x27;scheduled&amp;#x27;::character varying])::text[])))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="orders.orders" catalogKind="CHECK" catalogName="ck_orders_kind" catalogDefinition="CHECK (((order_kind)::text = ANY ((ARRAY['instant'::character varying, 'scheduled'::character varying])::text[])))">
+          <mxGeometry as="geometry" x="40" y="977" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="constraint-12" value="&lt;b&gt;ck_orders_merchant_name_not_blank&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK ((btrim((merchant_name_snapshot)::text) &amp;lt;&amp;gt; &amp;#x27;&amp;#x27;::text))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="orders.orders" catalogKind="CHECK" catalogName="ck_orders_merchant_name_not_blank" catalogDefinition="CHECK ((btrim((merchant_name_snapshot)::text) &lt;&gt; ''::text))">
+          <mxGeometry as="geometry" x="40" y="1036" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="constraint-13" value="&lt;b&gt;ck_orders_order_number_positive&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK ((order_number &amp;gt; 0))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="orders.orders" catalogKind="CHECK" catalogName="ck_orders_order_number_positive" catalogDefinition="CHECK ((order_number &gt; 0))">
+          <mxGeometry as="geometry" x="40" y="1095" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="constraint-14" value="&lt;b&gt;ck_orders_status&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK (((status)::text = ANY ((ARRAY[&amp;#x27;pending_dispatch&amp;#x27;::character varying, &amp;#x27;awaiting_captain&amp;#x27;::character varying,&lt;br/&gt;&amp;#x27;offered_privately&amp;#x27;::character varying, &amp;#x27;accepted&amp;#x27;::character varying, &amp;#x27;heading_to_pickup&amp;#x27;::character varying, &amp;#x27;picked_up&amp;#x27;::character varying,&lt;br/&gt;&amp;#x27;on_the_way&amp;#x27;::character varying, &amp;#x27;delivered&amp;#x27;::character varying, &amp;#x27;cancelled&amp;#x27;::character varying, &amp;#x27;dispatch_expired&amp;#x27;::character&lt;br/&gt;varying])::text[])))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="orders.orders" catalogKind="CHECK" catalogName="ck_orders_status" catalogDefinition="CHECK (((status)::text = ANY ((ARRAY['pending_dispatch'::character varying, 'awaiting_captain'::character varying, 'offered_privately'::character varying, 'accepted'::character varying, 'heading_to_pickup'::character varying, 'picked_up'::character varying, 'on_the_way'::character varying, 'delivered'::character varying, 'cancelled'::character varying, 'dispatch_expired'::character varying])::text[])))">
+          <mxGeometry as="geometry" x="40" y="1154" width="1460" height="116" />
+        </mxCell>
+        <mxCell id="constraint-15" value="&lt;b&gt;uq_orders_order_number&lt;/b&gt; &amp;nbsp;·&amp;nbsp; UNIQUE INDEX&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CREATE UNIQUE INDEX uq_orders_order_number ON orders.orders USING btree (order_number)&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="orders.orders" catalogKind="UNIQUE INDEX" catalogName="uq_orders_order_number" catalogDefinition="CREATE UNIQUE INDEX uq_orders_order_number ON orders.orders USING btree (order_number)">
+          <mxGeometry as="geometry" x="40" y="1270" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="constraint-16" value="&lt;b&gt;uq_orders_quote_id&lt;/b&gt; &amp;nbsp;·&amp;nbsp; UNIQUE INDEX&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CREATE UNIQUE INDEX uq_orders_quote_id ON orders.orders USING btree (quote_id)&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="orders.orders" catalogKind="UNIQUE INDEX" catalogName="uq_orders_quote_id" catalogDefinition="CREATE UNIQUE INDEX uq_orders_quote_id ON orders.orders USING btree (quote_id)">
+          <mxGeometry as="geometry" x="40" y="1329" width="1460" height="59" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="implemented-r6-05195c3-constraints-pricing" name="Constraints · pricing">
+    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" page="0" pageWidth="1540" pageHeight="820" background="#FCFCFA">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="Constraints · pricing" vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=10;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=28;fontStyle=1;fontColor=#214E36;">
+          <mxGeometry as="geometry" x="40" y="30" width="1130" height="48" />
+        </mxCell>
+        <mxCell id="intro" value="Definitions from pg_get_constraintdef / pg_get_indexdef. Filtered indexes include their WHERE predicate." vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=10;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=15;fontColor=#475569;">
+          <mxGeometry as="geometry" x="40" y="87" width="1460" height="50" />
+        </mxCell>
+        <object id="master" label="← Tables and FKs" link="data:page/id,implemented-r6-05195c3">
+          <mxCell vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=13;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+            <mxGeometry as="geometry" x="1300" y="37" width="200" height="36" />
+          </mxCell>
+        </object>
+        <object id="key" label="← Constraint index" link="data:page/id,implemented-r6-05195c3-constraints">
+          <mxCell vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=13;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+            <mxGeometry as="geometry" x="1070" y="37" width="200" height="36" />
+          </mxCell>
+        </object>
+        <mxCell id="table-0" value="pricing.merchant_area_prices" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;fontFamily=Arial;fontSize=16;fontStyle=1;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+          <mxGeometry as="geometry" x="40" y="160" width="1460" height="38" />
+        </mxCell>
+        <mxCell id="constraint-0" value="&lt;b&gt;ck_merchant_area_prices_fee_positive&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK ((delivery_fee_fils &amp;gt; 0))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="pricing.merchant_area_prices" catalogKind="CHECK" catalogName="ck_merchant_area_prices_fee_positive" catalogDefinition="CHECK ((delivery_fee_fils &gt; 0))">
+          <mxGeometry as="geometry" x="40" y="198" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="constraint-1" value="&lt;b&gt;ck_merchant_area_prices_fee_step&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK (((delivery_fee_fils % (500)::bigint) = 0))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="pricing.merchant_area_prices" catalogKind="CHECK" catalogName="ck_merchant_area_prices_fee_step" catalogDefinition="CHECK (((delivery_fee_fils % (500)::bigint) = 0))">
+          <mxGeometry as="geometry" x="40" y="257" width="1460" height="59" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="implemented-r6-05195c3-constraints-reference" name="Constraints · reference">
+    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" page="0" pageWidth="1540" pageHeight="820" background="#FCFCFA">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="Constraints · reference" vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=10;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=28;fontStyle=1;fontColor=#214E36;">
+          <mxGeometry as="geometry" x="40" y="30" width="1130" height="48" />
+        </mxCell>
+        <mxCell id="intro" value="Definitions from pg_get_constraintdef / pg_get_indexdef. Filtered indexes include their WHERE predicate." vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=10;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=15;fontColor=#475569;">
+          <mxGeometry as="geometry" x="40" y="87" width="1460" height="50" />
+        </mxCell>
+        <object id="master" label="← Tables and FKs" link="data:page/id,implemented-r6-05195c3">
+          <mxCell vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=13;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+            <mxGeometry as="geometry" x="1300" y="37" width="200" height="36" />
+          </mxCell>
+        </object>
+        <object id="key" label="← Constraint index" link="data:page/id,implemented-r6-05195c3-constraints">
+          <mxCell vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=13;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+            <mxGeometry as="geometry" x="1070" y="37" width="200" height="36" />
+          </mxCell>
+        </object>
+        <mxCell id="table-0" value="reference.areas" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;fontFamily=Arial;fontSize=16;fontStyle=1;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+          <mxGeometry as="geometry" x="40" y="160" width="1460" height="38" />
+        </mxCell>
+        <mxCell id="constraint-0" value="&lt;b&gt;ck_areas_name_not_blank&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK ((btrim((name_ar)::text) &amp;lt;&amp;gt; &amp;#x27;&amp;#x27;::text))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="reference.areas" catalogKind="CHECK" catalogName="ck_areas_name_not_blank" catalogDefinition="CHECK ((btrim((name_ar)::text) &lt;&gt; ''::text))">
+          <mxGeometry as="geometry" x="40" y="198" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="constraint-1" value="&lt;b&gt;ck_areas_not_own_parent&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK (((parent_area_id IS NULL) OR (parent_area_id &amp;lt;&amp;gt; id)))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="reference.areas" catalogKind="CHECK" catalogName="ck_areas_not_own_parent" catalogDefinition="CHECK (((parent_area_id IS NULL) OR (parent_area_id &lt;&gt; id)))">
+          <mxGeometry as="geometry" x="40" y="257" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="constraint-2" value="&lt;b&gt;uq_areas_id_governorate&lt;/b&gt; &amp;nbsp;·&amp;nbsp; UNIQUE constraint&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;UNIQUE (id, governorate_id)&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="reference.areas" catalogKind="UNIQUE constraint" catalogName="uq_areas_id_governorate" catalogDefinition="UNIQUE (id, governorate_id)">
+          <mxGeometry as="geometry" x="40" y="316" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="constraint-3" value="&lt;b&gt;uq_areas_scoped_normalized_name&lt;/b&gt; &amp;nbsp;·&amp;nbsp; UNIQUE INDEX&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CREATE UNIQUE INDEX uq_areas_scoped_normalized_name ON reference.areas USING btree (governorate_id, parent_area_id, normalized_name) NULLS NOT&lt;br/&gt;DISTINCT&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="reference.areas" catalogKind="UNIQUE INDEX" catalogName="uq_areas_scoped_normalized_name" catalogDefinition="CREATE UNIQUE INDEX uq_areas_scoped_normalized_name ON reference.areas USING btree (governorate_id, parent_area_id, normalized_name) NULLS NOT DISTINCT">
+          <mxGeometry as="geometry" x="40" y="375" width="1460" height="78" />
+        </mxCell>
+        <mxCell id="table-4" value="reference.governorates" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;fontFamily=Arial;fontSize=16;fontStyle=1;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+          <mxGeometry as="geometry" x="40" y="480" width="1460" height="38" />
+        </mxCell>
+        <mxCell id="constraint-4" value="&lt;b&gt;ck_governorates_name_not_blank&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK ((btrim((name_ar)::text) &amp;lt;&amp;gt; &amp;#x27;&amp;#x27;::text))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="reference.governorates" catalogKind="CHECK" catalogName="ck_governorates_name_not_blank" catalogDefinition="CHECK ((btrim((name_ar)::text) &lt;&gt; ''::text))">
+          <mxGeometry as="geometry" x="40" y="518" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="table-5" value="reference.merchant_categories" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;fontFamily=Arial;fontSize=16;fontStyle=1;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+          <mxGeometry as="geometry" x="40" y="604" width="1460" height="38" />
+        </mxCell>
+        <mxCell id="constraint-5" value="&lt;b&gt;ck_merchant_categories_code&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK (((code)::text ~ &amp;#x27;^[a-z][a-z0-9_]*$&amp;#x27;::text))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="reference.merchant_categories" catalogKind="CHECK" catalogName="ck_merchant_categories_code" catalogDefinition="CHECK (((code)::text ~ '^[a-z][a-z0-9_]*$'::text))">
+          <mxGeometry as="geometry" x="40" y="642" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="constraint-6" value="&lt;b&gt;uq_merchant_categories_sort_order&lt;/b&gt; &amp;nbsp;·&amp;nbsp; UNIQUE INDEX&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CREATE UNIQUE INDEX uq_merchant_categories_sort_order ON reference.merchant_categories USING btree (sort_order)&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="reference.merchant_categories" catalogKind="UNIQUE INDEX" catalogName="uq_merchant_categories_sort_order" catalogDefinition="CREATE UNIQUE INDEX uq_merchant_categories_sort_order ON reference.merchant_categories USING btree (sort_order)">
+          <mxGeometry as="geometry" x="40" y="701" width="1460" height="59" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="implemented-r6-05195c3-constraints-system" name="Constraints · system">
+    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" page="0" pageWidth="1540" pageHeight="820" background="#FCFCFA">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="Constraints · system" vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=10;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=28;fontStyle=1;fontColor=#214E36;">
+          <mxGeometry as="geometry" x="40" y="30" width="1130" height="48" />
+        </mxCell>
+        <mxCell id="intro" value="Definitions from pg_get_constraintdef / pg_get_indexdef. Filtered indexes include their WHERE predicate." vertex="1" parent="1" style="text;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=10;strokeColor=none;fillColor=none;fontFamily=Arial;fontSize=15;fontColor=#475569;">
+          <mxGeometry as="geometry" x="40" y="87" width="1460" height="50" />
+        </mxCell>
+        <object id="master" label="← Tables and FKs" link="data:page/id,implemented-r6-05195c3">
+          <mxCell vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=13;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+            <mxGeometry as="geometry" x="1300" y="37" width="200" height="36" />
+          </mxCell>
+        </object>
+        <object id="key" label="← Constraint index" link="data:page/id,implemented-r6-05195c3-constraints">
+          <mxCell vertex="1" parent="1" style="rounded=1;html=1;whiteSpace=wrap;align=center;fontFamily=Arial;fontSize=13;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+            <mxGeometry as="geometry" x="1070" y="37" width="200" height="36" />
+          </mxCell>
+        </object>
+        <mxCell id="table-0" value="system.idempotency_records" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;fontFamily=Arial;fontSize=16;fontStyle=1;fillColor=#EAF4EE;strokeColor=#72917A;fontColor=#214E36;">
+          <mxGeometry as="geometry" x="40" y="160" width="1460" height="38" />
+        </mxCell>
+        <mxCell id="constraint-0" value="&lt;b&gt;ck_idempotency_completion&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK ((((processing_state)::text = &amp;#x27;completed&amp;#x27;::text) = ((completed_at IS NOT NULL) AND (response_code IS NOT NULL))))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="system.idempotency_records" catalogKind="CHECK" catalogName="ck_idempotency_completion" catalogDefinition="CHECK ((((processing_state)::text = 'completed'::text) = ((completed_at IS NOT NULL) AND (response_code IS NOT NULL))))">
+          <mxGeometry as="geometry" x="40" y="198" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="constraint-1" value="&lt;b&gt;ck_idempotency_state&lt;/b&gt; &amp;nbsp;·&amp;nbsp; CHECK&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CHECK (((processing_state)::text = ANY ((ARRAY[&amp;#x27;processing&amp;#x27;::character varying, &amp;#x27;completed&amp;#x27;::character varying])::text[])))&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="system.idempotency_records" catalogKind="CHECK" catalogName="ck_idempotency_state" catalogDefinition="CHECK (((processing_state)::text = ANY ((ARRAY['processing'::character varying, 'completed'::character varying])::text[])))">
+          <mxGeometry as="geometry" x="40" y="257" width="1460" height="59" />
+        </mxCell>
+        <mxCell id="constraint-2" value="&lt;b&gt;uq_idempotency_actor_command_key&lt;/b&gt; &amp;nbsp;·&amp;nbsp; UNIQUE INDEX&lt;div style=&quot;font:13px monospace;line-height:1.35;margin-top:4px&quot;&gt;CREATE UNIQUE INDEX uq_idempotency_actor_command_key ON system.idempotency_records USING btree (actor_user_id, command_type, operation_key)&lt;/div&gt;" vertex="1" parent="1" style="rounded=0;html=1;whiteSpace=wrap;verticalAlign=middle;align=left;spacingLeft=12;spacingRight=12;fontFamily=Arial;fontSize=14;fillColor=#FFFFFF;strokeColor=#D1D9D4;fontColor=#26382D;" catalogTable="system.idempotency_records" catalogKind="UNIQUE INDEX" catalogName="uq_idempotency_actor_command_key" catalogDefinition="CREATE UNIQUE INDEX uq_idempotency_actor_command_key ON system.idempotency_records USING btree (actor_user_id, command_type, operation_key)">
+          <mxGeometry as="geometry" x="40" y="316" width="1460" height="59" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

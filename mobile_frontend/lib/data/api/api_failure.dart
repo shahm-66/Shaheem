@@ -53,6 +53,17 @@ final class ApiSessionExpired extends ApiFailure {
   String toString() => 'ApiSessionExpired()';
 }
 
+/// The answer belongs to a session that has already been closed or replaced
+/// on this device: a sign-out or another sign-in happened while the request
+/// was running. Nothing is known about the current session, so callers must
+/// not end it, and a command's outcome stays unknown.
+final class ApiSessionSuperseded extends ApiFailure {
+  const ApiSessionSuperseded();
+
+  @override
+  String toString() => 'ApiSessionSuperseded()';
+}
+
 /// A non-2xx answer. Parsed from RFC 9457 `application/problem+json` when
 /// possible: [code] is the stable machine code clients decide on, never the
 /// human [title]. A non-JSON error page (a proxy's 502, for example) gives a

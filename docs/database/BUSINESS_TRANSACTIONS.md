@@ -36,7 +36,9 @@ Implemented in the backend with real PostgreSQL integration tests; each runs in 
 
 Proven by integration tests on PostgreSQL + PostGIS: exactly-once approval under racing reviewers, rollback after a mid-approval failure followed by a clean retry, replay/conflict of submissions, concurrent duplicate submissions and contested usernames. Task record: [`../changes/2026-12-06-captain-registration-review.md`](../changes/2026-12-06-captain-registration-review.md).
 
-## Planned command (R7, D-A114 — design only)
+## Admin external order (R7, D-A114) — implemented locally 2026-12-11
+
+The outbox step is still planned. Dispatch reads the order directly from the shared Admin queue. Both create paths also require the quote to belong to the calling account. [Task record](../changes/2026-12-11-slice-c-r7-implementation.md).
 
 | Command | Transaction | Race / retry outcome |
 |---|---|---|

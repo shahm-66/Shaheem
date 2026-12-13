@@ -148,16 +148,22 @@ describe('Captain admin dialogs', () => {
     const captain = S().captains.find((c) => c.id === 'c-omar')!;
     inRouter(<CaptainFormDialog captain={captain} onClose={() => {}} />);
     expect(screen.queryByLabelText(/^كلمة المرور/)).not.toBeInTheDocument();
-    expect(screen.queryByDisplayValue(captain.password)).not.toBeInTheDocument();
+    expect(document.querySelector('input[type="password"]')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'حفظ' }));
-    expect(S().captains.find((c) => c.id === 'c-omar')?.password).toBe(captain.password);
+    expect(S().authenticate(captain.username, 'demo1234').ok).toBe(true);
 
     await user.click(screen.getByRole('button', { name: 'إعادة تعيين كلمة المرور' }));
     const field = screen.getByLabelText(/كلمة المرور الجديدة/);
     expect(field).toHaveValue('');
     await user.type(field, 'Fresh-Pass9');
     await user.click(screen.getByRole('button', { name: 'تعيين كلمة المرور' }));
-    expect(S().captains.find((c) => c.id === 'c-omar')?.password).toBe('Fresh-Pass9');
+    expect(screen.getByRole('alert')).toHaveTextContent('أضف الشرطة السفلية «_». احذف المسافات وأي حرف أو رمز غير مسموح.');
+    expect(S().authenticate(captain.username, 'demo1234').ok).toBe(true);
+    await user.clear(field);
+    await user.type(field, 'FreshPass9_');
+    await user.click(screen.getByRole('button', { name: 'تعيين كلمة المرور' }));
+    expect(S().authenticate(captain.username, 'FreshPass9_').ok).toBe(true);
+    expect(S().authenticate(captain.username, 'demo1234').ok).toBe(false);
   });
 
   it('shows rating 0 numerically and an unrated Captain as «لم يُقيَّم»', () => {

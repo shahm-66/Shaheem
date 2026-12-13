@@ -16,17 +16,23 @@ listed for your task before implementing anything.**
 - **Captains only (D-A42):** this Flutter app serves captains. Admin and
   Merchant use separate web portals; never add their routes, destinations or
   screens here.
-- **Backend partly built:** the ASP.NET Core backend exists for auth (R1),
-  catalogue/admin (R2) and Captain registration (R3); contracts are in
+- **Backend partly built:** the ASP.NET Core backend exists through R7 and
+  Slice C1/C2 (local/test only); contracts are in
   `../docs/backend/API_CONTRACTS.md`. With
   `--dart-define=SHAHM_API_BASE_URL=<origin>` (origin only; `/api/v1` is
-  added in `lib/data/api/api_config.dart`) the app calls sign-in, refresh,
+  added in code) the app calls sign-in, refresh,
   sign-out, `me`, the Captain registration routes (D-A103) and
   `GET /captain/profile` (rating), over one `ShahmApiTransport` and one
   `CaptainApiSession` built in `main.dart` (`ConfiguredBackend`). Shared code
   lives in `lib/data/api/`, per-feature calls in `lib/data/api/modules/<feature>/`
-  and adapters in `lib/data/repositories/`. Never add a second transport or
-  config. Every other feature still uses placeholders. Never invent endpoints,
+  and adapters in `lib/data/repositories/`. Every route path, the prefix and
+  the origin value live only in `lib/data/api/string_api.dart` (`StringApi`);
+  add new endpoints there. Never add a second transport or config. Since
+  2026-12-11 (Slice C1/C2, local/test backend) availability, private offers
+  and accept, the active order, arrival and foreground location reports are
+  real too. The Captain order DTO also carries `origin` and
+  `externalDestination` (R7, the exact destination only after pickup), which
+  Flutter does not show yet. Every other feature still uses placeholders. Never invent endpoints,
   payloads, tokens or rules beyond the written contracts.
 - **Authority:** the latest explicit owner approvals in
   `docs/decisions/ARCHITECTURAL_DECISIONS.md` (§1.1 and the resolution
@@ -180,13 +186,23 @@ state vs lifecycle/presentation effects, with Home as the example).
   read-only page (`/order-history/completed/:orderId`) use the shared
   `OrderDeliveryDetails`: optional customer name/phone/notes, required
   area and full fee (unknown = unavailable, never invented).
+- **Offer acceptance (review fix 2026-12-12):** one rule for the sheet, the
+  Home card and `PendingOffersCubit` — `OfferAcceptPolicy`
+  (`lib/domain/entities/offer_accept_policy.dart`) via `cubit.acceptBlock`.
+  Scheduled offers and offers without a commission snapshot are blocked;
+  never invent zero commission. The only exception is local testing:
+  `--dart-define=SHAHM_LOCAL_TEST_ACCEPT_WITHOUT_EARNINGS=true`, a
+  non-release build and a local API origin (`OfferAcceptPolicy.forBuild`),
+  which shows `offerEarningsLocalTest` and no number.
 - **No Notifications route or feed (D-A72).** Operational order push stays a
   hint to re-read offers/orders.
 - **Captain registration (D-A103):** public `/register` and
   `/registration-status` only; `resolveRedirect` reads
   `PendingRegistrationCubit` to resume the waiting screen from Splash. The
   applicant never gets a session; Home stays closed. Four fields only; the
-  proof lives in `flutter_secure_storage`, the password nowhere. Screens:
+  proof lives in `flutter_secure_storage`, the password nowhere. New
+  passwords follow `PasswordPolicy` (D-P53), never at sign-in; a password
+  stays in its form only (D-A118). Screens:
   `view/screens/authentication/sign_in/` (Login) and
   `view/screens/authentication/sign_up/{registration_screen,registration_status_screen}/`;
   `PendingRegistrationCubit` stays in `view/app_state/registration/`. Details:

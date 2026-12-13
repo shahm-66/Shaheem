@@ -6,8 +6,17 @@ using Shahm.Platform.Problems;
 
 namespace Shahm.Platform.Idempotency;
 
-/// <summary>A successful command result that can be stored and replayed.</summary>
-public sealed record CommandSuccess(int StatusCode, object Body, string? Location = null);
+/// <summary>
+/// A successful command result that can be stored and replayed. <see cref="StoredBody"/>, when set, is
+/// what the replay record keeps instead of <see cref="Body"/>: commands whose answer includes data the
+/// caller may lose access to later (customer details shown only to the assigned Captain) store a body
+/// without it.
+/// </summary>
+public sealed record CommandSuccess(int StatusCode, object Body, string? Location = null)
+{
+    /// <summary>The body kept for replays; null keeps <see cref="Body"/>.</summary>
+    public object? StoredBody { get; init; }
+}
 
 /// <summary>Either a success to commit or a failure to roll back.</summary>
 public sealed class CommandOutcome
@@ -24,6 +33,9 @@ public sealed class CommandOutcome
 /// The replay record and the command's writes share one transaction: a same-key retry after a lost
 /// reply returns the stored result; the same key with a different payload is a conflict; a failed
 /// command leaves nothing behind. Concurrent same-key requests wait on the unique index.
+/// A command whose answer holds data the caller can lose access to passes <c>replayBody</c>. It gets the
+/// stored body and returns the body to send, so a stored body never reaches the caller as it is,
+/// whichever version of the command wrote it. Other commands replay the stored body unchanged.
 /// </summary>
 public sealed class IdempotentCommandRunner(ShahmDbContext db, CommandFingerprint fingerprints, TimeProvider clock)
 {
@@ -31,7 +43,7 @@ public sealed class IdempotentCommandRunner(ShahmDbContext db, CommandFingerprin
     public const string ReplayHeaderName = "Idempotent-Replayed";
 
     public async Task<IResult> RunAsync(HttpContext http, Guid actorUserId, string commandType, object fingerprintInput,
-        Func<CancellationToken, Task<CommandOutcome>> execute)
+        Func<CancellationToken, Task<CommandOutcome>> execute, Func<JsonNode?, CancellationToken, Task<object>>? replayBody = null)
     {
         var ct = http.RequestAborted;
         if (!TryReadKey(http, out var key)) return ApiProblems.Result(ApiProblems.InvalidIdempotencyKey, http);
@@ -55,7 +67,12 @@ public sealed class IdempotentCommandRunner(ShahmDbContext db, CommandFingerprin
             if (!string.Equals(existing.RequestFingerprint, fingerprint, StringComparison.Ordinal))
                 return ApiProblems.Result(ApiProblems.IdempotencyConflict, http);
             if (existing is { ProcessingState: "completed", ResponseCode: { } code, ResponsePayload: { } payload })
-                return Replay(http, code, payload);
+            {
+                var stored = JsonNode.Parse(payload)!;
+                object? body = replayBody is null ? stored["body"] : await replayBody(stored["body"], ct);
+                http.Response.Headers[ReplayHeaderName] = "true";
+                return Respond(http, code, body, (string?)stored["location"]);
+            }
             return ApiProblems.Result(ApiProblems.ConcurrentUpdate, http);
         }
 
@@ -68,27 +85,20 @@ public sealed class IdempotentCommandRunner(ShahmDbContext db, CommandFingerprin
         }
 
         var success = outcome.Success!;
-        var stored = new JsonObject
+        var toStore = new JsonObject
         {
             ["location"] = success.Location,
-            ["body"] = JsonSerializer.SerializeToNode(success.Body, success.Body.GetType(), JsonSerializerOptions.Web),
+            ["body"] = JsonSerializer.SerializeToNode(success.StoredBody ?? success.Body, (success.StoredBody ?? success.Body).GetType(), JsonSerializerOptions.Web),
         };
         var record = await db.Set<IdempotencyRecord>().SingleAsync(r => r.Id == recordId, ct);
         record.ProcessingState = "completed";
         record.CompletedAt = clock.GetUtcNow();
         record.ResponseCode = (short)success.StatusCode;
-        record.ResponsePayload = stored.ToJsonString();
+        record.ResponsePayload = toStore.ToJsonString();
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
 
         return Respond(http, success.StatusCode, success.Body, success.Location);
-    }
-
-    private static IResult Replay(HttpContext http, short code, string payload)
-    {
-        var node = JsonNode.Parse(payload)!;
-        http.Response.Headers[ReplayHeaderName] = "true";
-        return Respond(http, code, node["body"], (string?)node["location"]);
     }
 
     private static IResult Respond(HttpContext http, int status, object? body, string? location)

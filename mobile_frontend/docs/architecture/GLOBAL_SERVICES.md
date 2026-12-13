@@ -201,6 +201,10 @@ token, in platform secure storage (D-P03). The access token stays in memory.
   single-use). On a `401` it refreshes once and retries the same request
   once.
 - A refused refresh (`400`/`401`) clears the token and ends the session.
+- A call or refresh belongs to the session that started it (2026-12-13). After
+  a sign-out or another sign-in it ends with `ApiSessionSuperseded`: the
+  closed session is never restored, the new one is never ended, and callers
+  treat the outcome as unknown. Secure-storage writes run in order.
 - A 5xx, network failure, timeout or `403 team_access_denied` keeps the token
   and reports "service unavailable"; it is never treated as a sign-out.
 - Sign-in failures: `401` → invalid credentials; `429` → «محاولات تسجيل دخول

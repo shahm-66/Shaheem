@@ -3,6 +3,7 @@ using Shahm.Modules.Accounts.Domain;
 using Shahm.Modules.Orders.Contracts;
 using Shahm.Modules.Orders.Domain;
 using Shahm.Platform.Hosting;
+using Shahm.Platform.Paging;
 using Shahm.Platform.Persistence;
 using Shahm.Platform.Problems;
 
@@ -11,15 +12,18 @@ namespace Shahm.Modules.Orders.Features;
 /// <summary>
 /// One order in an Admin branch order list: the stored snapshots (destination label, fee) and the
 /// server status. No customer name, phone, notes or goods amount: this list only identifies orders.
+/// <see cref="Origin"/> marks an Admin external order («طلب خارجي», R7).
 /// </summary>
 public sealed record AdminMerchantOrderDto(
-    Guid OrderId, string OrderNumber, string Status, string OrderKind, string DestinationLabel, long DeliveryFeeFils, DateTimeOffset CreatedAt);
+    Guid OrderId, string OrderNumber, string Status, string OrderKind, string DestinationLabel, long DeliveryFeeFils, DateTimeOffset CreatedAt,
+    string Origin);
 
 /// <summary>
 /// One page of a branch's orders, newest first. <see cref="Total"/> and <see cref="Open"/> are the
-/// branch's totals (open = neither delivered nor cancelled), not only this page.
+/// branch's totals (open = neither delivered nor cancelled), not only this page;
+/// <see cref="ReturnedCount"/> counts this page's rows (D-A119).
 /// </summary>
-public sealed record AdminMerchantOrderPage(Guid MerchantId, IReadOnlyList<AdminMerchantOrderDto> Items, int Total, int Open, int Page, int PageSize);
+public sealed record AdminMerchantOrderPage(Guid MerchantId, IReadOnlyList<AdminMerchantOrderDto> Items, int Total, int Open, int Page, int PageSize, int ReturnedCount);
 
 /// <summary>
 /// <c>GET /api/v1/admin/merchants/{merchantId}/orders</c> (2026-12-08): the Admin's read of one branch's
@@ -28,15 +32,10 @@ public sealed record AdminMerchantOrderPage(Guid MerchantId, IReadOnlyList<Admin
 /// </summary>
 public static class AdminMerchantOrderEndpoints
 {
-    /// <summary>Largest page.</summary>
-    public const int MaxPageSize = 50;
-    /// <summary>Page size when none is given.</summary>
-    public const int DefaultPageSize = 20;
-
     /// <summary>Maps the route on the Admin group.</summary>
     public static void Map(RouteGroupBuilder admin) =>
         admin.MapGet("/merchants/{merchantId}/orders", ListAsync).WithTags("Admin merchants").WithName("ListMerchantOrders")
-            .WithSummary("One branch's orders, newest first, with the branch's total and open counts (page, pageSize)")
+            .WithSummary("One branch's orders, newest first, at most ten per page, with the branch's total and open counts (page, pageSize)")
             .Produces<AdminMerchantOrderPage>()
             .WithProblems(ApiProblems.ValidationFailed, ApiProblems.AuthenticationRequired, ApiProblems.InvalidSession, ApiProblems.Forbidden,
                 ApiProblems.NotFound, ApiProblems.ServiceUnavailable);
@@ -46,25 +45,15 @@ public static class AdminMerchantOrderEndpoints
     {
         if (RequestHelpers.ParseId(merchantId, "merchantId", http, out var id) is { } invalid) return invalid;
         var errors = new Dictionary<string, string[]>();
-        var pageNumber = Parse(page, 1, 100_000, "page", errors);
-        var size = Parse(pageSize, DefaultPageSize, MaxPageSize, "pageSize", errors);
+        var pageNumber = TablePaging.ParsePage(page, errors);
+        var size = TablePaging.ParsePositive(pageSize, TablePaging.PageSize, TablePaging.PageSize, "pageSize", errors);
         if (errors.Count > 0) return ApiProblems.Result(ApiProblems.ValidationFailed, http, errors);
         if (!await db.Set<Merchant>().AnyAsync(m => m.Id == id, ct)) return ApiProblems.Result(ApiProblems.NotFound, http);
 
         var counts = (await orders.CountsAsync([id], ct)).GetValueOrDefault(id) ?? MerchantOrderCounts.None;
         var items = await orders.PageAsync(id, pageNumber, size, ct);
         return TypedResults.Ok(new AdminMerchantOrderPage(id,
-            [.. items.Select(o => new AdminMerchantOrderDto(o.OrderId, OrderReferences.Format(o.OrderNumber), o.Status, o.OrderKind, o.DestinationLabel, o.DeliveryFeeFils, o.CreatedAt))],
-            counts.Total, counts.Open, pageNumber, size));
-    }
-
-    private static int Parse(string? raw, int fallback, int max, string field, Dictionary<string, string[]> errors)
-    {
-        if (string.IsNullOrWhiteSpace(raw)) return fallback;
-        if (!int.TryParse(raw, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var value) || value < 1)
-            errors[field] = [field + "_invalid"];
-        else if (value > max) errors[field] = [field + "_too_large"];
-        else return value;
-        return fallback;
+            [.. items.Select(o => new AdminMerchantOrderDto(o.OrderId, OrderReferences.Format(o.OrderNumber), o.Status, o.OrderKind, o.DestinationLabel, o.DeliveryFeeFils, o.CreatedAt, o.Origin))],
+            counts.Total, counts.Open, pageNumber, size, items.Count));
     }
 }

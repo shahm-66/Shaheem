@@ -1,5 +1,7 @@
 # Owner requirements of 25 Nov 2026: implementation status
 
+> **Update 2026-12-13:** dated record. The demo no longer keeps credentials in browser storage (§8 below), and a backend now exists. Current state: [web status](../../docs/frontend/web/IMPLEMENTATION_STATUS.md).
+
 Scope: the Admin and Merchant web portals (React, TypeScript, RTL). The Captain app, the backend
 and the identity provider are not in this repository. Anything that needs them is listed as
 **needs backend** with the contract to implement.

@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { useBackend } from '@/app/backend';
 import type { AdminMerchantView, CreateMerchantDraft } from '@/application/adminMerchants';
-import { isValidUsername, USERNAME_INVALID } from '@/domain/account';
+import { isValidUsername, newPasswordError, PASSWORD_HINT, passwordPolicyMessage, USERNAME_INVALID } from '@/domain/account';
 import { isValidPhone, normalizePhone, PHONE_ERROR } from '@/domain/phone';
 import { Button, Dialog, Field, FormRow, FormSection, Input, PasswordField, PhoneField, PHONE_HINT } from '@/shared/components/ui';
 import { LiveCategorySelect } from './LiveCategorySelect';
 import { isUsablePoint, LivePickupFields, type LivePickupValue } from './LivePickupFields';
-import { fieldMessage, OUTCOME_UNKNOWN, passwordPolicyMessage, USERNAME_UNAVAILABLE, writeFailureMessage } from './messages';
+import { fieldMessage, OUTCOME_UNKNOWN, USERNAME_UNAVAILABLE, writeFailureMessage } from './messages';
 import { useWriteAttempt } from './useWriteAttempt';
 
 interface Form {
@@ -34,8 +34,8 @@ const SERVER_FIELD: Record<string, keyof Errors> = {
  *
  * A lost answer keeps the attempt (key + exact body): the form locks and «إعادة المحاولة» sends the
  * same request, so the server returns the branch it already created instead of making a second one.
- * The password lives only in this form's state and that attempt; both are cleared on success, cancel
- * and close, and it is never stored or logged.
+ * The password lives only in this form's state and that attempt. Both drop it on any definitive answer
+ * (created or refused), cancel and close; it is never stored or logged.
  */
 export function CreateMerchantDialog({ open, onClose, onCreated }: { open: boolean; onClose: (maybeCreated: boolean) => void; onCreated: (merchant: AdminMerchantView) => void }) {
   const backend = useBackend();
@@ -79,7 +79,8 @@ export function CreateMerchantDialog({ open, onClose, onCreated }: { open: boole
     if (!isUsablePoint(form.location.pickup)) e.pickup = fieldMessage('coordinates_required');
     if (!form.username.trim()) e.username = fieldMessage('username_required');
     else if (!isValidUsername(form.username)) e.username = USERNAME_INVALID;
-    if (!form.password) e.password = fieldMessage('password_required');
+    const passwordError = newPasswordError(form.password, form.username);
+    if (passwordError) e.password = passwordError;
     setErrors(e);
     if (Object.keys(e).length) {
       setFocusTick((n) => n + 1);
@@ -108,7 +109,9 @@ export function CreateMerchantDialog({ open, onClose, onCreated }: { open: boole
     }
     const f = out.failure;
     if (f.kind === 'session') void backend.client.signOut();
-    setUnknown(attempt.unresolved() !== null);
+    const stillUnknown = attempt.unresolved() !== null;
+    setUnknown(stillUnknown);
+    if (!stillUnknown) set('password', '');
     if (f.kind === 'invalid') {
       const next: Errors = {};
       for (const [field, code] of Object.entries(f.fields)) if (SERVER_FIELD[field]) next[SERVER_FIELD[field]] = fieldMessage(code);
@@ -175,8 +178,8 @@ export function CreateMerchantDialog({ open, onClose, onCreated }: { open: boole
               <Field label="اسم المستخدم" required htmlFor="live-merchant-username" error={errors.username} hint={errors.username ? undefined : 'لتسجيل دخول التاجر: أحرف إنجليزية أو أرقام، ولا يتكرر بين الحسابات'}>
                 <Input id="live-merchant-username" value={form.username} onChange={(e) => set('username', e.target.value)} dir="ltr" autoComplete="off" spellCheck={false} aria-invalid={!!errors.username} className="rtl:text-right" />
               </Field>
-              <Field label="كلمة المرور" required htmlFor="live-merchant-password" error={errors.password} hint={errors.password ? undefined : 'تُرسل إلى الخادم مرة واحدة ولا تُحفظ في المتصفح.'}>
-                <PasswordField id="live-merchant-password" value={form.password} onChange={(e) => set('password', e.target.value)} autoComplete="new-password" aria-invalid={!!errors.password} />
+              <Field label="كلمة المرور" required htmlFor="live-merchant-password" error={errors.password} hint={errors.password ? undefined : `${PASSWORD_HINT} لا تُحفظ في المتصفح.`}>
+                <PasswordField id="live-merchant-password" value={form.password} onChange={(e) => set('password', e.target.value)} autoComplete="new-password" aria-invalid={!!errors.password} aria-describedby="live-merchant-password-msg" />
               </Field>
             </FormRow>
           </FormSection>

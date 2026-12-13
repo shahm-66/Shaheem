@@ -33,19 +33,18 @@ export function copyRowEffect(row: CopyPlanRow): CopyRowEffect {
 }
 
 /**
- * True when a deactivating row was listed as orderable in the page's last pricing read. That flag
- * covers the area chain, coverage and an active price only, not the branch's own status or pickup, so
- * it is shown as a qualified snapshot hint, never as "accepts orders now".
+ * True when the server's preview says the target takes orders for a destination this copy deactivates.
+ * That flag covers the area chain, coverage and an active price only, not the branch's own status or
+ * pickup, so it is shown as a qualified snapshot hint, never as "accepts orders now".
  */
-export const listedOrderable = (row: CopyPlanRow, orderableAreaIds?: ReadonlySet<string>) =>
-  copyRowEffect(row) === 'deactivates' && !!orderableAreaIds?.has(row.areaId);
+export const stopsOrders = (row: CopyPlanRow) => copyRowEffect(row) === 'deactivates' && row.targetOrderable;
 
 const EFFECT_TEXT: Record<Exclude<CopyRowEffect, null>, string> = {
   deactivates: 'السعر سيصبح موقوفاً، فلن تُقبل طلبات جديدة لهذه المنطقة بعد النسخ',
   activates: 'السعر سيصبح فعّالاً',
   new_inactive: 'يُنسخ السعر موقوفاً',
 };
-const LISTED_HINT = 'كانت مغطاة وسعرها فعّال في آخر قراءة لجدول الأسعار';
+const LISTED_HINT = 'كانت مغطاة وسعرها فعّال وقت المعاينة';
 
 const activeText = (active: boolean | null) => (active === null ? '' : active ? 'فعّال' : 'موقوف');
 
@@ -61,14 +60,13 @@ function after(row: CopyPlanRow): { fee: number | null; active: boolean | null }
  * the server in fils and use the shared money formatter. Target-only prices are not in the preview;
  * the note says they stay, without inventing a count for them.
  */
-export function CopyPlanReview({ plan, sourceName, targetName, orderableAreaIds }: {
+export function CopyPlanReview({ plan, sourceName, targetName }: {
   plan: CopyPlan;
   sourceName: string;
   targetName: string;
-  orderableAreaIds?: ReadonlySet<string>;
 }) {
   const effects = plan.rows.map((r) => copyRowEffect(r));
-  const listed = plan.rows.map((r) => listedOrderable(r, orderableAreaIds));
+  const listed = plan.rows.map(stopsOrders);
   const deactivates = effects.filter((e) => e === 'deactivates').length;
   const listedCount = listed.filter(Boolean).length;
   const writes = plan.counts.new + plan.counts.update;
@@ -96,7 +94,7 @@ export function CopyPlanReview({ plan, sourceName, targetName, orderableAreaIds 
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
           <span>
             {deactivates === 1 ? 'سعر واحد سيصبح موقوفاً، فلن تُقبل طلبات جديدة لمنطقته' : `${deactivates} أسعار ستصبح موقوفة، فلن تُقبل طلبات جديدة لمناطقها`} بعد النسخ. التغطية لا تتغير.
-            {listedCount > 0 && ` ${listedCount === 1 ? 'منها منطقة واحدة كانت' : `منها ${listedCount} مناطق كانت`} مغطاة وسعرها فعّال في آخر قراءة لجدول الأسعار؛ قبول الطلبات يعتمد أيضاً على حالة الفرع ونقطة الاستلام.`}
+            {listedCount > 0 && ` ${listedCount === 1 ? 'منها منطقة واحدة كانت' : `منها ${listedCount} مناطق كانت`} مغطاة وسعرها فعّال وقت المعاينة؛ قبول الطلبات يعتمد أيضاً على حالة الفرع ونقطة الاستلام.`}
           </span>
         </p>
       )}

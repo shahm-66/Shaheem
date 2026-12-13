@@ -76,4 +76,22 @@ describe('demo «طلب كابتن خارجي»', () => {
     expect(order.externalDestination?.buildingDetails).toBe('عمارة 12');
     expect(['awaiting_captain', 'pending_dispatch']).toContain(order.status);
   });
+
+  it('labels the external order «طلب خارجي» for Admin and «أنشأه فريق شهم» for the branch (R7 parity)', async () => {
+    // A finished seeded order of the branch (the history lists finished orders), marked as created by the
+    // Admin, stands in for the demo flow above.
+    const order = useAppStore.getState().orders.find((o) => o.merchantId === 'm-sanabel' && o.status === 'delivered')!;
+    useAppStore.setState((s) => ({ orders: s.orders.map((o) => (o.id === order.id ? { ...o, origin: 'admin_external' as const } : o)) }));
+    const admin = mount('/demo/admin/orders');
+    // The list pages at 12; the search narrows it to this order.
+    await userEvent.setup().type(screen.getByRole('searchbox'), order.reference);
+    const row = (await screen.findByRole('button', { name: `عرض تفاصيل الطلب ${order.reference}` })).closest('tr')!;
+    expect(within(row).getByText('طلب خارجي')).toBeInTheDocument();
+    expect(screen.getAllByText('طلب خارجي')).toHaveLength(1);
+    admin.unmount();
+    useSession.getState().signIn({ role: 'merchant', id: 'm-sanabel' });
+    mount('/merchant/orders');
+    const item = (await screen.findAllByRole('button', { name: `عرض تفاصيل الطلب ${order.reference}` }))[0];
+    expect(within(item.closest('li') ?? item).getByText('أنشأه فريق شهم')).toBeInTheDocument();
+  });
 });

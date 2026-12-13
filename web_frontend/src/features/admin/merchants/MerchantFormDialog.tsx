@@ -33,11 +33,13 @@ export function MerchantFormDialog({ merchant, onClose }: { merchant: Merchant |
   const existing = merchant && merchant !== 'new' ? merchant : undefined;
 
   useEffect(() => {
-    if (merchant === 'new') setForm(EMPTY);
-    else if (merchant) {
+    // Closing also empties the form, so a typed password does not outlive the dialog.
+    if (!merchant || merchant === 'new') setForm(EMPTY);
+    else {
       // Legacy cityId is not edited; the governorate is read from the stored Area.
-      const { id: _id, createdAt: _c, status: _s, address: _a, cityId: _city, ...rest } = merchant;
-      setForm({ ...rest, governorateId: areas.find((a) => a.id === merchant.areaId)?.governorateId ?? null });
+      const { id: _id, createdAt: _c, status: _s, address: _a, cityId: _city, credentialRef: _ref, ...rest } = merchant;
+      // An edit shows no password; resetting it is a separate action in Settings.
+      setForm({ ...rest, password: '', governorateId: areas.find((a) => a.id === merchant.areaId)?.governorateId ?? null });
     }
     setErrors({});
   }, [merchant]);
@@ -55,7 +57,7 @@ export function MerchantFormDialog({ merchant, onClose }: { merchant: Merchant |
       const locationError = pickupLocationError(areas, location);
       if (locationError) e.location = locationError;
     }
-    const creds = credentialFieldErrors(form);
+    const creds = credentialFieldErrors({ username: form.username, password: existing ? undefined : form.password });
     if (creds.username) e.username = creds.username;
     if (creds.password) e.password = creds.password;
     setErrors(e);
@@ -63,7 +65,7 @@ export function MerchantFormDialog({ merchant, onClose }: { merchant: Merchant |
     if (submitting) return;
     setSubmitting(true);
     const input: MerchantInput = { ...form, pickup: form.pickup as LatLng };
-    const result = existing ? updateMerchant(existing.id, input) : createMerchant(input);
+    const result = existing ? updateMerchant(existing.id, { ...input, password: undefined }) : createMerchant(input);
     setSubmitting(false);
     // A username/password failure from the store is shown on its field; the other values stay as typed.
     const field = !result.ok ? credentialFieldOf(result.code) : null;
@@ -121,6 +123,7 @@ export function MerchantFormDialog({ merchant, onClose }: { merchant: Merchant |
         />
         <AccountCredentialsFields
           idPrefix="merchant"
+          withPassword={!existing}
           username={form.username}
           password={form.password}
           errors={{ username: errors.username, password: errors.password }}

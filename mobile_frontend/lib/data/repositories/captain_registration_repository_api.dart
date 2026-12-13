@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:mobile_frontend/data/api/api_failure.dart';
+import 'package:mobile_frontend/data/api/idempotency_key.dart';
 import 'package:mobile_frontend/data/api/modules/captain_registration/captain_registration_api.dart';
 import 'package:mobile_frontend/data/storage/registration_credential_store.dart';
 import 'package:mobile_frontend/domain/entities/captain_registration.dart';
@@ -20,11 +21,13 @@ import 'package:mobile_frontend/domain/repositories/captain_registration_reposit
 /// - the status read sends only the stored proof.
 ///
 /// The operation id and proof of an attempt are kept in memory and reused
-/// while the details stay identical, so retrying after a lost response
-/// replays the same request instead of creating a second one. They are
-/// replaced only after a definitive answer or a change of details. After a
-/// confirmed submission only the request id and proof are stored (securely);
-/// the password is never stored. No session or token is ever created here.
+/// while the name, phone and username stay the same, so retrying after a
+/// lost response replays the same request instead of creating a second one.
+/// They are replaced only after a definitive answer or a change of those
+/// details. The attempt never keeps the password: this object outlives the
+/// form. If only the password changed, the server compares the request and
+/// answers `idempotency_conflict` when the first one had arrived. After a
+/// confirmed submission only the request id and proof are stored (securely). No session or token is ever created here.
 class CaptainRegistrationRepositoryApi
     implements CaptainRegistrationRepository {
   CaptainRegistrationRepositoryApi({
@@ -43,9 +46,10 @@ class CaptainRegistrationRepositoryApi
   Future<CaptainRegistrationStatus> submit(
     CaptainRegistrationDetails details,
   ) async {
-    final attempt = _attempt?.details == details
+    final applicant = (details.fullName, details.phoneNumber, details.username);
+    final attempt = _attempt?.applicant == applicant
         ? _attempt!
-        : _Attempt(details, _newOperationId(), _newProof());
+        : _Attempt(applicant, newIdempotencyKey(_random), _newProof());
     _attempt = attempt;
 
     final CaptainRegistrationStatusDto receipt;
@@ -104,6 +108,7 @@ class CaptainRegistrationRepositoryApi
     ApiConnectivityFailure() => const RegistrationConnectivityException(),
     ApiTimeoutFailure() => const RegistrationServiceUnavailableException(),
     ApiMalformedResponse() ||
+    ApiSessionSuperseded() ||
     ApiSessionExpired() => const RegistrationUnexpectedException(),
     ApiProblem() => switch ((failure.status, failure.code)) {
       (400, 'validation_failed') ||
@@ -151,26 +156,14 @@ class CaptainRegistrationRepositoryApi
     final bytes = List<int>.generate(32, (_) => _random.nextInt(256));
     return base64Url.encode(bytes).replaceAll('=', '');
   }
-
-  /// A random (version 4) UUID.
-  String _newOperationId() {
-    final b = List<int>.generate(16, (_) => _random.nextInt(256));
-    b[6] = (b[6] & 0x0f) | 0x40;
-    b[8] = (b[8] & 0x3f) | 0x80;
-    String hex(int from, int to) => b
-        .sublist(from, to)
-        .map((v) => v.toRadixString(16).padLeft(2, '0'))
-        .join();
-    return '${hex(0, 4)}-${hex(4, 6)}-${hex(6, 8)}-${hex(8, 10)}-${hex(10, 16)}';
-  }
 }
 
-/// One in-flight submission: the details plus the operation id and proof
-/// that a retry must repeat.
+/// One in-flight submission: who it is for (name, phone, username; never the
+/// password) plus the operation id and proof that a retry must repeat.
 class _Attempt {
-  _Attempt(this.details, this.operationId, this.proof);
+  _Attempt(this.applicant, this.operationId, this.proof);
 
-  final CaptainRegistrationDetails details;
+  final (String, String, String) applicant;
   final String operationId;
   final String proof;
 }

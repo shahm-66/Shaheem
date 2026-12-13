@@ -17,7 +17,7 @@ beforeEach(() => {
 describe('demo registration queue', () => {
   it('the dashboard shortcut opens the demo queue, and approval creates the Captain', async () => {
     const user = userEvent.setup();
-    useAppStore.getState().submitCaptainRegistration({ fullName: 'سامر خالد', phone: '0791112233', username: 'samer.k', password: 'pass1' });
+    useAppStore.getState().submitCaptainRegistration({ fullName: 'سامر خالد', phone: '0791112233', username: 'samer.k', password: 'SilverLantern73_' });
     render(<MemoryRouter initialEntries={['/demo/admin']}><AppRoutes /></MemoryRouter>);
     await user.click(await screen.findByRole('link', { name: 'طلبات تسجيل الكباتن' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'طلبات تسجيل الكباتن' })).toBeInTheDocument();

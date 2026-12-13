@@ -58,7 +58,8 @@ startup recovery guard in `main.dart` skips both registration locations.
 | Domain | `lib/domain/entities/captain_registration.dart` | `CaptainRegistrationDetails` (its `toString` never contains the password), `CaptainRegistrationState`, `CaptainRegistrationStatus` |
 | Domain | `lib/domain/errors/registration_exceptions.dart` | Sealed `RegistrationException`: Validation (field codes), UsernameUnavailable, Throttled (`retryAfter`), Connectivity, ServiceUnavailable, ProofInvalid, Conflict, NotConfigured, Unexpected |
 | Domain | `lib/domain/repositories/captain_registration_repository.dart`, `lib/domain/use_cases/captain_registration.dart` | Port + `SubmitCaptainRegistration`, `CheckCaptainRegistrationStatus`, `HasStoredCaptainRegistration`, `ClearCaptainRegistration` |
-| Data | `lib/data/api/api_config.dart` | `ApiConfig.baseUri` from `--dart-define=SHAHM_API_BASE_URL`, origin only; `/api/v1` is added in code (unset or invalid → placeholder repository) |
+| Data | `lib/data/api/string_api.dart` | `StringApi`: the `SHAHM_API_BASE_URL` value, the `/api/v1` prefix and the paths `registrationRequests` and `registrationStatus(requestId)` |
+| Data | `lib/data/api/api_config.dart` | `ApiConfig.baseUri`: the validated origin (unset or invalid → placeholder repository). `endpoint` joins origin, prefix and path once |
 | Data | `lib/data/api/api_transport.dart`, `lib/data/api/api_failure.dart` | The one shared transport (timeout, connectivity mapping) and the typed `ApiFailure` / `ApiProblem` (status, code, field errors, `traceId`, `Retry-After`) |
 | Data | `lib/data/api/modules/captain_registration/captain_registration_api.dart` | The two calls: submit (`Idempotency-Key` + `X-Shahm-Registration-Proof`, expects `201`) and status (proof header, expects `200`) |
 | Data | `lib/data/repositories/captain_registration_repository_api.dart` | Adapter: retry with the same operation id, proof and payload; `ApiFailure` → typed exception mapping (`403 team_access_denied` → service unavailable; `401 invalid_registration_proof` stays in this flow and never touches the sign-in session); storing the reference after a receipt |
@@ -104,11 +105,16 @@ the HTTP adapter and the secure proof store stay in `lib/data/`.
 - Only after a backend receipt does the app store `{requestId, proof}` as one
   JSON value under `shahm.captain_registration.v1` in platform secure storage
   (iOS accessibility `first_unlock_this_device`). The password is never
-  stored, logged or put in state.
+  stored, logged or put in state. `RegistrationCubit` holds it privately and
+  drops it, with the field, after a definitive answer and on close; it stays
+  only while the same request can be retried (no connection, throttled,
+  outage). The repository's in-memory attempt never contains it, and the
+  waiting screen receives only the request id and the proof (D-A118).
 - Local checks are convenience only: name required and ≤ 100, phone through
   `Validators.phone` (Arabic-Indic digits normalized), username through
-  `Validators.loginUsername`, password non-empty and sent exactly as typed.
-  The server applies the backend password policy (D-P53 open) and its field
+  `Validators.loginUsername`, and the password through `PasswordPolicy`
+  (`lib/util/validators/password_policy.dart`, D-P53), which shows every
+  broken rule; it is sent exactly as typed. The server decides, and its field
   codes (`password_too_short`, `phone_invalid`, `username_unavailable`, …)
   are shown inline on the matching field; unknown codes show a generic field
   message.

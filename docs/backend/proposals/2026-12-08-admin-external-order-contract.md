@@ -1,5 +1,5 @@
 > **Reference input from Omar, not approved as written (copied 2026-12-09 from his commit `ee52226`).**
-> The approved design is **D-A114** ([feature spec](../../project/features/ADMIN_EXTERNAL_CAPTAIN_REQUEST.md), [planned contract](../API_CONTRACTS.md#admin-external-captain-request-d-a114-planned)). Differences:
+> The approved design is **D-A114** ([feature spec](../../project/features/ADMIN_EXTERNAL_CAPTAIN_REQUEST.md), [planned contract](../API_CONTRACTS.md#admin-external-captain-request-d-a114-implemented-locally-2026-12-11)). Differences:
 > - The fee comes from a **server quote** (D-A104), not a live price with `price_changed`.
 > - `origin` is text (`merchant_portal` / `admin_external`), not a smallint.
 > - Zone review stores a time; the reviewer is `created_by_user_id`.

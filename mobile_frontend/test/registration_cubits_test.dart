@@ -29,7 +29,7 @@ void main() {
     String name = '  كابتن تجريبي ',
     String phone = '٠٧٩١٢٣٤٥٦٧',
     String username = ' Captain.One ',
-    String password = ' pass phrase with spaces ',
+    String password = 'SilverLantern73_',
   }) {
     cubit
       ..fullNameChanged(name)
@@ -47,7 +47,7 @@ void main() {
         expect(cubit.state.fullNameError, RegistrationFieldError.required);
         expect(cubit.state.phoneError, RegistrationFieldError.required);
         expect(cubit.state.usernameError, RegistrationFieldError.required);
-        expect(cubit.state.passwordError, RegistrationFieldError.required);
+        expect(cubit.state.passwordErrors, [RegistrationFieldError.required]);
 
         fill(cubit, phone: '123', username: 'a b', name: 'x' * 101);
         await cubit.submit();
@@ -60,7 +60,7 @@ void main() {
           cubit.state.usernameError,
           RegistrationFieldError.usernameFormat,
         );
-        expect(cubit.state.passwordError, isNull);
+        expect(cubit.state.passwordErrors, isEmpty);
         expect(repo.submitted, isEmpty);
 
         // Editing a field clears its error only.
@@ -84,9 +84,57 @@ void main() {
           fullName: 'كابتن تجريبي',
           phoneNumber: '0791234567',
           username: 'Captain.One',
-          password: ' pass phrase with spaces ',
+          password: 'SilverLantern73_',
         ),
       );
+    });
+
+    test('every broken password rule is listed and nothing is sent', () async {
+      final cubit = form();
+      fill(cubit, password: 'a b');
+      await cubit.submit();
+      expect(cubit.state.passwordErrors, [
+        RegistrationFieldError.passwordTooShort,
+        RegistrationFieldError.passwordMissingUppercase,
+        RegistrationFieldError.passwordMissingDigit,
+        RegistrationFieldError.passwordMissingUnderscore,
+        RegistrationFieldError.passwordInvalidCharacter,
+      ]);
+      fill(cubit, password: 'Captain.One7_');
+      await cubit.submit();
+      expect(
+        cubit.state.passwordErrors,
+        contains(RegistrationFieldError.passwordContainsUsername),
+      );
+      expect(repo.submitted, isEmpty);
+      cubit.passwordChanged('x');
+      expect(cubit.state.passwordErrors, isEmpty);
+    });
+
+    test('the password is dropped on a definitive answer and on close, '
+        'and kept only for a retry', () async {
+      for (final (answer, kept) in <(RegistrationException?, bool)>[
+        (null, false),
+        (
+          const RegistrationValidationException({
+            'password': ['password_too_common'],
+          }),
+          false,
+        ),
+        (const RegistrationUsernameUnavailableException(), false),
+        (const RegistrationConflictException(), false),
+        (const RegistrationConnectivityException(), true),
+        (const RegistrationServiceUnavailableException(), true),
+        (const RegistrationThrottledException(), true),
+      ]) {
+        final cubit = form();
+        fill(cubit);
+        if (answer != null) repo.submitAnswers.add(answer);
+        await cubit.submit();
+        expect(cubit.holdsPassword, kept, reason: '$answer');
+        await cubit.close();
+        expect(cubit.holdsPassword, isFalse);
+      }
     });
 
     test('a double tap sends once', () async {
@@ -104,7 +152,7 @@ void main() {
     });
 
     test(
-      'server field codes become field errors; fields stay filled',
+      'server field codes become field errors; the other fields stay filled',
       () async {
         final cubit = form();
         fill(cubit);
@@ -116,17 +164,16 @@ void main() {
         );
         await cubit.submit();
         expect(cubit.state.status, RegistrationSubmitStatus.editing);
-        expect(
-          cubit.state.passwordError,
+        expect(cubit.state.passwordErrors, [
           RegistrationFieldError.passwordTooShort,
-        );
+        ]);
         expect(cubit.state.phoneError, RegistrationFieldError.phoneInvalid);
         expect(cubit.state.username, ' Captain.One ');
 
         repo.submitAnswers.add(
           const RegistrationUsernameUnavailableException(),
         );
-        cubit.passwordChanged('another long passphrase');
+        cubit.passwordChanged('BrightOrchard31_');
         await cubit.submit();
         expect(cubit.state.usernameError, RegistrationFieldError.usernameTaken);
 
@@ -135,9 +182,11 @@ void main() {
             'password': ['password_shiny_new_rule'],
           }),
         );
-        cubit.usernameChanged('captain.two');
+        cubit
+          ..usernameChanged('captain.two')
+          ..passwordChanged('BrightOrchard31_');
         await cubit.submit();
-        expect(cubit.state.passwordError, RegistrationFieldError.invalid);
+        expect(cubit.state.passwordErrors, [RegistrationFieldError.invalid]);
       },
     );
 
@@ -165,6 +214,8 @@ void main() {
         ),
       ]) {
         final before = cubit.state.failureCount;
+        // A conflict is a definitive answer and drops the password (below).
+        cubit.passwordChanged('SilverLantern73_');
         repo.submitAnswers.add(error);
         await cubit.submit();
         expect(cubit.state.failure, failure);

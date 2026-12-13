@@ -1,20 +1,26 @@
 # Backend documentation
 
-Last aligned: 2026-12-05 ([docs alignment](../changes/2026-12-05-backend-docs-alignment.md); [R2 implementation](../changes/2026-12-05-backend-implementation-r2.md)).
+Last aligned: 2026-12-13 ([documentation and diagram reconciliation](../changes/2026-12-13-password-review-docs-and-diagrams.md)).
 
 **2026-12-09:** [D-A109 wallet design](../changes/2026-12-09-captain-wallet-policy.md) updates recharge, manual debit and work eligibility. The [reference-package update](../../backend/shahm/docs/2026-12-09-WALLET_POLICY_UPDATE.md) maps the changes against the dated R4.1 design.
 
 ## Status at a glance
 
-- **Implemented: authentication R1** (sign-in, refresh, logout and `me`, plus Admin create Captain, password reset and suspend/reactivate; committed in `488c579`).
-- **Implemented, uncommitted: R2** (2026-12-05): Catalogue (governorates, areas, area bundles, categories), Merchant provisioning and pickup points, per-Merchant coverage, prices and price copy, Captain administration and own profile, and migration `CatalogueMerchantsPricingR2` (PostGIS). Verified locally only.
-- **Prepared but uncommitted: shared Staging.** This is local work: the `staging` profile, the team access gate, the Dockerfile and the runtime grants. It was rehearsed locally and is **not deployed**.
-- **Not built:** orders, dispatch, finance, tracking, realtime and outbox. Their rules are approved product behaviour or R4.1 design, and they exist only in the web prototype or the Flutter client, if at all.
-- **Implemented, uncommitted: R3** (2026-12-06, D-A103): Captain self-registration and Admin review, migration `CaptainRegistrationR3`. Not mapped under `staging`; hosted rollout is separate.
-- **Clients** (2026-12-06, [task](../changes/2026-12-06-frontend-api-integration-and-swagger.md)): each runs only when its base-URL setting is provided.
-  - Flutter: sign-in, session restore and refresh, sign-out, the registration and waiting screens, and the «حسابي» rating (`GET /captain/profile`).
-  - React: the Admin «طلبات تسجيل الكباتن» screen with its own backend sign-in and sign-out.
-  - Everything else is still client-side.
+- **Implemented on local/test:**
+  - R1 authentication and Admin account commands.
+  - R2 catalogue, Merchants, coverage and prices, Captain administration.
+  - R3 Captain self-registration and Admin review.
+  - R4 Merchant orders with honored quotes.
+  - R5/R6 Captain wallets: recharge, debit and the new-work threshold.
+  - C1 private dispatch, Captain availability and location. C2 first arrival and Merchant cancellation.
+  - R7 Admin external orders.
+  - R8 permanent Captain number.
+  - One password policy for every role (D-P53).
+- **Not built:** pickup and delivery transitions, completion commission, public dispatch rounds, scheduled orders, outbox, realtime, background jobs, generated clients.
+- **Open:** D-P59, who pays and who receives the delivery fee on an external order.
+- **Staging:** prepared and rehearsed locally, **not deployed**. No hosted database exists.
+- **Clients:** the React portals and the Flutter app call the API when their origin is set. See the [web](../frontend/web/IMPLEMENTATION_STATUS.md) and [mobile](../frontend/mobile/INTEGRATION_AND_STATUS.md) status pages.
+- **The R4.1 package** in `backend/shahm/docs/` is a dated design. Its [implementation update](../../backend/shahm/docs/2026-12-13-IMPLEMENTATION_UPDATE.md) says what has since been built.
 - **Swagger UI:** `http://localhost:5147/swagger` locally (Development and Testing). Not hosted.
 
 Each document below marks every statement as **approved rule**, **proposed design**, **implemented source**, **local runtime evidence** or **hosted verification**. A decision row is not proof of code, and a design catalog entry is not an approved contract.
@@ -28,10 +34,11 @@ Each document below marks every statement as **approved rule**, **proposed desig
 | Project conversation | The [owner-designated conversation](https://chatgpt.com/s/cx_6b13fc20a7e88191924234057a56680b). It could not be read on 2026-12-05 (the shared page returned no content). The local handoff `SHAHM_COMPLETE_CONVERSATION_HANDOFF_2026-12-02.md` (owner's Codex workspace, outside the repository) was used instead. Later decisions are in the register |
 | What exists now | [`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md), and the project status [`../project/STATUS.md`](../project/STATUS.md) |
 | Implemented API | [`API_CONTRACTS.md`](API_CONTRACTS.md#implemented--authentication-and-admin-accounts-r1) (R1) and [R2](API_CONTRACTS.md#implemented--catalogue-merchants-pricing-and-captain-administration-r2). At runtime: `/openapi/v1.json` in Development, Testing and Staging; Swagger UI `/swagger` in Development and Testing |
-| Implemented database | [`../database/SCHEMA.md`](../database/SCHEMA.md#implemented-subset--migration-authidentityr1-2026-12-04-localtest), [`../database/EVOLUTION.md`](../database/EVOLUTION.md), and the diagrams [`R1`](../database/erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-04_R1-auth.drawio) and [`R1 + R2`](../database/erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-05_R2-catalogue.drawio) |
+| Who may call each route | [`AUTHORIZATION_MATRIX.md`](AUTHORIZATION_MATRIX.md), checked by `AuthorizationMatrixTests` |
+| Implemented database | [`../database/SCHEMA.md`](../database/SCHEMA.md), [`../database/EVOLUTION.md`](../database/EVOLUTION.md) and the current physical diagram, [R8, 32 tables](../database/erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-13_R8-captain-number.drawio). Earlier diagrams are kept in [`../database/erd/`](../database/erd/README.md) |
 | Run it locally | [`LOCAL_DEVELOPMENT.md`](LOCAL_DEVELOPMENT.md) |
 | Shared Staging (prepared) | [`STAGING_RENDER.md`](STAGING_RENDER.md) |
-| Editable backend diagrams | [ERD and Class Diagram](diagrams/README.md), with the R4.1 target, the Auth R1 implementation views and the R2 C# implementation page |
+| Editable backend diagrams | [ERD and Class Diagram](diagrams/README.md): implemented R1–R8 and Slice C views, the R4.1 target, and dated design pages |
 | Planned work: design baseline | R4.1 package [`backend/shahm/docs/00_START_HERE.md`](../../backend/shahm/docs/00_START_HERE.md): [ERD](../../backend/shahm/docs/01_ERD_R4_1.md), [class diagram](../../backend/shahm/docs/02_CLASS_DIAGRAM_R4_1.md), [API catalog (80 proposed operations)](../../backend/shahm/docs/reference/API_CATALOG.md), [decision queue](../../backend/shahm/docs/05_DECISIONS_AND_REVIEWS.md), [readiness](../../backend/shahm/docs/06_IMPLEMENTATION_READINESS.md) |
 | Architecture, scaling and cost research | [`backend/shahm/docs/04_ARCHITECTURE_RESEARCH_AND_OPERATIONS.md`](../../backend/shahm/docs/04_ARCHITECTURE_RESEARCH_AND_OPERATIONS.md), [`07_STUDIES_AND_SOURCES.md`](../../backend/shahm/docs/07_STUDIES_AND_SOURCES.md) (dated 2026-12-02/03; prices and capacities are assumptions) |
 | Proposed database design (R3 repository ERD) | [`../database/README.md`](../database/README.md), [`../database/erd/`](../database/erd/README.md) |
@@ -40,12 +47,12 @@ Each document below marks every statement as **approved rule**, **proposed desig
 
 | File | Content |
 |---|---|
-| [`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md) | Verified implementation boundary: tracked R1, uncommitted Staging work, `shahem/`, frontend integration, dated test evidence |
+| [`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md) | Verified implementation boundary per slice, Staging, `shahem/`, client integration, dated test evidence |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | Modular monolith, module ownership, `Contracts/` ports, scoped transaction; R1 vs placeholder vs planned; R4.1 design material |
 | [`API_CONTRACTS.md`](API_CONTRACTS.md) | Implemented routes, errors, headers and idempotency; proposed business routes and their differences from the R4.1 catalog |
 | [`AUTHORIZATION_AND_SESSIONS.md`](AUTHORIZATION_AND_SESSIONS.md) | Approved role matrix vs R1 enforcement; credential rules by layer; policy profiles; transport, rotation, recovery, revocation |
 | [`REALTIME_AND_BACKGROUND_JOBS.md`](REALTIME_AND_BACKGROUND_JOBS.md) | Re-read hints, outbox and leases, dispatch, offer expiry, GPS, tracking privacy (all planned) |
-| [`LOCAL_DEVELOPMENT.md`](LOCAL_DEVELOPMENT.md) | Disposable PostgreSQL, secrets, bootstrap, local API, browser rules, tests, pgAdmin, reset |
+| [`LOCAL_DEVELOPMENT.md`](LOCAL_DEVELOPMENT.md) | VS Code Debug launchers, API origins, maps readiness, disposable PostgreSQL, secrets, bootstrap, browser rules, tests, reset |
 | [`STAGING_RENDER.md`](STAGING_RENDER.md) | Shared Staging on Render Free + Neon Free: settings, authorizations, database grants, Postman checks |
 
 The separate nested repository `shahem/` (a console project) is not the backend starting point. Its future is an owner decision.

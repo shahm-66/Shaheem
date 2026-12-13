@@ -2,7 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { UserPlus } from 'lucide-react';
 import { useAppStore } from '@/app/state';
 import { reportResult } from '@/shared/components/toast';
-import { Button, Field, Input, PhoneField } from '@/shared/components/ui';
+import { DEMO_PASSWORD_NOTE, PASSWORD_HINT } from '@/domain/account';
+import { Button, Field, Input, PasswordField, PhoneField } from '@/shared/components/ui';
 
 const EMPTY = { fullName: '', phone: '', username: '', password: '' };
 
@@ -25,7 +26,7 @@ export function DemoRegistrationSection() {
         <Field label="الاسم الكامل"><Input value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} /></Field>
         <Field label="رقم الهاتف"><PhoneField value={form.phone} onChange={(phone) => setForm({ ...form, phone })} /></Field>
         <Field label="اسم المستخدم"><Input dir="ltr" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} /></Field>
-        <Field label="كلمة المرور"><Input dir="ltr" type="password" autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></Field>
+        <Field label="كلمة المرور" hint={`${PASSWORD_HINT} لا تستخدم كلمة مرور حقيقية. ${DEMO_PASSWORD_NOTE}`}><PasswordField autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></Field>
         <Button type="submit" variant="outline" icon={<UserPlus className="h-4 w-4" />}>إرسال طلب التسجيل</Button>
       </form>
     </section>

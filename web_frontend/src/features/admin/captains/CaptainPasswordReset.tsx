@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { KeyRound } from 'lucide-react';
 import { useAppStore } from '@/app/state';
 import type { Captain } from '@/domain/types';
-import { PASSWORD_TOO_SHORT, isPasswordLongEnough } from '@/domain/account';
+import { DEMO_PASSWORD_NOTE, newPasswordError, PASSWORD_HINT } from '@/domain/account';
 import { Button, Field, FormSection, PasswordField } from '@/shared/components/ui';
 import { reportResult } from '@/shared/components/toast';
 
@@ -22,7 +22,8 @@ export function CaptainPasswordReset({ captain }: { captain: Captain }) {
 
   const apply = () => {
     if (saving) return;
-    if (!isPasswordLongEnough(password)) return setError(PASSWORD_TOO_SHORT);
+    const invalid = newPasswordError(password, captain.username);
+    if (invalid) return setError(invalid);
     setSaving(true);
     const ok = reportResult(resetAccountPassword({ role: 'captain', id: captain.id }, password), 'تم تعيين كلمة مرور جديدة للكابتن');
     setSaving(false);
@@ -38,8 +39,8 @@ export function CaptainPasswordReset({ captain }: { captain: Captain }) {
         </div>
       ) : (
         <div className="space-y-2">
-          <Field label="كلمة المرور الجديدة" htmlFor="captain-new-password" error={error} hint="تُطبَّق فوراً عند الضغط على «تعيين»، بشكل منفصل عن حفظ البيانات.">
-            <PasswordField id="captain-new-password" value={password} onChange={(e) => { setPassword(e.target.value); setError(null); }} autoComplete="new-password" aria-invalid={!!error} />
+          <Field label="كلمة المرور الجديدة" htmlFor="captain-new-password" error={error} hint={`${PASSWORD_HINT} تُطبَّق فوراً عند الضغط على «تعيين»، بشكل منفصل عن حفظ البيانات. ${DEMO_PASSWORD_NOTE}`}>
+            <PasswordField id="captain-new-password" value={password} onChange={(e) => { setPassword(e.target.value); setError(null); }} autoComplete="new-password" aria-invalid={!!error} aria-describedby="captain-new-password-msg" />
           </Field>
           <div className="flex gap-2">
             <Button size="sm" variant="secondary" onClick={apply} loading={saving}>تعيين كلمة المرور</Button>

@@ -1,29 +1,30 @@
 import { useState, type ReactNode } from 'react';
 import { DemoToolsButton } from '@/features/demo/DemoToolsButton';
 import { ChevronDown } from 'lucide-react';
-import { useAppStore, DEMO_ADMIN } from '@/app/state';
+import { useAppStore, type Session } from '@/app/state';
 import { Button, Select, SimTag } from '@/shared/components/ui';
 import { reportResult } from '@/shared/components/toast';
-import { useDemoSignIn } from '../hooks/useDemoSignIn';
+import { useDemoEntry } from '../hooks/useDemoSignIn';
 
 /**
  * The one presenter panel on the login page, collapsed by default and opened only by its own
  * toggle (a failed sign-in never expands it): the Admin and Merchant demo accounts plus the
- * «أدوات العرض» tools. Each account button signs in through the same credential check as the form.
+ * «أدوات العرض» tools. Each button opens its account without a password: demo
+ * passwords are never saved, so this is also the way back in after a reload (D-A118).
  * D-A113 (2026-12-09): Captains use the Flutter app, so Captain accounts are not listed as demo
  * sign-ins. The web Captain simulator is kept, because demo orders progress through it, and is
  * reached only through the clearly labelled presenter row «محاكي الكابتن (للعرض)» below the tools.
  * Prototype only — a production login has no account list.
  */
 export function DemoAccountsPanel() {
-  const signInWith = useDemoSignIn();
+  const enterAccount = useDemoEntry();
   const merchants = useAppStore((s) => s.merchants);
   const captains = useAppStore((s) => s.captains);
   const [merchantId, setMerchantId] = useState(merchants[0]?.id ?? '');
   const [captainId, setCaptainId] = useState(captains[0]?.id ?? '');
 
   const [open, setOpen] = useState(false);
-  const enterAs = (account?: { username: string; password: string }) => account && reportResult(signInWith(account.username, account.password));
+  const enterAs = (account: Session) => reportResult(enterAccount(account));
 
   return (
     <details
@@ -37,12 +38,13 @@ export function DemoAccountsPanel() {
         <SimTag>تجريبي</SimTag>
       </summary>
       <div className="space-y-2 px-4 pb-4">
-        <DemoRow label="الإدارة" onEnter={() => enterAs(DEMO_ADMIN)} />
+        <p className="text-xs text-ink-muted">الدخول من هنا لا يحتاج إلى كلمة مرور.</p>
+        <DemoRow label="الإدارة" onEnter={() => enterAs({ role: 'admin', id: 'admin' })} />
         {merchants.length === 0 && (
           <p className="text-xs text-ink-muted">لا توجد حسابات تجار بعد — ادخل كإدارة وأنشئها.</p>
         )}
         {merchants.length > 0 && (
-        <DemoRow label="تاجر" onEnter={() => enterAs(merchants.find((m) => m.id === (merchantId || merchants[0].id)))}>
+        <DemoRow label="تاجر" onEnter={() => enterAs({ role: 'merchant', id: merchantId || merchants[0].id })}>
           <Select value={merchantId} onChange={(e) => setMerchantId(e.target.value)} aria-label="اختر حساب التاجر">
             {merchants.map((m) => (
               <option key={m.id} value={m.id}>
@@ -70,7 +72,7 @@ export function DemoAccountsPanel() {
                   ))}
                 </Select>
               </div>
-              <Button variant="outline" size="md" className="shrink-0" onClick={() => enterAs(captains.find((c) => c.id === (captainId || captains[0].id)))}>
+              <Button variant="outline" size="md" className="shrink-0" onClick={() => enterAs({ role: 'captain', id: captainId || captains[0].id })}>
                 محاكي الكابتن (للعرض)
               </Button>
             </div>

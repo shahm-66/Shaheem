@@ -1,10 +1,13 @@
+import { TABLE_PAGE_SIZE } from '@/application/tablePage';
 import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { useBackend } from '@/app/backend';
 import type { AdminMerchantView, CopyMode, CopyPlan, CopyReceipt } from '@/application/adminMerchants';
 import { Badge, Button, Dialog, Field, SearchField, Toggle } from '@/shared/components/ui';
 import { CopyPlanReview, COPY_MODE_LABEL } from './CopyPlanReview';
+import { SEARCH_ONLY_MIN_LENGTH, useSearchTerm } from '@/shared/hooks/useSearchTerm';
 import { readFailureMessage, writeFailureMessage } from './messages';
+import { useAdminRead } from './useAdminRead';
 import { useWriteAttempt } from './useWriteAttempt';
 
 const MODES: Array<[CopyMode, string]> = [
@@ -26,6 +29,7 @@ interface CopyCommand { targetId: string; sourceId: string; mode: CopyMode; plan
  * «نسخ الأسعار من تاجر» on the real API (2026-12-08, approved review UI): choose a source branch and a
  * mode, preview, review the compact summary (and the row detail on demand), then confirm.
  *
+ * - Finding the source is search-only: nothing is read until two characters (or Enter).
  * - A copy only writes prices: it never changes coverage and never removes a target-only price (D-A95).
  * - Every preview is bound to the source, target and mode it was requested for. A late answer for an
  *   earlier selection is dropped, and any selection change clears the preview and its confirmation.
@@ -42,22 +46,19 @@ interface CopyCommand { targetId: string; sourceId: string; mode: CopyMode; plan
  *   An answer is acted on only if its lifecycle is still current and its bound target still matches,
  *   so a late answer from an earlier visit to the same branch (A → B → A) cannot touch a newer dialog.
  */
-export function LiveCopyPricingDialog({ target, open, onClose, onCopied, onMaybeChanged, orderableAreaIds }: {
+export function LiveCopyPricingDialog({ target, open, onClose, onCopied, onMaybeChanged }: {
   target: { merchantId: string; storeName: string };
   open: boolean;
   onClose: () => void;
   onCopied: (r: CopyReceipt) => void;
   /** Called when the dialog closes while a copy's outcome is unknown, so the page can reload honestly. */
   onMaybeChanged?: () => void;
-  /** The target's currently orderable destinations, to flag rows where a copied inactive price stops orders. */
-  orderableAreaIds?: ReadonlySet<string>;
 }) {
   const backend = useBackend();
   const port = backend?.adminMerchants;
   const attempt = useWriteAttempt<CopyCommand>();
-  const [search, setSearch] = useState('');
-  const [sources, setSources] = useState<AdminMerchantView[] | null>(null);
-  const [sourceError, setSourceError] = useState<string | null>(null);
+  const search = useSearchTerm({ minLength: SEARCH_ONLY_MIN_LENGTH });
+  const term = open ? search.term : '';
   const [source, setSource] = useState<AdminMerchantView | null>(null);
   const [mode, setMode] = useState<CopyMode>('fill_missing');
   const [bound, setBound] = useState<BoundPreview | null>(null);
@@ -74,18 +75,12 @@ export function LiveCopyPricingDialog({ target, open, onClose, onCopied, onMaybe
   const lifecycle = useRef(0);
   useEffect(() => () => { lifecycle.current += 1; }, []);
 
-  useEffect(() => {
-    if (!open || !port) return;
-    let live = true;
-    const t = window.setTimeout(() => {
-      void port.directory({ q: search, page: 1, pageSize: 20 }).then((out) => {
-        if (!live) return;
-        if (out.ok) { setSources(out.value.items.filter((m) => m.merchantId !== target.merchantId)); setSourceError(null); }
-        else setSourceError(readFailureMessage(out.failure));
-      });
-    }, 300);
-    return () => { live = false; window.clearTimeout(t); };
-  }, [open, port, search, target.merchantId]);
+  const found = useAdminRead(async (signal) => {
+    if (!term || !port) return { ok: true, value: [] as AdminMerchantView[] };
+    const out = await port.directory({ q: term, page: 1, pageSize: TABLE_PAGE_SIZE }, signal);
+    return out.ok ? { ok: true, value: out.value.items.filter((m) => m.merchantId !== target.merchantId) } : out;
+  }, `${target.merchantId}:${term}`);
+  const sources = term && found.state.status === 'ok' ? found.state.value : null;
 
   const frozen = committing || uncertain;
 
@@ -100,7 +95,7 @@ export function LiveCopyPricingDialog({ target, open, onClose, onCopied, onMaybe
 
   const reset = () => {
     invalidate();
-    setSearch('');
+    search.set('');
     setSource(null);
     setMode('fill_missing');
     setUncertain(false);
@@ -209,8 +204,17 @@ export function LiveCopyPricingDialog({ target, open, onClose, onCopied, onMaybe
         {uncertain && <p className="text-xs text-ink-muted">المصدر والطريقة مثبّتان حتى تُعرف نتيجة هذا النسخ.</p>}
         <Field label="التاجر المصدر" required>
           <div className="space-y-2">
-            <SearchField label="بحث عن التاجر المصدر" placeholder="ابحث باسم التاجر أو هاتفه" value={search} disabled={frozen} onChange={(e) => { setSearch(e.target.value); }} />
-            {sourceError && <p role="alert" className="text-sm text-red-800">{sourceError}</p>}
+            <SearchField label="بحث عن التاجر المصدر" placeholder="ابحث باسم التاجر أو هاتفه" value={search.text} disabled={frozen} onChange={(e) => search.setText(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter' && search.text.trim()) { e.preventDefault(); search.submit(); } }} />
+            {source && <p className="rounded-xl bg-secondary-50 px-3 py-2 text-sm text-secondary">المصدر المختار: <strong>{source.storeName}</strong></p>}
+            {!term && !search.pending && <p className="text-sm text-ink-muted">اكتب حرفين على الأقل للبحث عن تاجر.</p>}
+            {term && found.state.status === 'loading' && <p role="status" className="text-sm text-ink-muted">جارٍ البحث…</p>}
+            {term && found.state.status === 'failed' && (
+              <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-red-800">
+                {readFailureMessage(found.state.failure)}
+                <Button variant="ghost" size="sm" onClick={() => found.reload()}>إعادة المحاولة</Button>
+              </div>
+            )}
             {sources && (
               <ul className="max-h-44 divide-y divide-cream-dark overflow-y-auto rounded-xl border border-cream-deep" aria-label="نتائج البحث">
                 {sources.map((m) => (
@@ -244,7 +248,7 @@ export function LiveCopyPricingDialog({ target, open, onClose, onCopied, onMaybe
         {previewing && <p role="status" className="text-sm text-ink-muted">جارٍ تحضير المعاينة…</p>}
         {shown && (
           <div className="space-y-3">
-            <CopyPlanReview plan={shown.plan} sourceName={shown.sourceName} targetName={shown.targetName} orderableAreaIds={orderableAreaIds} />
+            <CopyPlanReview plan={shown.plan} sourceName={shown.sourceName} targetName={shown.targetName} />
             {needsApproval && (
               <Toggle checked={approved} onChange={setApproved} disabled={frozen} label={`أؤكد استبدال ${shown.plan.counts.update} سعر حالي لهذا الفرع`} />
             )}

@@ -788,6 +788,24 @@ abstract class AppLocalizations {
   /// **'أجرة التوصيل غير متوفرة'**
   String get orderDetailFeeUnavailable;
 
+  /// Order details: the display order number label (shown only when the server sent one).
+  ///
+  /// In ar, this message translates to:
+  /// **'رقم الطلب'**
+  String get orderDetailOrderNumber;
+
+  /// Order details: the goods total the captain collects (D-A105); always separate from the delivery fee.
+  ///
+  /// In ar, this message translates to:
+  /// **'مجموع الطلب'**
+  String get orderDetailGoodsAmount;
+
+  /// Order details: the merchant added no goods total (null). An explicit 0 is shown as 0.
+  ///
+  /// In ar, this message translates to:
+  /// **'غير مضاف'**
+  String get orderDetailGoodsAmountNotAdded;
+
   /// Order details: one screen-reader sentence per detail row; {label} is the localized label, {value} the server value or the unavailable text.
   ///
   /// In ar, this message translates to:
@@ -1070,10 +1088,10 @@ abstract class AppLocalizations {
   /// **'رقم الهاتف'**
   String get phoneLabel;
 
-  /// Registration: hint under the password field. The length rule is the server's (D-P53 open), so no number is shown.
+  /// Registration: the owner's password rules (D-P53), always visible under the password field. «_» is the ASCII underscore U+005F.
   ///
   /// In ar, this message translates to:
-  /// **'اختر عبارة مرور طويلة يصعب تخمينها، ولا تتضمن اسم المستخدم.'**
+  /// **'8 أحرف على الأقل: حرف إنجليزي كبير (A–Z) وحرف إنجليزي صغير (a–z) ورقم (0–9) والشرطة السفلية «_». لا تُقبل المسافات ولا أي رمز آخر، ولا اسم المستخدم.'**
   String get registrationPasswordHint;
 
   /// Registration submit button (owner wording, D-A103).
@@ -1100,17 +1118,47 @@ abstract class AppLocalizations {
   /// **'اسم المستخدم مستخدم مسبقاً. اختر اسم مستخدم آخر.'**
   String get registrationUsernameTaken;
 
-  /// Registration field error: password_too_short (the minimum is the server's policy).
+  /// Registration field error: password_too_short (D-P53 minimum).
   ///
   /// In ar, this message translates to:
-  /// **'كلمة المرور أقصر من الحد المطلوب.'**
+  /// **'كلمة المرور أقصر من 8 أحرف.'**
   String get registrationPasswordTooShort;
 
   /// Registration field error: password_too_long.
   ///
   /// In ar, this message translates to:
-  /// **'كلمة المرور أطول من المسموح.'**
+  /// **'كلمة المرور أطول من 128 حرفاً.'**
   String get registrationPasswordTooLong;
+
+  /// Registration field error: password_missing_uppercase.
+  ///
+  /// In ar, this message translates to:
+  /// **'أضف حرفاً إنجليزياً كبيراً (A–Z).'**
+  String get registrationPasswordMissingUppercase;
+
+  /// Registration field error: password_missing_lowercase.
+  ///
+  /// In ar, this message translates to:
+  /// **'أضف حرفاً إنجليزياً صغيراً (a–z).'**
+  String get registrationPasswordMissingLowercase;
+
+  /// Registration field error: password_missing_digit.
+  ///
+  /// In ar, this message translates to:
+  /// **'أضف رقماً (0–9).'**
+  String get registrationPasswordMissingDigit;
+
+  /// Registration field error: password_missing_underscore. «_» is the ASCII underscore U+005F.
+  ///
+  /// In ar, this message translates to:
+  /// **'أضف الشرطة السفلية «_».'**
+  String get registrationPasswordMissingUnderscore;
+
+  /// Registration field error: password_invalid_character. Never repeats what was typed.
+  ///
+  /// In ar, this message translates to:
+  /// **'احذف المسافات وأي حرف أو رمز غير مسموح.'**
+  String get registrationPasswordInvalidCharacter;
 
   /// Registration field error: password_too_common.
   ///
@@ -1881,6 +1929,12 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'تفاصيل العمولة غير متوفرة لهذا العرض، لذلك لا يمكن قبوله من هنا.'**
   String get offerEarningsMissing;
+
+  /// Shown when the local-test exception lets an offer without a commission snapshot be accepted; never shows a number.
+  ///
+  /// In ar, this message translates to:
+  /// **'اختبار محلي: لم يرسل الخادم تفاصيل العمولة، لذلك لا تُعرض الأرباح لهذا العرض.'**
+  String get offerEarningsLocalTest;
 
   /// Accept is off for a scheduled offer: the approved process is Admin-confirmed assignment (D-A47 / D-A61) (Task 36).
   ///

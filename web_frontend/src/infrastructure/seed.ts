@@ -1,3 +1,4 @@
+import { FIXTURE_CREDENTIAL_REF } from '@/application/demoCredentials';
 import type {
   ActorRef,
   Captain,
@@ -50,7 +51,7 @@ export function createSeedData(now: number = Date.now()): AppData {
     { id: 'a-abdoun', name: 'عبدون', aliases: ['Abdoun'], polygon: rect(31.935, 31.952, 35.87, 35.9) },
   ].map((a) => ({ ...a, governorateId: 'amman', cityId: 'amman', parentId: null, status: 'active' as const, createdAt: now - 30 * DAY, updatedAt: now - 30 * DAY }));
 
-  const merchantDefs: Array<Omit<Merchant, 'status' | 'createdAt' | 'username' | 'password'> & { status?: Merchant['status'] }> = [
+  const merchantDefs: Array<Omit<Merchant, 'status' | 'createdAt' | 'username' | 'credentialRef'> & { status?: Merchant['status'] }> = [
     { id: 'm-sanabel', cityId: 'amman', areaId: 'a-jubaiha', businessName: 'مطعم السنابل', category: 'restaurant', phone: '0790000201', address: 'الجبيهة، قرب دوار المنهل', pickup: { lat: 32.02, lng: 35.86 } },
     { id: 'm-hail', cityId: 'amman', areaId: 'a-khalda', businessName: 'مقهى الهيل', category: 'cafe', phone: '0790000202', address: 'خلدا، شارع عامر بن مالك', pickup: { lat: 31.996, lng: 35.828 } },
     { id: 'm-taboon', cityId: 'amman', areaId: 'a-tla', businessName: 'مخبز الطابون', category: 'bakery', phone: '0790000203', address: 'تلاع العلي، قرب دوار الواحة', pickup: { lat: 31.998, lng: 35.855 } },
@@ -64,10 +65,10 @@ export function createSeedData(now: number = Date.now()): AppData {
     status: m.status ?? 'active',
     createdAt: now - (40 - i) * DAY,
     username: `merchant${i + 1}`,
-    password: 'demo1234',
+    credentialRef: FIXTURE_CREDENTIAL_REF,
   }));
 
-  const captainDefs: Array<Omit<Captain, 'createdAt' | 'gpsSignal' | 'lastLocation' | 'username' | 'password'> & { at?: LatLng }> = [
+  const captainDefs: Array<Omit<Captain, 'createdAt' | 'gpsSignal' | 'lastLocation' | 'username' | 'credentialRef' | 'captainNumber'> & { at?: LatLng }> = [
     { id: 'c-ahmad', fullName: 'أحمد العمري', phone: '0790000101', status: 'active', availability: 'available', rating: 5, at: { lat: 32.018, lng: 35.865 } },
     { id: 'c-mohammad', fullName: 'محمد الخطيب', phone: '0790000102', status: 'active', availability: 'available', rating: 4, at: { lat: 31.993, lng: 35.835 } },
     { id: 'c-yazan', fullName: 'يزن الحسن', phone: '0790000103', status: 'active', availability: 'available', at: { lat: 32.0, lng: 35.858 } },
@@ -80,8 +81,9 @@ export function createSeedData(now: number = Date.now()): AppData {
   const captains: Captain[] = captainDefs.map(({ at, ...c }, i) => ({
     ...c,
     gpsSignal: 'ok',
+    captainNumber: i + 1,
     username: `captain${i + 1}`,
-    password: 'demo1234',
+    credentialRef: FIXTURE_CREDENTIAL_REF,
     createdAt: now - (35 - i) * DAY,
     lastLocation: at ? { position: at, recordedAt: now - 10 * MIN, source: 'demo_idle' } : undefined,
   }));

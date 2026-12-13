@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useAppStore } from '@/app/state';
 import type { DeliveryOrder, ID } from '@/domain/types';
 import { Button, Dialog, Field, Textarea } from '@/shared/components/ui';
@@ -31,22 +31,7 @@ export function CancelOrderDialog({ order, merchantId, onClose }: { order: Deliv
   };
 
   return (
-    <Dialog
-      open={!!order}
-      onClose={close}
-      size="sm"
-      title={order ? `إلغاء الطلب ${order.reference}؟` : ''}
-      footer={
-        <>
-          <Button variant="outline" onClick={close} disabled={submitting}>
-            تراجع
-          </Button>
-          <Button variant="danger" onClick={confirm} loading={submitting}>
-            تأكيد الإلغاء
-          </Button>
-        </>
-      }
-    >
+    <CancelOrderFrame reference={order?.reference ?? null} submitting={submitting} onClose={close} onConfirm={confirm}>
       <div className="space-y-3">
         <Field label="سبب الإلغاء" optional>
           <Textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder={asMerchant ? 'مثال: ألغى العميل الطلب' : 'مثال: طلب التاجر الإلغاء هاتفياً'} />
@@ -57,6 +42,46 @@ export function CancelOrderDialog({ order, merchantId, onClose }: { order: Deliv
             : 'الإلغاء متاح للإدارة في كل مراحل الطلب عدا الطلب المُسلَّم. لا يترتب عليه خصم أو غرامة تلقائية.'}
         </p>
       </div>
+    </CancelOrderFrame>
+  );
+}
+
+/**
+ * The shared confirmation frame of every cancellation: «إلغاء الطلب …؟», «تراجع» and «تأكيد الإلغاء»
+ * (danger). Used by the demo dialog above and by the live Merchant dialog (Slice C2), so both read the
+ * same. Open while `reference` is set; the confirm button shows `submitting`.
+ */
+export function CancelOrderFrame({
+  reference,
+  submitting,
+  onClose,
+  onConfirm,
+  children,
+}: {
+  reference: string | null;
+  submitting: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Dialog
+      open={reference !== null}
+      onClose={onClose}
+      size="sm"
+      title={reference !== null ? `إلغاء الطلب ${reference}؟` : ''}
+      footer={
+        <>
+          <Button variant="outline" onClick={onClose} disabled={submitting}>
+            تراجع
+          </Button>
+          <Button variant="danger" onClick={onConfirm} loading={submitting}>
+            تأكيد الإلغاء
+          </Button>
+        </>
+      }
+    >
+      {children}
     </Dialog>
   );
 }

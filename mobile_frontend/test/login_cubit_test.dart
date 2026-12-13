@@ -194,6 +194,31 @@ void main() {
       expect(repo.signInCalls, 1);
     });
 
+    test('the password is dropped once the server answered about it', () async {
+      for (final (Object? error, int clears) in [
+        (null, 1),
+        (const InvalidCredentialsException(), 1),
+        (const AccountBlockedException(), 1),
+        (const NetworkUnavailableException(), 0),
+        (const ServiceUnavailableException(), 0),
+      ]) {
+        final repo = FakeAuthRepository()..signInError = error;
+        final session = AppSessionCubit(SignOut(repo));
+        final cubit = LoginCubit(SignIn(repo, GetCurrentUser(repo)), session);
+        cubit.usernameChanged('captain01');
+        cubit.passwordChanged('secret123');
+        await cubit.submit();
+        expect(cubit.state.passwordClearCount, clears, reason: '$error');
+        // A second attempt without typing: only a kept password can be sent.
+        if (clears == 1 && error != null) {
+          await cubit.submit();
+          expect(cubit.state.passwordError, ValidationError.passwordRequired);
+        }
+        await cubit.close();
+        await session.close();
+      }
+    });
+
     test('password never appears in state or toString', () async {
       const secret = 'S3cret pass!';
       cubit.usernameChanged('captain01');
@@ -261,6 +286,7 @@ void main() {
       repo.signInError = const InvalidCredentialsException();
       await cubit.submit();
       final firstCount = cubit.state.failureCount;
+      cubit.passwordChanged('p@ss word'); // Dropped after the refusal.
       await cubit.submit();
       expect(cubit.state.failureCount, firstCount + 1);
     },

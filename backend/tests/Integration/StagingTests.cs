@@ -35,7 +35,11 @@ internal static class StagingSettings
 public sealed class StagingProvisioningScopeTests : IAsyncLifetime
 {
     private static readonly (string Token, string Digest) Team = ApiClient.NewTeamToken();
-    private readonly ShahmApiFactory _factory = new() { EnvironmentName = "Staging", Overrides = StagingSettings.Valid(Team.Digest, provisioning: true) };
+    private readonly ShahmApiFactory _factory = new()
+    {
+        EnvironmentName = "Staging",
+        Overrides = new(StagingSettings.Valid(Team.Digest, provisioning: true)) { ["Auth:Browser:AllowedOrigins:0"] = ShahmApiFactory.AdminOrigin },
+    };
 
     public ValueTask InitializeAsync() => _factory.InitializeAsync();
     public ValueTask DisposeAsync() => _factory.DisposeAsync();
@@ -58,6 +62,20 @@ public sealed class StagingProvisioningScopeTests : IAsyncLifetime
         // Self-registration (D-A103) needs its own approved hosted rollout: never mapped under the staging profile.
         Assert.False(paths.TryGetProperty("/api/v1/captain/registration-requests", out _));
         Assert.False(paths.TryGetProperty("/api/v1/admin/captain-registration-requests", out _));
+
+        // The Merchant directory says so itself, so the Admin screen can explain the missing actions beforehand.
+        var username = ApiClient.NewUsername("adm");
+        await _factory.SeedAccountAsync(ShahmRoles.Admin, username);
+        using var login = ApiClient.LoginRequest(username, ApiClient.StrongPassword, ClientTypes.AdminWeb, ShahmApiFactory.AdminOrigin);
+        login.Headers.Add(ApiClient.TeamAccessHeader, Team.Token);
+        using var signedIn = await client.SendAsync(login);
+        Assert.Equal(HttpStatusCode.OK, signedIn.StatusCode);
+        var token = JsonDocument.Parse(await signedIn.Content.ReadAsStringAsync()).RootElement.GetProperty("accessToken").GetString()!;
+        using var directory = ApiClient.Authorized(HttpMethod.Get, "/api/v1/admin/merchants/directory", token);
+        directory.Headers.Add(ApiClient.TeamAccessHeader, Team.Token);
+        using var answer = await client.SendAsync(directory);
+        Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
+        Assert.False(JsonDocument.Parse(await answer.Content.ReadAsStringAsync()).RootElement.GetProperty("provisioningEnabled").GetBoolean());
     }
 }
 
@@ -153,7 +171,7 @@ public sealed class StagingPolicyValidatorTests
         {
             PolicyProfile = "staging",
             Session = new() { Mode = "fixed", LifetimeDays = 30 },
-            Password = new() { MinCodePoints = 15, MaxCodePoints = 128 },
+            Password = new() { MinCodePoints = 8, MaxCodePoints = 128 },
         };
         o.Approvals.StagingScopeAuthorization = "owner-reference";
         change?.Invoke(o);
@@ -198,6 +216,11 @@ public sealed class StagingPolicyValidatorTests
         Assert.Contains(errors, e => e.Contains("Auth:Session:LifetimeDays"));
         Assert.Contains(errors, e => e.Contains("Auth:Password:MinCodePoints"));
         Assert.Contains(errors, e => e.Contains("Auth:Password:MaxCodePoints"));
+
+        // D-P53: one policy in every environment, so a profile cannot raise, lower or shorten the bounds.
+        Assert.Contains(AuthOptionsValidator.PolicyErrors(Staging(o => o.Password.MinCodePoints = 15), Env("Staging")), e => e.Contains("MinCodePoints must be configured as 8"));
+        Assert.Contains(AuthOptionsValidator.PolicyErrors(Staging(o => o.Password.MinCodePoints = 7), Env("Staging")), e => e.Contains("MinCodePoints must be configured as 8"));
+        Assert.Contains(AuthOptionsValidator.PolicyErrors(Staging(o => o.Password.MaxCodePoints = 64), Env("Staging")), e => e.Contains("MaxCodePoints must be configured as 128"));
     }
 
     [Fact]

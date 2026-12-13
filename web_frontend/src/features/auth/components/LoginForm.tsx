@@ -61,9 +61,9 @@ export function LoginForm({
 
     setSubmitting(true);
     void onSubmit(username, password).then((error) => {
+      setPassword('');
       if (error === null) return;
       setSubmitting(false);
-      setPassword('');
       setErrors({ form: error });
       setAttempt((n) => n + 1);
     });

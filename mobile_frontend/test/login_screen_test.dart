@@ -23,6 +23,7 @@ import 'package:mobile_frontend/view/app_state/session/app_session_cubit.dart';
 import 'package:mobile_frontend/view/navigation/app_nav_bar.dart';
 import 'package:mobile_frontend/view/screens/authentication/sign_in/cubit/login_cubit.dart';
 import 'package:mobile_frontend/view/screens/authentication/sign_in/widget/login_failure_message.dart';
+import 'package:mobile_frontend/view/screens/authentication/sign_in/widget/login_form.dart';
 import 'package:mobile_frontend/view/screens/authentication/sign_in/view/login_screen.dart';
 import 'package:mobile_frontend/view/screens/home_screen/view/home_screen.dart';
 import 'package:mobile_frontend/view/screens/authentication/sign_up/registration_screen/view/registration_screen.dart';
@@ -90,6 +91,88 @@ void main() {
     await tester.pump();
     expect(find.text(l10n.usernameRequired), findsNothing);
     expect(find.text(l10n.passwordRequired), findsOneWidget);
+  });
+
+  testWidgets(
+    'a legacy password with «ـ» can be entered and is sent as typed',
+    (tester) async {
+      repo.expectedPassword = 'Kite47w\u0640';
+      await launch(tester);
+      await tester.enterText(field(l10n.usernameLabel), 'captain01');
+      await tester.enterText(field(l10n.passwordLabel), 'Kite47w\u0640');
+      await submit(tester);
+      expect(repo.signInCalls, 1);
+      expect(repo.lastPasswordMatched, isTrue);
+    },
+  );
+
+  testWidgets('a pasted password keeps every character', (tester) async {
+    const pasted = 'Kite_47w\u0640';
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async => call.method == 'Clipboard.getData'
+          ? <String, Object?>{'text': pasted}
+          : null,
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    repo.expectedPassword = pasted;
+    await launch(tester);
+    await tester.enterText(field(l10n.usernameLabel), 'captain01');
+    await tester.showKeyboard(field(l10n.passwordLabel));
+    await tester
+        .state<EditableTextState>(
+          find.descendant(
+            of: field(l10n.passwordLabel),
+            matching: find.byType(EditableText),
+          ),
+        )
+        .pasteText(SelectionChangedCause.toolbar);
+    await tester.pump();
+    await submit(tester);
+    expect(repo.lastPasswordMatched, isTrue);
+  });
+
+  testWidgets('the password field has the eye toggle and no symbol button', (
+    tester,
+  ) async {
+    await launch(tester);
+    final form = find.byType(LoginForm);
+    // Under the form only «forgot password» is a text button (D-A122).
+    expect(
+      find.descendant(of: form, matching: find.byType(AppTextButton)),
+      findsOneWidget,
+    );
+    for (final symbol in ['_', '\u0640']) {
+      expect(
+        find.descendant(of: form, matching: find.textContaining(symbol)),
+        findsNothing,
+      );
+    }
+
+    EditableText password() => tester.widget<EditableText>(
+      find.descendant(
+        of: field(l10n.passwordLabel),
+        matching: find.byType(EditableText),
+      ),
+    );
+    expect(password().obscureText, isTrue);
+    // An Arabic keyboard stays available once the field is shown, and the
+    // keyboard never corrects, suggests or learns the value.
+    expect(password().keyboardType, TextInputType.text);
+    expect(password().autocorrect, isFalse);
+    expect(password().enableSuggestions, isFalse);
+    expect(password().autofillHints, [AutofillHints.password]);
+    await tester.tap(find.byTooltip(l10n.showPassword));
+    await tester.pump();
+    expect(password().obscureText, isFalse);
+    await tester.tap(find.byTooltip(l10n.hidePassword));
+    await tester.pump();
+    expect(password().obscureText, isTrue);
   });
 
   testWidgets('username Next moves focus to password; Done submits', (

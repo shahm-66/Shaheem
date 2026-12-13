@@ -57,7 +57,7 @@ public sealed class AdminMerchantManagementTests(ShahmApiFactory factory) : ICla
         var id = created.Body.GetProperty("merchantId").GetGuid();
         Assert.Equal($"/api/v1/admin/merchants/{id}", created.Headers.Location!.OriginalString);
         Assert.DoesNotContain("password", created.Raw, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain(ApiClient.StrongPassword, created.Raw);
+        ApiClient.AssertNoPassword(created.Raw);
 
         // The committed row is in the directory, found by name, phone (Arabic-Indic digits), area, parent area and governorate.
         foreach (var q in new[] { store, "٠٧٨١٢٣٤٥٠٠", c.SubName, c.AreaName, c.GovName })
@@ -109,8 +109,10 @@ public sealed class AdminMerchantManagementTests(ShahmApiFactory factory) : ICla
 
         var all = await DirectoryAsync(c.Admin, $"?q={Uri.EscapeDataString(tag)}");
         Assert.Equal(3, all.Body.GetProperty("total").GetInt32());
+        Assert.True(all.Body.GetProperty("provisioningEnabled").GetBoolean());
         Assert.True(all.Body.GetProperty("allMerchants").GetInt32() >= 3);
-        Assert.Equal([ids[2], ids[1], ids[0]], Ids(all)); // newest first
+        Assert.Equal(ids, Ids(all)); // by store name
+        Assert.Equal(3, all.Body.GetProperty("returnedCount").GetInt32());
 
         // Page size 1: three pages, no overlap, nothing skipped, then an empty page.
         var seen = new List<Guid>();
@@ -118,9 +120,10 @@ public sealed class AdminMerchantManagementTests(ShahmApiFactory factory) : ICla
         {
             var page = await DirectoryAsync(c.Admin, $"?q={Uri.EscapeDataString(tag)}&page={p}&pageSize=1");
             Assert.Equal(3, page.Body.GetProperty("total").GetInt32());
+            Assert.Equal(p <= 3 ? 1 : 0, page.Body.GetProperty("returnedCount").GetInt32());
             seen.AddRange(Ids(page));
         }
-        Assert.Equal([ids[2], ids[1], ids[0]], seen);
+        Assert.Equal(ids, seen);
 
         Assert.Equal([ids[2]], Ids(await DirectoryAsync(c.Admin, $"?q={Uri.EscapeDataString(tag)}&categoryCode=sweets_shop")));
         Assert.Equal([ids[0]], Ids(await DirectoryAsync(c.Admin, $"?q={Uri.EscapeDataString(tag)}&categoryCode=review")));
@@ -131,15 +134,16 @@ public sealed class AdminMerchantManagementTests(ShahmApiFactory factory) : ICla
 
         // LIKE wildcards are literal; bad paging and filters are field errors.
         Assert.Equal(0, (await DirectoryAsync(c.Admin, "?q=" + Uri.EscapeDataString(tag + "%"))).Body.GetProperty("total").GetInt32());
-        foreach (var (query, field) in new[] { ("?page=0", "page"), ("?pageSize=101", "pageSize"), ("?pageSize=x", "pageSize"), ("?status=paused", "status") })
+        foreach (var (query, field) in new[] { ("?page=0", "page"), ("?pageSize=11", "pageSize"), ("?pageSize=x", "pageSize"), ("?status=paused", "status") })
         {
             var bad = await DirectoryAsync(c.Admin, query);
             Assert.Equal(HttpStatusCode.BadRequest, bad.Status);
             Assert.True(bad.Body.GetProperty("errors").TryGetProperty(field, out _), bad.Raw);
         }
-        // The original array contract is unchanged for existing callers.
+        // The original array response is capped at ten rows.
         var array = await factory.CallAsync(HttpMethod.Get, "/api/v1/admin/merchants", c.Admin.AccessToken);
         Assert.Equal(JsonValueKind.Array, array.Body.ValueKind);
+        Assert.InRange(array.Body.GetArrayLength(), 1, 10);
     }
 
     [Fact]
@@ -443,7 +447,10 @@ public sealed class AdminMerchantManagementTests(ShahmApiFactory factory) : ICla
         Assert.Equal(0, pricing.Body.GetProperty("counters").GetProperty("covered").GetInt32()); // coverage never copied
 
         // A stale overwrite preview is refused after a price change; a fresh one replaces the differing price only.
-        var over = await factory.CallAsync(HttpMethod.Post, copyBase + "/preview", c.Admin.AccessToken, new { sourceMerchantId = source.MerchantId, mode = "overwrite" });
+        // One fake-clock second separates the two copies: the history orders by time, and two copies at the same
+        // instant would fall back to the random id and make "newest first" below flaky.
+        factory.Clock.Advance(TimeSpan.FromSeconds(1));
+        var over =await factory.CallAsync(HttpMethod.Post, copyBase + "/preview", c.Admin.AccessToken, new { sourceMerchantId = source.MerchantId, mode = "overwrite" });
         Assert.Equal(1, over.Body.GetProperty("updated").GetInt32());
         await Price(source.MerchantId, extra, 2500);
         Assert.Equal("preview_outdated", (await factory.CallAsync(HttpMethod.Post, copyBase, c.Admin.AccessToken,

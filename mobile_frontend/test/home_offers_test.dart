@@ -19,6 +19,7 @@ import 'package:mobile_frontend/data/repositories/availability_permission_gatewa
 import 'package:mobile_frontend/data/repositories/captain_availability_repository_placeholder.dart';
 import 'package:mobile_frontend/data/repositories/order_offer_repository_placeholder.dart';
 import 'package:mobile_frontend/domain/entities/app_user.dart';
+import 'package:mobile_frontend/domain/entities/offer_accept_policy.dart';
 import 'package:mobile_frontend/domain/entities/order_offer.dart';
 import 'package:mobile_frontend/domain/errors/order_offer_exceptions.dart';
 import 'package:mobile_frontend/domain/repositories/order_offer_repository.dart';
@@ -42,18 +43,26 @@ import 'package:mobile_frontend/view/widget/toggle/app_availability_toggle.dart'
 import 'fakes.dart';
 import 'test_app.dart';
 
+/// A test offer. By default it carries a complete commission snapshot, as a
+/// real order must for an informed acceptance (`OfferAcceptPolicy`); pass
+/// `commission: null` for the missing-disclosure cases.
 CaptainOrderOffer offer(
   int i, {
   String? merchant,
   String? pickup = 'الشميساني',
   String? area,
   int fee = 2500,
+  OfferCommissionSnapshot? commission = const OfferCommissionSnapshot(
+    amountFils: 500,
+    rateBasisPoints: 2000,
+  ),
 }) => CaptainOrderOffer(
   id: 'offer-$i',
   merchantName: merchant ?? 'مطعم رقم $i',
   pickupLabel: pickup,
   deliveryAreaName: area ?? 'منطقة $i',
   deliveryFeeFils: fee,
+  commission: commission,
 );
 
 /// Offers backend whose answers each test controls.
@@ -111,12 +120,16 @@ void main() {
     late bool session;
     late int acceptCallbacks;
 
-    PendingOffersCubit build({OrderOfferRepository? source}) {
+    PendingOffersCubit build({
+      OrderOfferRepository? source,
+      OfferAcceptPolicy policy = const OfferAcceptPolicy(),
+    }) {
       final r = source ?? repo;
       final cubit = PendingOffersCubit(
         GetEligibleOffers(r),
         AcceptOrderOffer(r),
         () => session,
+        acceptPolicy: policy,
       );
       // A confirmed acceptance is observable from state (D-A73: the sheet
       // host reacts to it): count each transition into "accepted".
@@ -135,6 +148,46 @@ void main() {
       repo = FakeOfferRepository();
       session = true;
       acceptCallbacks = 0;
+    });
+
+    // The shared acceptance rule (OfferAcceptPolicy): the Cubit refuses
+    // what the surfaces refuse, so no surface can accept around it.
+    test('an offer without a commission snapshot is never accepted by '
+        'default: no command is sent and the card stays', () async {
+      repo.offers = [offer(1, commission: null)];
+      final cubit = build();
+      await cubit.load();
+      expect(
+        cubit.acceptBlock(repo.offers.single),
+        OfferAcceptBlock.earningsMissing,
+      );
+      await cubit.accept('offer-1');
+      expect(repo.accepted, isEmpty);
+      expect(cubit.state.pending, isNull);
+      expect(cubit.state.offers.single.id, 'offer-1');
+      expect(acceptCallbacks, 0);
+    });
+
+    test('the explicit local-test exception accepts an offer without a '
+        'commission snapshot, and still never a scheduled one', () async {
+      const policy = OfferAcceptPolicy(allowMissingEarningsForLocalTest: true);
+      repo.offers = [
+        offer(1, commission: null),
+        CaptainOrderOffer(
+          id: 'offer-s',
+          kind: OrderOfferKind.scheduled,
+          merchantName: 'مطعم مؤجل',
+          deliveryAreaName: 'منطقة',
+          deliveryFeeFils: 2500,
+        ),
+      ];
+      final cubit = build(policy: policy);
+      await cubit.load();
+      await cubit.accept('offer-s');
+      expect(repo.accepted, isEmpty);
+      await cubit.accept('offer-1');
+      expect(repo.accepted, ['offer-1']);
+      expect(acceptCallbacks, 1);
     });
 
     test('placeholder: "not configured", never an empty list', () async {

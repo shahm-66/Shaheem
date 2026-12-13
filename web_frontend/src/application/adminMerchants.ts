@@ -1,8 +1,10 @@
+import type { TablePage } from './tablePage';
 /**
  * Live Admin Merchant management (2026-12-08): the port the real `/admin/merchants` screens talk to,
  * and its view models. Directory, detail, create, the two separate edits (business and pickup), the
  * commercial status, the sign-in account (login access, password reset, username), branch orders,
  * the catalogue reads the forms need, and per-branch coverage, prices, price copy and copy history.
+ * R7 (D-A114/D-A116, 2026-12-11): the Admin quote and the external order created on a branch's behalf.
  *
  * No React, no browser APIs and no transport here: the HTTP adapter is
  * `infrastructure/data/repositories/adminMerchantsRepository.ts`, wired in `app/backend.ts`. Nothing
@@ -62,15 +64,15 @@ export interface DirectoryQuery {
   pageSize: number;
 }
 
-export interface DirectoryPage {
-  items: AdminMerchantView[];
-  /** Rows matching the filters. */
-  total: number;
+export interface DirectoryPage extends TablePage<AdminMerchantView> {
   /** Every branch. */
   allMerchants: number;
-  page: number;
-  pageSize: number;
+  /** Whether this server allows creating a branch and changing its username (D-P45). Off on Staging. */
+  provisioningEnabled: boolean;
 }
+
+/** Who created an order (R7): the branch in its portal, or SHAHM's team on its behalf («طلب خارجي»). */
+export type OrderOrigin = 'merchant_portal' | 'admin_external';
 
 export interface AdminMerchantOrderView {
   orderId: ID;
@@ -80,14 +82,52 @@ export interface AdminMerchantOrderView {
   destinationLabel: string;
   fee: Money;
   createdAt: number;
+  origin: OrderOrigin;
 }
 
-export interface MerchantOrderPage {
-  items: AdminMerchantOrderView[];
-  total: number;
+/**
+ * A delivery quote the Admin requested for a branch and destination (R7). The quoted fee is what the
+ * order is charged while the quote is valid; only this Admin account can use it, once.
+ */
+export interface ExternalQuoteView {
+  quoteId: ID;
+  areaId: ID;
+  label: string;
+  fee: Money;
+  expiresAt: number;
+}
+
+/**
+ * The exact payload of an external order (R7). Blank optional text is null. There is no fee, pickup,
+ * status, origin or actor: the quote sets the fee and the server sets the rest. Coordinates come only
+ * from a search result or a map tap.
+ */
+export interface ExternalOrderDraft {
+  merchantId: ID;
+  quoteId: ID;
+  areaId: ID;
+  lat: number;
+  lng: number;
+  addressText: string | null;
+  placeId: string | null;
+  buildingDetails: string | null;
+  customerPhone: string | null;
+  deliveryNotes: string | null;
+}
+
+/** The server's receipt for a created external order; `queued` = waiting in the shared Admin queue. */
+export interface ExternalOrderReceipt {
+  orderId: ID;
+  orderNumber: string;
+  status: OrderStatus;
+  destinationLabel: string;
+  fee: Money;
+  dispatchState: 'queued' | 'not_available';
+}
+
+export interface MerchantOrderPage extends TablePage<AdminMerchantOrderView> {
+  /** The branch's open orders, not only this page. */
   open: number;
-  page: number;
-  pageSize: number;
 }
 
 export interface CategoryOption {
@@ -123,9 +163,27 @@ export interface PricingRowView {
   orderable: boolean;
 }
 
-export interface PricingView {
-  counters: { destinations: number; activeDestinations: number; covered: number; priced: number; orderable: number };
-  rows: PricingRowView[];
+/** The server's unified pricing counters of one branch, over the whole catalogue. */
+export interface PricingCountersView { destinations: number; activeDestinations: number; covered: number; priced: number; orderable: number }
+
+/** What the details drawer loads and refreshes together: the branch and its counters, without pricing rows. */
+export interface MerchantSummaryView {
+  merchant: AdminMerchantView;
+  pricing: PricingCountersView;
+}
+
+/** An area the external order form can offer for a branch. The fee is the quote's, so none is here. */
+export interface OrderableAreaView {
+  areaId: ID;
+  label: string;
+}
+
+/** The pricing table's server-side filter. */
+export type PricingFilter = 'covered' | 'uncovered' | 'priced' | 'unpriced' | 'orderable';
+
+/** One page of the pricing table; `counters` always covers the whole catalogue. */
+export interface PricingPageView extends TablePage<PricingRowView> {
+  counters: PricingCountersView;
 }
 
 export type CoverageAction = 'enable' | 'disable' | 'enable_all_active' | 'disable_all';
@@ -142,6 +200,8 @@ export interface CopyPlanRow {
   targetFee: Money | null;
   targetActive: boolean | null;
   change: CopyChange;
+  /** The target takes orders there before the copy: area chain, coverage and an active price (server). */
+  targetOrderable: boolean;
 }
 
 export interface CopyPlan {
@@ -213,7 +273,19 @@ export type AdminWriteFailure =
   /** A request with the same key is still running, or a row changed concurrently: the outcome is not known yet. */
   | { kind: 'in_progress' }
   /** The route is not offered in this environment (for example Merchant creation under Staging). */
-  | { kind: 'not_available' };
+  | { kind: 'not_available' }
+  /** R7: the branch cannot take orders now (`blockers`, e.g. `merchant_login_inactive`) or the area is not orderable (`destination`). */
+  | { kind: 'ordering_unavailable'; blockers: string[]; destination: boolean }
+  /** R7: the quote's time ran out; ask for a new quote and confirm its fee. */
+  | { kind: 'quote_expired' }
+  /** R7: the quote was already used by an order. */
+  | { kind: 'quote_used' }
+  /** C1: the order is no longer waiting for a Captain (offered, accepted, cancelled…); `status` is the server's. */
+  | { kind: 'order_not_dispatchable'; status: string | null }
+  /** C1: the chosen Captain failed the server's eligibility re-check; `reasons` are its stable codes. */
+  | { kind: 'captain_not_eligible'; reasons: string[] }
+  /** `account_has_active_delivery`: the Captain is on a delivery, so the account was not suspended. */
+  | { kind: 'active_delivery' };
 
 export type AdminRead<T> = { ok: true; value: T } | { ok: false; failure: AdminReadFailure };
 export type AdminWrite<T> = { ok: true; value: T; replayed: boolean } | { ok: false; failure: AdminWriteFailure };
@@ -225,7 +297,8 @@ export type AdminWrite<T> = { ok: true; value: T; replayed: boolean } | { ok: fa
 export const mayHaveBeenApplied = (f: AdminWriteFailure) => f.kind === 'network' || f.kind === 'unavailable' || f.kind === 'unexpected' || f.kind === 'in_progress';
 
 export interface AdminMerchantsPort {
-  directory(query: DirectoryQuery): Promise<AdminRead<DirectoryPage>>;
+  /** A read with a `signal` is cancelled with it, down to the database. */
+  directory(query: DirectoryQuery, signal?: AbortSignal): Promise<AdminRead<DirectoryPage>>;
   merchant(merchantId: ID): Promise<AdminRead<AdminMerchantView>>;
   create(draft: CreateMerchantDraft, idempotencyKey: string): Promise<AdminWrite<AdminMerchantView>>;
   updateProfile(merchantId: ID, draft: ProfileDraft, idempotencyKey: string): Promise<AdminWrite<AdminMerchantView>>;
@@ -233,16 +306,24 @@ export interface AdminMerchantsPort {
   rename(merchantId: ID, username: string, idempotencyKey: string): Promise<AdminWrite<AdminMerchantView>>;
   setLoginActive(userId: ID, active: boolean, idempotencyKey: string): Promise<AdminWrite<{ active: boolean; revokedSessions: number }>>;
   resetPassword(userId: ID, newPassword: string, idempotencyKey: string): Promise<AdminWrite<{ revokedSessions: number }>>;
-  orders(merchantId: ID, page: number, pageSize: number): Promise<AdminRead<MerchantOrderPage>>;
+  orders(merchantId: ID, page: number, pageSize: number, signal?: AbortSignal): Promise<AdminRead<MerchantOrderPage>>;
   categories(): Promise<AdminRead<CategoryOption[]>>;
   governorates(): Promise<AdminRead<GovernorateOption[]>>;
   areas(governorateId: ID): Promise<AdminRead<AreaOption[]>>;
-  pricing(merchantId: ID): Promise<AdminRead<PricingView>>;
+  /** The branch and its pricing counters in one read. */
+  summary(merchantId: ID): Promise<AdminRead<MerchantSummaryView>>;
+  /** Ten of the areas the branch can be ordered to, filtered and searched on the server before the page. */
+  orderableAreas(merchantId: ID, query: { q?: string; page: number }, signal?: AbortSignal): Promise<AdminRead<TablePage<OrderableAreaView>>>;
+  pricingPage(merchantId: ID, query: { q?: string; filter?: PricingFilter; page: number }, signal?: AbortSignal): Promise<AdminRead<PricingPageView>>;
   setPrice(merchantId: ID, areaId: ID, fee: Money, active: boolean, idempotencyKey: string): Promise<AdminWrite<PricingRowView>>;
   setCoverage(merchantId: ID, action: CoverageAction, areaIds: ID[], idempotencyKey: string): Promise<AdminWrite<CoverageReceipt>>;
   previewCopy(targetId: ID, sourceId: ID, mode: CopyMode): Promise<AdminWrite<CopyPlan>>;
   commitCopy(targetId: ID, sourceId: ID, mode: CopyMode, planVersion: string, idempotencyKey: string): Promise<AdminWrite<CopyReceipt>>;
-  copyHistory(merchantId: ID): Promise<AdminRead<CopyHistoryEntry[]>>;
+  copyHistory(merchantId: ID, page: number, signal?: AbortSignal): Promise<AdminRead<TablePage<CopyHistoryEntry>>>;
+  /** R7: a quote for one destination of the branch (no Idempotency-Key: a quote changes no order). */
+  externalQuote(merchantId: ID, areaId: ID): Promise<AdminWrite<ExternalQuoteView>>;
+  /** R7: creates the external order with the Admin's quote; the key is kept until the outcome is known. */
+  createExternalOrder(draft: ExternalOrderDraft, idempotencyKey: string): Promise<AdminWrite<ExternalOrderReceipt>>;
 }
 
 /** Area option label: «منطقة › تفرع» for a subdivision, as the server labels destinations. */

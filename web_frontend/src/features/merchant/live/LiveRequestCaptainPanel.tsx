@@ -6,7 +6,7 @@ import { Button, Card, Field, Input, PhoneField, PHONE_HINT, Select, Textarea } 
 import { toast } from '@/shared/components/toast';
 import { OrderReviewDialog } from '../request-captain/OrderReviewDialog';
 import { useLiveMerchant } from './LiveMerchantContext';
-import { blockerMessage, DISPATCH_NOT_CONNECTED, merchantReadMessage, ORDER_OUTCOME_UNKNOWN_NOTICE } from './messages';
+import { blockerMessage, DISPATCH_BY_SHAHM_TEAM, merchantReadMessage, ORDER_OUTCOME_UNKNOWN_NOTICE } from './messages';
 import { useLiveOrderForm } from './useLiveOrderForm';
 import { useMerchantRead } from './useMerchantRead';
 
@@ -16,8 +16,8 @@ const FIELD_ID = { areaId: 'live-delivery-area', customerPhone: 'live-customer-p
  * «طلب كابتن» on the real API (Slice B). Eligibility comes from `GET /merchant/destinations`; the fee
  * shown is the server's quote for the selected area, and that fee is charged while the quote is
  * valid even if an Admin changes the price meanwhile (owner decision 2026-12-06). Immediate orders
- * only. The order is stored on the server and waits for distribution: dispatch is not connected, and
- * the success message never implies that a Captain accepted. No step falls back to demo data.
+ * only. The order is stored on the server and waits until the SHAHM team offers it to a Captain
+ * (Slice C1); the success message never implies that a Captain accepted. No step falls back to demo data.
  * While a sent order's outcome is unknown (lost answer) the form says so, and confirming reopens that
  * order's review to retry it unchanged instead of starting a second order (fix 2026-12-07).
  */
@@ -128,7 +128,7 @@ export function LiveRequestCaptainPanel({ onCreated }: { onCreated?: (order: Mer
                 <Button type="button" variant="outline" icon={<RotateCcw className="h-4 w-4" />} onClick={() => form.openReview()}>التحقق من الطلب السابق</Button>
               </div>
             )}
-            <Notice tone="info" id={dispatchNoteId}>{DISPATCH_NOT_CONNECTED}</Notice>
+            <Notice tone="info" id={dispatchNoteId}>{DISPATCH_BY_SHAHM_TEAM}</Notice>
             <Button type="submit" size="lg" className="w-full" disabled={quote.status === 'loading'} aria-describedby={dispatchNoteId} icon={<Send className="h-4 w-4" />}>
               تأكيد طلب كابتن{fee !== null ? ` · ${formatMoney(fee)}` : ''}
             </Button>

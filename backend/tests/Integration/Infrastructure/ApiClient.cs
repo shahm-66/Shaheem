@@ -24,7 +24,19 @@ public sealed record SignedIn(string AccessToken, string? RefreshToken, string? 
 /// <summary>Request helpers and direct database seeding for the integration tests.</summary>
 public static class ApiClient
 {
-    public const string StrongPassword = "silver lantern harbor 7319";
+    /// <summary>Synthetic password that meets the D-P53 policy.</summary>
+    public const string StrongPassword = "SilverLantern7319_";
+
+    /// <summary>
+    /// Asserts that a raw response, audit row or log holds no trace of the password, even without its closing
+    /// underscore. New passwords are plain ASCII, so no encoding can change how they are written.
+    /// </summary>
+    public static void AssertNoPassword(string? text, string password = StrongPassword)
+    {
+        var body = password.TrimEnd('_');
+        Assert.True(body.Length >= 6 && password.All(char.IsAscii), "Use a synthetic password that meets D-P53.");
+        Assert.DoesNotContain(body, text ?? "", StringComparison.OrdinalIgnoreCase);
+    }
 
     public static HttpClient Client(this ShahmApiFactory factory)
     {
@@ -178,5 +190,21 @@ public static class ApiClient
         var raw = await response.Content.ReadAsStringAsync();
         var json = raw.Length == 0 ? default : JsonDocument.Parse(raw).RootElement.Clone();
         return new ApiResult(response.StatusCode, json, response.Headers, raw);
+    }
+
+    /// <summary>
+    /// Every row of a D-A119 table read, page by page, so "the list contains" and "does not contain" checks see the
+    /// whole list instead of its first ten rows. <paramref name="path"/> has no <c>page</c> of its own.
+    /// </summary>
+    public static async Task<List<JsonElement>> AllRowsAsync(this ShahmApiFactory factory, string path, string accessToken, string list = "items")
+    {
+        var rows = new List<JsonElement>();
+        for (var page = 1; ; page++)
+        {
+            var result = await factory.CallAsync(HttpMethod.Get, $"{path}{(path.Contains('?') ? '&' : '?')}page={page}", accessToken);
+            Assert.True(result.Status == HttpStatusCode.OK, result.Raw);
+            rows.AddRange(result.Body.GetProperty(list).EnumerateArray());
+            if (page * result.Body.GetProperty("pageSize").GetInt32() >= result.Body.GetProperty("total").GetInt32()) return rows;
+        }
     }
 }

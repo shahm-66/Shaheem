@@ -8,6 +8,7 @@ import type { AdminMerchantView } from '@/application/adminMerchants';
 import { formatMoney } from '@/domain/money';
 import { Badge, Button, Card, DetailRow, Drawer, Toggle } from '@/shared/components/ui';
 import { OrderStatusBadge } from '@/shared/components/StatusBadge';
+import { ExternalOrderBadge } from './ExternalOrderBadge';
 import { BaseMap } from '@/shared/components/map/BaseMap';
 import { merchantIcon } from '@/shared/components/map/markers';
 import { formatDate, formatDateTime } from '@/shared/lib/format';
@@ -15,7 +16,7 @@ import { CommercialStatusDialog } from './CommercialStatusDialog';
 import { LoginAccessDialog } from './LoginAccessDialog';
 import { PasswordResetDialog } from './PasswordResetDialog';
 import { RenameDialog } from './RenameDialog';
-import { COMMERCIAL_ACTIVE, COMMERCIAL_INACTIVE, LOGIN_ACTIVE, LOGIN_INACTIVE, readFailureMessage } from './messages';
+import { COMMERCIAL_ACTIVE, COMMERCIAL_INACTIVE, LOGIN_ACTIVE, LOGIN_INACTIVE, readFailureMessage, RENAME_UNAVAILABLE } from './messages';
 import { useAdminRead } from './useAdminRead';
 
 export const RECENT_ORDERS = 10;
@@ -37,39 +38,50 @@ function Retry({ text, onRetry }: { text: string; onRetry: () => void }) {
 }
 
 /**
- * The live Merchant details drawer (2026-12-08). Reads the branch (`GET /admin/merchants/{id}`), its
- * pricing counters (`GET …/pricing`) and its latest orders (`GET …/orders`). The commercial status
+ * The live Merchant details drawer (2026-12-08). Reads the branch with its pricing counters
+ * (`GET /admin/merchants/{id}/summary`, no pricing rows) and its ten latest orders (`GET …/orders`). The commercial status
  * (new orders) and the sign-in status are separate switches with separate confirmations. The
  * prototype's "enabled areas" number counted active prices; here coverage, active prices and
- * orderable destinations are shown as the server counts them.
+ * orderable destinations are shown as the server counts them. `canRename` is the server's provisioning
+ * setting: where it is off, the rename action is disabled and the drawer says why.
  */
-export function LiveMerchantDrawer({ merchantId, onClose, onEdit, onChanged }: {
+export function LiveMerchantDrawer({ merchantId, canRename, onClose, onEdit, onChanged }: {
   merchantId: string | null;
+  canRename: boolean;
   onClose: () => void;
   onEdit: (m: AdminMerchantView) => void;
   onChanged: (m: AdminMerchantView) => void;
 }) {
   if (!merchantId) return null;
-  return <DrawerBody key={merchantId} merchantId={merchantId} onClose={onClose} onEdit={onEdit} onChanged={onChanged} />;
+  return <DrawerBody key={merchantId} merchantId={merchantId} canRename={canRename} onClose={onClose} onEdit={onEdit} onChanged={onChanged} />;
 }
 
-function DrawerBody({ merchantId, onClose, onEdit, onChanged }: { merchantId: string; onClose: () => void; onEdit: (m: AdminMerchantView) => void; onChanged: (m: AdminMerchantView) => void }) {
+function DrawerBody({ merchantId, canRename, onClose, onEdit, onChanged }: { merchantId: string; canRename: boolean; onClose: () => void; onEdit: (m: AdminMerchantView) => void; onChanged: (m: AdminMerchantView) => void }) {
   const port = useBackend()!.adminMerchants;
-  const detail = useAdminRead(() => port.merchant(merchantId), merchantId);
-  const pricing = useAdminRead(() => port.pricing(merchantId), merchantId);
-  const orders = useAdminRead(() => port.orders(merchantId, 1, RECENT_ORDERS), merchantId);
+  const summary = useAdminRead(() => port.summary(merchantId), merchantId);
+  const orders = useAdminRead((signal) => port.orders(merchantId, 1, RECENT_ORDERS, signal), merchantId);
   const [dialog, setDialog] = useState<'commercial' | 'login' | 'password' | 'rename' | null>(null);
-  const m = detail.state.status === 'ok' ? detail.state.value : null;
+  const { merchant: m, pricing } = summary.state.status === 'ok' ? summary.state.value : { merchant: null, pricing: null };
 
   const refreshed = (next: AdminMerchantView) => {
     onChanged(next);
-    detail.reload(true);
+    summary.reload(true);
   };
+
+  /** The sign-in switch answers with the account only, so the branch is read again, once, for both the drawer and the list. */
+  const loginChanged = () => void port.summary(merchantId).then((out) => {
+    if (!out.ok) return;
+    onChanged(out.value.merchant);
+    summary.update(() => out.value);
+  });
+
+  // An Escape meant for the dialog on top must not close the drawer under it as well.
+  const close = () => { if (!dialog) onClose(); };
 
   return (
     <Drawer
       open
-      onClose={onClose}
+      onClose={close}
       title={m?.storeName ?? 'تفاصيل التاجر'}
       subtitle={m && (
         <span className="flex flex-wrap gap-1.5">
@@ -86,9 +98,9 @@ function DrawerBody({ merchantId, onClose, onEdit, onChanged }: { merchantId: st
         </>
       )}
     >
-      {detail.state.status === 'loading' && <p role="status" className="py-8 text-center text-sm text-ink-muted">جارٍ تحميل بيانات التاجر…</p>}
-      {detail.state.status === 'failed' && <Card className="p-4"><Retry text={readFailureMessage(detail.state.failure)} onRetry={() => detail.reload()} /></Card>}
-      {m && (
+      {summary.state.status === 'loading' && <p role="status" className="py-8 text-center text-sm text-ink-muted">جارٍ تحميل بيانات التاجر…</p>}
+      {summary.state.status === 'failed' && <Card className="p-4"><Retry text={readFailureMessage(summary.state.failure)} onRetry={() => summary.reload()} /></Card>}
+      {m && pricing && (
         <>
           <Card className="divide-y divide-cream-dark px-4">
             <div className="py-3">
@@ -124,22 +136,19 @@ function DrawerBody({ merchantId, onClose, onEdit, onChanged }: { merchantId: st
               <DetailRow label="اسم المستخدم"><span dir="ltr">{m.username}</span></DetailRow>
             </dl>
             <div className="flex flex-wrap gap-2 py-2">
-              <Button size="sm" variant="outline" icon={<UserPen className="h-4 w-4" />} onClick={() => setDialog('rename')}>تغيير اسم المستخدم</Button>
+              <Button size="sm" variant="outline" icon={<UserPen className="h-4 w-4" />} onClick={() => setDialog('rename')} disabled={!canRename} aria-describedby={canRename ? undefined : 'merchant-rename-off'}>تغيير اسم المستخدم</Button>
               <Button size="sm" variant="outline" icon={<KeyRound className="h-4 w-4" />} onClick={() => setDialog('password')}>إعادة تعيين كلمة المرور</Button>
             </div>
+            {!canRename && <p id="merchant-rename-off" className="pb-2 text-xs text-ink-muted">{RENAME_UNAVAILABLE}</p>}
           </Card>
 
           <Card className="px-4 py-2">
             <h3 className="pt-2 text-sm font-bold">التغطية والأسعار</h3>
-            {pricing.state.status === 'loading' && <p role="status" className="py-2 text-sm text-ink-muted">جارٍ التحميل…</p>}
-            {pricing.state.status === 'failed' && <Retry text={readFailureMessage(pricing.state.failure)} onRetry={() => pricing.reload()} />}
-            {pricing.state.status === 'ok' && (
-              <dl className="divide-y divide-cream-dark">
-                <DetailRow label="مناطق مغطاة">{pricing.state.value.counters.covered} من {pricing.state.value.counters.activeDestinations} منطقة مفعّلة</DetailRow>
-                <DetailRow label="أسعار مفعّلة">{pricing.state.value.counters.priced}</DetailRow>
-                <DetailRow label="مناطق متاحة للطلب">{pricing.state.value.counters.orderable}</DetailRow>
-              </dl>
-            )}
+            <dl className="divide-y divide-cream-dark">
+              <DetailRow label="مناطق مغطاة">{pricing.covered} من {pricing.activeDestinations} منطقة مفعّلة</DetailRow>
+              <DetailRow label="أسعار مفعّلة">{pricing.priced}</DetailRow>
+              <DetailRow label="مناطق متاحة للطلب">{pricing.orderable}</DetailRow>
+            </dl>
           </Card>
 
           <Card className="p-4">
@@ -154,6 +163,7 @@ function DrawerBody({ merchantId, onClose, onEdit, onChanged }: { merchantId: st
                 {orders.state.value.items.map((o) => (
                   <li key={o.orderId} className="flex flex-wrap items-center gap-2 py-2 text-sm">
                     <span className="font-mono font-bold" dir="ltr">{o.orderNumber}</span>
+                    <ExternalOrderBadge origin={o.origin} />
                     <span className="flex-1 text-ink-muted">{o.destinationLabel} · <span className="whitespace-nowrap">{formatDateTime(o.createdAt)}</span></span>
                     <span className="font-bold">{formatMoney(o.fee)}</span>
                     <OrderStatusBadge status={o.status} />
@@ -170,8 +180,8 @@ function DrawerBody({ merchantId, onClose, onEdit, onChanged }: { merchantId: st
           </Card>
 
           <CommercialStatusDialog merchant={dialog === 'commercial' ? m : null} onClose={() => setDialog(null)} onChanged={refreshed} />
-          <LoginAccessDialog merchant={dialog === 'login' ? m : null} onClose={() => setDialog(null)} onChanged={() => void port.merchant(merchantId).then((r) => r.ok && refreshed(r.value))} />
-          <PasswordResetDialog merchant={dialog === 'password' ? m : null} onClose={() => setDialog(null)} />
+          <LoginAccessDialog merchant={dialog === 'login' ? m : null} onClose={() => setDialog(null)} onChanged={loginChanged} />
+          <PasswordResetDialog account={dialog === 'password' ? { userId: m.userId, username: m.username, name: m.storeName } : null} who="التاجر" reset={port.resetPassword} onClose={() => setDialog(null)} />
           <RenameDialog merchant={dialog === 'rename' ? m : null} onClose={() => setDialog(null)} onRenamed={(next) => { setDialog(null); refreshed(next); }} />
         </>
       )}

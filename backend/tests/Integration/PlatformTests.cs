@@ -35,7 +35,7 @@ public sealed class BootstrapTests : IAsyncLifetime
 
         var id = results.Single(r => r.Status == BootstrapStatus.Created).UserId!.Value;
         var hashBefore = await _factory.PasswordHashAsync(id);
-        var repeat = await BootstrapAsync("SHAHM_ADMIN", "a completely different passphrase");
+        var repeat = await BootstrapAsync("SHAHM_ADMIN", "CompletelyOther88_");
         Assert.Equal(BootstrapStatus.AlreadyBootstrapped, repeat.Status);
         Assert.Equal(hashBefore, await _factory.PasswordHashAsync(id));
 
@@ -115,28 +115,35 @@ public sealed class ContractTests(ShahmApiFactory factory) : IClassFixture<Shahm
         var doc = JsonDocument.Parse(await client.GetStringAsync("/openapi/v1.json")).RootElement;
         var codes = doc.GetProperty("info").GetProperty("x-shahm-error-codes").EnumerateArray().Select(e => e.GetProperty("code").GetString()).ToList();
         foreach (var code in new[] { "invalid_credentials", "invalid_refresh_token", "csrf_failed", "username_unavailable", "rate_limited", "service_unavailable",
-                     "ordering_unavailable", "quote_expired", "quote_already_used" })
+                     "ordering_unavailable", "quote_expired", "quote_already_used", "offer_unavailable", "captain_not_eligible", "order_not_dispatchable", "captain_arrived", "order_cancelled", "order_not_cancellable" })
             Assert.Contains(code, codes);
         var paths = doc.GetProperty("paths").EnumerateObject().Select(p => p.Name).OrderBy(p => p).ToList();
         Assert.Equal(
             ["/api/v1/admin/accounts/{userId}/password-reset", "/api/v1/admin/accounts/{userId}/status",
              "/api/v1/admin/areas", "/api/v1/admin/areas/{areaId}", "/api/v1/admin/areas/bundles", "/api/v1/admin/areas/bundles/preview",
              "/api/v1/admin/captain-registration-requests", "/api/v1/admin/captain-registration-requests/{requestId}/approve",
-             "/api/v1/admin/captain-registration-requests/{requestId}/reject",
+             "/api/v1/admin/captain-registration-requests/{requestId}/reject", "/api/v1/admin/captain-registration-requests/directory",
+             "/api/v1/admin/captain-registration-requests/summary",
              "/api/v1/admin/captains", "/api/v1/admin/captains/{captainId}", "/api/v1/admin/captains/{captainId}/debits",
-             "/api/v1/admin/captains/{captainId}/rating", "/api/v1/admin/captains/{captainId}/recharges",
+             "/api/v1/admin/captains/{captainId}/offer-eligibility", "/api/v1/admin/captains/{captainId}/rating", "/api/v1/admin/captains/{captainId}/recharges",
+             "/api/v1/admin/captains/directory",
              "/api/v1/admin/governorates", "/api/v1/admin/governorates/{governorateId}", "/api/v1/admin/merchant-categories",
              "/api/v1/admin/merchants", "/api/v1/admin/merchants/{merchantId}", "/api/v1/admin/merchants/{merchantId}/coverage",
-             "/api/v1/admin/merchants/{merchantId}/orders",
+             "/api/v1/admin/merchants/{merchantId}/delivery-quotes", "/api/v1/admin/merchants/{merchantId}/orderable-areas", "/api/v1/admin/merchants/{merchantId}/orders",
              "/api/v1/admin/merchants/{merchantId}/pickup", "/api/v1/admin/merchants/{merchantId}/pricing",
              "/api/v1/admin/merchants/{merchantId}/pricing/{areaId}", "/api/v1/admin/merchants/{merchantId}/pricing/copy",
-             "/api/v1/admin/merchants/{merchantId}/pricing/copy-history", "/api/v1/admin/merchants/{merchantId}/pricing/copy/preview",
-             "/api/v1/admin/merchants/{merchantId}/username", "/api/v1/admin/merchants/directory",
+             "/api/v1/admin/merchants/{merchantId}/pricing/copy-history", "/api/v1/admin/merchants/{merchantId}/pricing/copy-history/directory",
+             "/api/v1/admin/merchants/{merchantId}/pricing/copy/preview", "/api/v1/admin/merchants/{merchantId}/pricing/directory",
+             "/api/v1/admin/merchants/{merchantId}/summary", "/api/v1/admin/merchants/{merchantId}/username", "/api/v1/admin/merchants/directory",
+             "/api/v1/admin/orders", "/api/v1/admin/orders/{orderRef}/offer-candidates", "/api/v1/admin/orders/{orderRef}/private-offer",
+             "/api/v1/admin/orders/directory", "/api/v1/admin/orders/external",
              "/api/v1/auth/login", "/api/v1/auth/logout", "/api/v1/auth/me", "/api/v1/auth/refresh",
-             "/api/v1/captain/orders/{orderRef}", "/api/v1/captain/profile", "/api/v1/captain/registration-requests",
+             "/api/v1/captain/availability", "/api/v1/captain/location", "/api/v1/captain/offers", "/api/v1/captain/offers/{offerId}/accept",
+             "/api/v1/captain/orders/{orderRef}", "/api/v1/captain/orders/{orderRef}/arrival", "/api/v1/captain/orders/active", "/api/v1/captain/profile", "/api/v1/captain/registration-requests",
              "/api/v1/captain/registration-requests/{requestId}/status",
              "/api/v1/merchant/account", "/api/v1/merchant/delivery-quotes", "/api/v1/merchant/destinations", "/api/v1/merchant/orders",
-             "/api/v1/merchant/orders/{orderRef}"],
+             "/api/v1/merchant/orders/{orderRef}", "/api/v1/merchant/orders/{orderRef}/cancel",
+             "/api/v1/merchant/orders/directory"],
             paths.Where(p => p.StartsWith("/api/", StringComparison.Ordinal)).ToList());
 
         // Every API operation publishes its own error mapping; logout includes the browser CSRF rejection.
@@ -235,7 +242,7 @@ public sealed class ContractTests(ShahmApiFactory factory) : IClassFixture<Shahm
     [Fact]
     public async Task Logs_never_contain_submitted_passwords_or_refresh_tokens()
     {
-        const string secret = "log-probe secret passphrase 5521";
+        const string secret = "LogProbeSecret5521_";
         var username = ApiClient.NewUsername("log");
         await factory.SeedAccountAsync(ShahmRoles.Captain, username, secret);
         using var client = factory.Client();
@@ -246,7 +253,7 @@ public sealed class ContractTests(ShahmApiFactory factory) : IClassFixture<Shahm
 
         var all = string.Join("\n", factory.Logs);
         Assert.NotEmpty(factory.Logs);
-        Assert.DoesNotContain(secret, all);
+        ApiClient.AssertNoPassword(all, secret);
         Assert.DoesNotContain(session.RefreshToken!, all);
         Assert.DoesNotContain(session.AccessToken, all);
         Assert.DoesNotContain(factory.SigningKey, all);

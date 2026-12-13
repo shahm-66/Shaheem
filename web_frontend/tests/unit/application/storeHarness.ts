@@ -57,7 +57,7 @@ export const merchantInput = (over: Record<string, unknown> = {}) => ({
   areaId: 'a-jubaiha',
   pickup: { lat: 32.02, lng: 35.86 },
   username: 'newshop',
-  password: 'secret1',
+  password: 'SilverLantern73_',
   ...over,
 });
 
@@ -65,6 +65,6 @@ export const captainInput = (over: Record<string, unknown> = {}) => ({
   fullName: 'كابتن جديد',
   phone: '0795556677',
   username: 'newcap',
-  password: 'secret1',
+  password: 'SilverLantern73_',
   ...over,
 });

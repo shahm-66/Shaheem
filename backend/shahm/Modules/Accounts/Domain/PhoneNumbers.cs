@@ -28,4 +28,11 @@ public static class PhoneNumbers
         }
         return digits.ToString();
     }
+
+    /// <summary>
+    /// The digits to look for in stored phones when <paramref name="search"/> reads as a (partial) phone number, else
+    /// blank. A name search that merely contains a digit («مطعم 7») must not match every phone with that digit.
+    /// </summary>
+    public static string SearchDigits(string search) =>
+        search.All(c => char.IsDigit(c) || c is ' ' or '+' or '-' or '(' or ')') ? Digits(search) : "";
 }

@@ -76,6 +76,8 @@ class ActiveOrder {
     this.deliveryNotes,
     this.deliveryFeeFils,
     this.pickupArrivedAt,
+    this.orderNumber,
+    this.goodsAmountFils,
   });
 
   /// Backend identifier of the order.
@@ -136,6 +138,17 @@ class ActiveOrder {
   /// when the server did not send it — shown as unavailable, never as 0.
   /// An explicit 0 is a real value.
   final int? deliveryFeeFils;
+
+  /// The display order number (for example `SH-10042`) the captain can
+  /// quote to the merchant or the Admin. Null when the server did not send
+  /// one.
+  final String? orderNumber;
+
+  /// The goods total the merchant entered, in integer fils: the amount the
+  /// assigned captain collects from the customer (D-A105). Null means the
+  /// merchant added none (shown as «غير مضاف»); an explicit 0 is a real
+  /// value. It never feeds earnings, commission or a wallet.
+  final int? goodsAmountFils;
 
   /// The first time the server recorded «وصلت للمتجر» for this order (owner
   /// decision 2026-12-02), or null before arrival. It is a recorded field

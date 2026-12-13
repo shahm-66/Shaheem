@@ -4,6 +4,7 @@ import { Check, Inbox, LogIn, PlugZap, RefreshCw, UserCheck, X } from 'lucide-re
 import { useBackend, useBackendAdmin, type BackendWiring } from '@/app/backend';
 import { REAL_LOGIN } from '@/app/routes';
 import type { CaptainRegistrationRow, RegistrationDecision } from '@/application/captainRegistrations';
+import { TablePagination } from '@/shared/components/ui/TablePagination';
 import { Button, Card, ConfirmDialog, DataTable, EmptyState, PageHeader } from '@/shared/components/ui';
 import { formatDateTime } from '@/shared/lib/format';
 import { failureMessage } from './messages';
@@ -58,7 +59,7 @@ const LINK_BUTTON = 'inline-flex h-8 items-center rounded-lg px-3 text-sm font-b
 /** The pending queue with approve/reject on each row. */
 function RegistrationQueue({ backend }: { backend: BackendWiring }) {
   const onSessionLost = useCallback(() => void backend.client.signOut(), [backend]);
-  const { state, reload, decide, savingIds } = useRegistrationQueue(backend.registrations, onSessionLost);
+  const { state, setPage, reload, decide, savingIds } = useRegistrationQueue(backend.registrations, onSessionLost);
   const [pending, setPending] = useState<{ row: CaptainRegistrationRow; decision: RegistrationDecision } | null>(null);
 
   if (state.phase === 'loading') {
@@ -77,7 +78,8 @@ function RegistrationQueue({ backend }: { backend: BackendWiring }) {
     );
   }
 
-  const { rows, refreshing } = state;
+  const { data, refreshing } = state;
+  const rows = data.items;
   const refresh = (
     <Button variant="ghost" size="sm" icon={<RefreshCw className="h-4 w-4" />} loading={refreshing} onClick={() => void reload()}>
       تحديث
@@ -97,7 +99,7 @@ function RegistrationQueue({ backend }: { backend: BackendWiring }) {
         ) : (
           <>
             <div className="flex min-h-12 items-center justify-between gap-2 border-b border-cream-deep px-4 py-1">
-              <span className="text-sm text-ink-muted" aria-live="polite">{rows.length} طلب بانتظار المراجعة</span>
+              <span className="text-sm text-ink-muted" aria-live="polite">{data.total > data.returnedCount ? `${data.returnedCount} من ${data.total}` : data.total} طلب بانتظار المراجعة</span>
               {refresh}
             </div>
             <DataTable headers={HEADERS} minWidth={860}>
@@ -119,6 +121,7 @@ function RegistrationQueue({ backend }: { backend: BackendWiring }) {
                 );
               })}
             </DataTable>
+            <TablePagination label="صفحات طلبات التسجيل" page={data.page} total={data.total} pageSize={data.pageSize} onPageChange={setPage} />
           </>
         )}
       </Card>

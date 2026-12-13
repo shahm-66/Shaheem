@@ -87,7 +87,7 @@ public sealed class CaptainRegistrationTests(ShahmApiFactory factory) : IClassFi
         Assert.Equal($"{SubmitPath}/{requestId}/status", submitted.Body.GetProperty("statusPath").GetString());
         // The receipt carries no secret, token or cookie.
         Assert.DoesNotContain(proof, submitted.Raw);
-        Assert.DoesNotContain(ApiClient.StrongPassword, submitted.Raw);
+        ApiClient.AssertNoPassword(submitted.Raw);
         Assert.False(submitted.Body.TryGetProperty("accessToken", out _));
         Assert.False(submitted.Headers.Contains("Set-Cookie"));
 
@@ -110,8 +110,8 @@ public sealed class CaptainRegistrationTests(ShahmApiFactory factory) : IClassFi
 
         // Out of operational Captain lists and Admin account actions.
         var admin = await factory.AdminAsync();
-        var captains = await factory.CallAsync(HttpMethod.Get, "/api/v1/admin/captains", admin.AccessToken);
-        Assert.DoesNotContain(captains.Body.EnumerateArray(), c => c.GetProperty("userId").GetGuid() == row.UserId);
+        var captains = await factory.AllRowsAsync("/api/v1/admin/captains/directory", admin.AccessToken);
+        Assert.DoesNotContain(captains, c => c.GetProperty("userId").GetGuid() == row.UserId);
         Assert.Equal("account_not_found", (await factory.CallAsync(HttpMethod.Post, $"/api/v1/admin/accounts/{row.UserId}/status", admin.AccessToken, new { isActive = true })).Code);
         Assert.Equal("account_not_found", (await factory.CallAsync(HttpMethod.Post, $"/api/v1/admin/accounts/{row.UserId}/password-reset", admin.AccessToken, new { newPassword = "another strong passphrase 81" })).Code);
 
@@ -230,16 +230,15 @@ public sealed class CaptainRegistrationTests(ShahmApiFactory factory) : IClassFi
     {
         var (requestId, proof, username) = await PendingAsync();
         var admin = await factory.AdminAsync();
-        var queue = await factory.CallAsync(HttpMethod.Get, QueuePath, admin.AccessToken);
-        Assert.Equal(HttpStatusCode.OK, queue.Status);
-        var row = Assert.Single(queue.Body.EnumerateArray(), r => r.GetProperty("requestId").GetGuid() == requestId);
+        var queue = await factory.AllRowsAsync(QueuePath + "/directory", admin.AccessToken);
+        var row = Assert.Single(queue, r => r.GetProperty("requestId").GetGuid() == requestId);
         Assert.Equal("كابتن متقدم", row.GetProperty("fullName").GetString());
         Assert.Equal("0791234567", row.GetProperty("phoneNumber").GetString());
         Assert.Equal(username, row.GetProperty("username").GetString());
         Assert.Equal(
             ["decidedAt", "fullName", "phoneNumber", "requestId", "status", "submittedAt", "username"],
             row.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal).ToArray());
-        Assert.DoesNotContain(proof, queue.Raw);
+        Assert.All(queue, r => Assert.DoesNotContain(proof, r.GetRawText()));
         Assert.Equal("status_invalid", (await factory.CallAsync(HttpMethod.Get, QueuePath + "?status=everything", admin.AccessToken)).Body.GetProperty("errors").GetProperty("status")[0].GetString());
 
         // Merchant and Captain sessions are refused on every review route; anonymous callers too.
@@ -307,10 +306,10 @@ public sealed class CaptainRegistrationTests(ShahmApiFactory factory) : IClassFi
         Assert.Equal(HttpStatusCode.Unauthorized, (await factory.CallAsync(HttpMethod.Get, "/api/v1/captain/profile", signedIn.AccessToken)).Status);
         Assert.Equal("approved", (await StatusAsync(requestId.ToString(), proof)).Body.GetProperty("status").GetString());
 
-        var queue = await factory.CallAsync(HttpMethod.Get, QueuePath, admin.AccessToken);
-        Assert.DoesNotContain(queue.Body.EnumerateArray(), r => r.GetProperty("requestId").GetGuid() == requestId);
-        var decided = await factory.CallAsync(HttpMethod.Get, QueuePath + "?status=approved", admin.AccessToken);
-        Assert.Contains(decided.Body.EnumerateArray(), r => r.GetProperty("requestId").GetGuid() == requestId);
+        var queue = await factory.AllRowsAsync(QueuePath + "/directory", admin.AccessToken);
+        Assert.DoesNotContain(queue, r => r.GetProperty("requestId").GetGuid() == requestId);
+        var decided = await factory.AllRowsAsync(QueuePath + "/directory?status=approved", admin.AccessToken);
+        Assert.Contains(decided, r => r.GetProperty("requestId").GetGuid() == requestId);
         Assert.True(await factory.WithDbAsync(db => db.Set<AuditEvent>().AnyAsync(e => e.EventType == AuditTypes.CaptainRegistrationApproved && e.ActorUserId == admin.UserId && e.SubjectUserId == captainId)));
     }
 

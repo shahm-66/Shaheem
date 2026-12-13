@@ -7,7 +7,7 @@ import { DEMO_ADMIN } from '@/app/routes';
 import { useAppStore } from '@/app/state';
 import { useNow } from '@/shared/hooks/application';
 import { formatMoney } from '@/domain/money';
-import { Button, Card, DataTable, EmptyState, IconAction, PageHeader, RowActions, SearchField } from '@/shared/components/ui';
+import { Badge, Button, Card, DataTable, EmptyState, IconAction, PageHeader, RowActions, SearchField } from '@/shared/components/ui';
 import { OrderStatusBadge } from '@/shared/components/StatusBadge';
 import { formatDateTime, formatRelative } from '@/shared/lib/format';
 import { OrderDetailDrawer } from './OrderDetailDrawer';
@@ -158,6 +158,7 @@ export function OrdersPage() {
                   <button type="button" onClick={() => setDetailId(o.id)} className="font-mono font-bold text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary-300" aria-label={`عرض تفاصيل الطلب ${o.reference}`}>
                     <span dir="ltr">{o.reference}</span>
                   </button>
+                  {o.origin === 'admin_external' && <Badge tone="info" className="ms-2">طلب خارجي</Badge>}
                   <p className="whitespace-nowrap text-xs text-ink-muted">{formatDateTime(o.createdAt)}</p>
                 </td>
                 <td className="whitespace-nowrap px-4 py-3 font-medium">{merchantName(o.merchantId)}</td>

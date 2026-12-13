@@ -26,7 +26,7 @@ check(S().authenticate('captain1', 'demo1234').ok, 'captain1 login');
 check(!S().authenticate('admin', 'wrong').ok, 'bad password rejected');
 
 section('Business category (FE-CR §8)');
-const base = { businessName: 'x', phone: '0790000888', governorateId: 'amman', areaId: 'a-jubaiha', pickup: { lat: 32.02, lng: 35.87 }, password: 'secret1' };
+const base = { businessName: 'x', phone: '0790000888', governorateId: 'amman', areaId: 'a-jubaiha', pickup: { lat: 32.02, lng: 35.87 }, password: 'SilverLantern73_' };
 check(!S().createMerchant({ ...base, category: null, username: 'nocat' }).ok, 'merchant without category rejected');
 check(!S().createMerchant({ ...base, category: 'shoes' as any, username: 'badcat' }).ok, 'category outside taxonomy rejected');
 check(S().merchants.find((m) => m.id === 'm-yasmine')!.category === null, 'legacy merchant stays uncategorised (not defaulted)');
@@ -36,7 +36,7 @@ check(!S().updateMerchant(y.id, yIn).ok, 'editing uncategorised merchant require
 check(S().updateMerchant(y.id, { ...yIn, category: 'sweets_shop' }).ok && S().merchants.find((m) => m.id === y.id)!.category === 'sweets_shop', 'Admin sets category on edit');
 
 section('Zone pricing setup (Spec §13)');
-const created = S().createMerchant({ businessName: 'مطعم الجبيهة', category: 'restaurant', phone: '0790000999', governorateId: 'amman', areaId: 'a-jubaiha', pickup: { lat: 32.02, lng: 35.87 }, username: 'jubeiha', password: 'secret1' });
+const created = S().createMerchant({ businessName: 'مطعم الجبيهة', category: 'restaurant', phone: '0790000999', governorateId: 'amman', areaId: 'a-jubaiha', pickup: { lat: 32.02, lng: 35.87 }, username: 'jubeiha', password: 'SilverLantern73_' });
 check(created.ok, 'Admin registers new merchant');
 const mid = created.ok ? created.value : '';
 check(merchantZoneOptions(S(), mid).length === 0, 'new merchant has no zones yet');
@@ -50,7 +50,7 @@ check(pricedAreaIds(S(), mid).size === 3 && pricedAreaIds(S(), mid).has('a-khald
 check(S().setMerchantCoverage(mid, ['a-jubaiha', 'a-tla', 'a-khalda'], true).ok, 'Admin enables coverage for the priced zones');
 check(S().prices.filter((p) => p.merchantId === mid && p.areaId === 'a-khalda').length === 1, 'no duplicate merchant-zone row');
 check(merchantZoneOptions(S(), mid).length === 3, 'merchant selector shows 3 zones');
-check(S().authenticate('jubeiha', 'secret1').ok, 'new merchant can log in');
+check(S().authenticate('jubeiha', 'SilverLantern73_').ok, 'new merchant can log in');
 
 section('Order creation: required area, no customer pin (D-A88)');
 const o1 = S().createOrder(mid, { customerPhone: PHONE, areaId: 'a-khalda', expectedFee: 2000 });
@@ -151,7 +151,7 @@ check(!S().createOrder(mid, { customerPhone: '079111111', areaId: 'a-khalda' }).
 const spaced = S().createOrder(mid, { customerPhone: '079 111 1111', areaId: 'a-khalda' });
 check(spaced.ok && orderById(spaced.value.id).customerPhone === '0791111111', 'customer phone stored normalised');
 check(!S().createMerchant({ ...base, category: 'sweets_shop', phone: '079000088', username: 'shortphone' }).ok, 'merchant 9-digit phone rejected');
-check(!S().createCaptain({ fullName: 'ك', phone: '07900001234', username: 'longphone', password: 'secret1' }).ok, 'captain 11-digit phone rejected');
+check(!S().createCaptain({ fullName: 'ك', phone: '07900001234', username: 'longphone', password: 'SilverLantern73_' }).ok, 'captain 11-digit phone rejected');
 check(S().setMerchantAreaPrice(mid, 'a-tla', 1750).ok, 'prices are not phone-validated');
 
 section('Governorates and delivery routes (FU-1.2 §7)');

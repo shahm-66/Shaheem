@@ -9,7 +9,7 @@ describe('parseApiBaseUrl', () => {
     ['https://api.example.com:8443', 'https://api.example.com:8443'],
   ])('accepts the origin %s', (raw, origin) => expect(parseApiBaseUrl(raw)).toBe(origin));
 
-  it.each([undefined, null, '', '   ', 'https://api.example.com/api/v1', 'https://api.example.com/x/', 'https://api.example.com?x=1', 'https://api.example.com#f', 'https://u:p@api.example.com', 'ftp://api.example.com', 'localhost:5147', 'not a url'])(
+  it.each([undefined, null, '', '   ', 'https://api.example.com/api/v1', 'https://api.example.com/x/', 'https://api.example.com?x=1', 'https://api.example.com#f', 'https://u:p@api.example.com', 'ftp://api.example.com', 'http://api.example.com', 'http://192.168.1.10:5147', 'http://localhost.example.com', 'localhost:5147', 'not a url'])(
     'refuses %s',
     (raw) => expect(parseApiBaseUrl(raw)).toBeNull(),
   );

@@ -1,5 +1,5 @@
 import { Outlet } from 'react-router-dom';
-import { LayoutDashboard, PackagePlus, Settings, Store, UserCheck, Users, Wallet } from 'lucide-react';
+import { LayoutDashboard, PackagePlus, Send, Settings, Store, UserCheck, UserRound, Users, Wallet } from 'lucide-react';
 import { useBackend, useBackendAdmin } from '@/app/backend';
 import { REAL_ADMIN } from '@/app/routes';
 import { Logo } from '@/shared/components/Logo';
@@ -8,15 +8,18 @@ import { AppShell, type ShellNavItem } from '@/shared/components/layout/AppShell
 const NAV: ShellNavItem[] = [
   { to: REAL_ADMIN, label: 'لوحة التحكم', icon: LayoutDashboard, end: true },
   { to: `${REAL_ADMIN}/merchants`, label: 'التجار', icon: Store },
+  // Slice C1 (D-A117), review fix 2026-12-12: the shared dispatch queue and private offers on the API.
+  { to: `${REAL_ADMIN}/dispatch`, label: 'مركز التوزيع', icon: Send },
   // Omar's «طلب كابتن خارجي» entry (2026-12-09): opens the review-only external delivery screen (live route only).
   { to: `${REAL_ADMIN}/orders/external/new`, label: 'طلب كابتن خارجي', icon: PackagePlus },
   // D-A112 (Omar's `ba0687e` group, option A, 2026-12-09): one collapsible «الكباتن» group holding
-  // the two live Captain pages, each once, on their existing routes. Real routes only.
+  // the live Captain list, registration review, and wallets.
   {
     kind: 'group',
     label: 'الكباتن',
     icon: Users,
     children: [
+      { to: `${REAL_ADMIN}/captains`, label: 'قائمة الكباتن', icon: UserRound },
       { to: `${REAL_ADMIN}/captain-registrations`, label: 'طلبات تسجيل الكباتن', icon: UserCheck },
       { to: `${REAL_ADMIN}/wallets`, label: 'محافظ الكباتن', icon: Wallet },
     ],

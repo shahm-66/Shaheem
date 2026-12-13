@@ -1,6 +1,7 @@
 import type { ID } from '@/domain/types';
-import { PASSWORD_TOO_SHORT, isPasswordLongEnough } from '@/domain/account';
+import { newPasswordError } from '@/domain/account';
 import { ADMIN_ACTOR, type AppData } from './data';
+import type { DemoCredentials } from './demoCredentials';
 import { uid } from './orderMutations';
 import { fail, ok, type Result } from './result';
 
@@ -14,19 +15,20 @@ export interface PasswordResetTarget {
  * the composition root, shown to Admin once to hand over). The old password is never read or
  * shown; the audit entry records who, whom and when — never a password.
  *
- * DEMO ONLY: this prototype keeps credentials in the browser. Production must run this on the
+ * DEMO ONLY: the new password stays in memory (`demoCredentials.ts`), never in the saved data. Production must run this on the
  * server (ASP.NET Identity `GeneratePasswordResetTokenAsync` / `ResetPasswordAsync` or an approved
  * admin flow) with RBAC, hashing, rate limiting, session revocation and an audited handoff.
  */
-export function resetAccountPassword(d: AppData, now: number, target: PasswordResetTarget, temporaryPassword: string): Result<{ name: string; username: string }> {
-  if (!isPasswordLongEnough(temporaryPassword)) return fail(PASSWORD_TOO_SHORT);
+export function resetAccountPassword(d: AppData, now: number, target: PasswordResetTarget, temporaryPassword: string, credentials: DemoCredentials): Result<{ name: string; username: string }> {
   const account =
     target.role === 'merchant'
       ? d.merchants.find((m) => m.id === target.id)
       : d.captains.find((c) => c.id === target.id);
   if (!account) return fail('الحساب غير موجود');
+  const passwordError = newPasswordError(temporaryPassword, account.username);
+  if (passwordError) return fail(passwordError, { code: 'password_policy' });
   const name = 'businessName' in account ? account.businessName : account.fullName;
-  account.password = temporaryPassword;
+  account.credentialRef = credentials.issue(temporaryPassword);
   d.adminAudit.unshift({ id: uid('au'), kind: 'password_reset', targetRole: target.role, targetId: target.id, targetName: name, actor: ADMIN_ACTOR, at: now });
   return ok({ name, username: account.username });
 }

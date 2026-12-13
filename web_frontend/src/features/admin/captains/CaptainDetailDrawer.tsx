@@ -3,6 +3,7 @@ import { Pencil, Wallet } from 'lucide-react';
 import { useAppStore } from '@/app/state';
 import { useCaptainViews, useNow, type CaptainView } from '@/shared/hooks/application';
 import type { Captain } from '@/domain/types';
+import { formatCaptainNumber } from '@/domain/captainNumber';
 import { formatMoney } from '@/domain/money';
 import { describeReasons } from '@/domain/eligibility';
 import { Button, Card, DetailRow, Drawer, Toggle } from '@/shared/components/ui';
@@ -52,6 +53,7 @@ export function CaptainDetailDrawer({
       </Card>
       <Card className="px-4 py-2">
         <dl className="divide-y divide-cream-dark">
+          <DetailRow label="رقم الكابتن"><bdi dir="ltr">{formatCaptainNumber(c.captainNumber)}</bdi></DetailRow>
           <DetailRow label="الهاتف"><span dir="ltr">{c.phone}</span></DetailRow>
           <DetailRow label="رصيد المحفظة">{formatMoney(view.balance)}</DetailRow>
           <DetailRow label="الأهلية">{view.eligibility.eligible ? 'مؤهل لاستقبال العروض' : describeReasons(view.eligibility.reasons)}</DetailRow>

@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { failureOf, newStore, valueOf } from './storeHarness';
 
-const APPLICANT = { fullName: 'سامر خالد', phone: '0791112233', username: 'samer.k', password: 'pass1' };
+const APPLICANT = { fullName: 'سامر خالد', phone: '0791112233', username: 'samer.k', password: 'SilverLantern73_' };
 
 describe('demo Captain registrations', () => {
   it('a request waits in the queue and creates no Captain', () => {
@@ -20,7 +20,8 @@ describe('demo Captain registrations', () => {
     const first = valueOf(s.state().decideCaptainRegistration(id, 'approve'));
     expect(first.changed).toBe(true);
     const captain = s.state().captains.find((c) => c.id === first.captainId)!;
-    expect(captain).toMatchObject({ fullName: 'سامر خالد', username: 'samer.k', password: 'pass1', status: 'active', availability: 'offline' });
+    expect(captain).toMatchObject({ fullName: 'سامر خالد', username: 'samer.k', status: 'active', availability: 'offline' });
+    expect(valueOf(s.state().authenticate('samer.k', APPLICANT.password))).toEqual({ role: 'captain', id: captain.id });
     const again = valueOf(s.state().decideCaptainRegistration(id, 'approve'));
     expect(again).toEqual({ changed: false, captainId: first.captainId });
     expect(s.state().captains.filter((c) => c.username === 'samer.k')).toHaveLength(1);
@@ -41,6 +42,7 @@ describe('demo Captain registrations', () => {
     failureOf(s.state().submitCaptainRegistration({ ...APPLICANT, phone: '123' }));
     const taken = s.state().captains[0].username;
     failureOf(s.state().submitCaptainRegistration({ ...APPLICANT, username: taken }));
+    expect(s.state().submitCaptainRegistration({ ...APPLICANT, password: 'river clouds' })).toMatchObject({ ok: false, code: 'password_policy' });
     valueOf(s.state().submitCaptainRegistration(APPLICANT));
     failureOf(s.state().submitCaptainRegistration({ ...APPLICANT, username: 'SAMER.K' }));
   });

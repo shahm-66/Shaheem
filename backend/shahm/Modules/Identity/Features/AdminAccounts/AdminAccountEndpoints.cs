@@ -13,7 +13,11 @@ using Shahm.Platform.Problems;
 namespace Shahm.Modules.Identity.Features.AdminAccounts;
 
 /// <summary>Admin-entered replacement password (D-A101: separate, explicit action).</summary>
-public sealed record PasswordResetRequest(string? NewPassword);
+public sealed record PasswordResetRequest(string? NewPassword)
+{
+    /// <summary>Records print every property by default; a password must never reach a log that way.</summary>
+    public override string ToString() => nameof(PasswordResetRequest);
+}
 
 public sealed record PasswordResetReceipt(Guid UserId, DateTimeOffset ChangedAt, int RevokedSessions);
 

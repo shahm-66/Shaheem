@@ -1,11 +1,14 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowRight, Copy, Pencil, RotateCcw, Shapes } from 'lucide-react';
 import { useBackend } from '@/app/backend';
 import { REAL_ADMIN } from '@/app/routes';
-import type { CoverageAction, PricingRowView } from '@/application/adminMerchants';
+import type { CoverageAction, PricingFilter, PricingRowView } from '@/application/adminMerchants';
 import { formatMoney } from '@/domain/money';
 import { Badge, Button, Card, CardHeader, ConfirmDialog, DataTable, EmptyState, IconAction, PageHeader, RowActions, SearchField, Select, StatCard, Toggle } from '@/shared/components/ui';
+import { TablePagination } from '@/shared/components/ui/TablePagination';
+import { usePageClamp } from '@/shared/hooks/usePageClamp';
+import { useSearchTerm } from '@/shared/hooks/useSearchTerm';
 import { toast } from '@/shared/components/toast';
 import { formatDateTime } from '@/shared/lib/format';
 import { LiveCopyPricingDialog } from './LiveCopyPricingDialog';
@@ -14,7 +17,7 @@ import { readFailureMessage, writeFailureMessage } from './messages';
 import { useAdminRead } from './useAdminRead';
 import { useWriteAttempt } from './useWriteAttempt';
 
-type RowFilter = '' | 'covered' | 'uncovered' | 'priced' | 'unpriced' | 'orderable';
+type RowFilter = '' | PricingFilter;
 const HEADERS = ['', 'المنطقة', 'التغطية', 'السعر', 'متاحة للطلب'];
 
 const BULK: Record<'enable_all_active' | 'disable_all', { title: string; body: string; label: string }> = {
@@ -35,6 +38,8 @@ const BULK: Record<'enable_all_active' | 'disable_all', { title: string; body: s
  * 2026-12-08). Coverage and price are independent (D-A95): a row can be covered without a price or
  * priced without coverage, and only a covered, actively priced destination in an active area is
  * orderable. Bulk coverage acts on the whole active catalogue (server-side), never on search results.
+ * The table is the server's ten-row page with its search and filter (D-A119); a selection is kept across pages.
+ * The counters cover the whole catalogue whatever the filter.
  * Every write re-reads the server's view; existing orders and valid quotes keep their own fee.
  */
 export function LiveMerchantPricingPage() {
@@ -42,11 +47,14 @@ export function LiveMerchantPricingPage() {
   const backend = useBackend()!;
   const port = backend.adminMerchants;
   const merchant = useAdminRead(() => port.merchant(merchantId), merchantId);
-  const pricing = useAdminRead(() => port.pricing(merchantId), merchantId);
-  const history = useAdminRead(() => port.copyHistory(merchantId), merchantId);
-  const coverageAttempt = useWriteAttempt<{ action: CoverageAction; ids: string[] }>();
-  const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<RowFilter>('');
+  const [page, setPage] = useState(1);
+  const search = useSearchTerm({ onApply: () => setPage(1) });
+  const q = search.term;
+  const [historyPage, setHistoryPage] = useState(1);
+  const pricing = useAdminRead((signal) => port.pricingPage(merchantId, { q: q || undefined, filter: filter || undefined, page }, signal), `${merchantId}:${page}:${filter}:${q}`, merchantId);
+  const history = useAdminRead((signal) => port.copyHistory(merchantId, historyPage, signal), `${merchantId}:${historyPage}`, merchantId);
+  const coverageAttempt = useWriteAttempt<{ action: CoverageAction; ids: string[] }>();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<PricingRowView | null>(null);
@@ -56,25 +64,12 @@ export function LiveMerchantPricingPage() {
   const [rowError, setRowError] = useState<string | null>(null);
 
   const view = pricing.state.status === 'ok' ? pricing.state.value : null;
-  const rows = useMemo(() => {
-    if (!view) return [];
-    const needle = search.trim();
-    return view.rows
-      .filter((r) => !needle || r.label.includes(needle))
-      .filter((r) => {
-        switch (filter) {
-          case 'covered': return r.covered;
-          case 'uncovered': return !r.covered;
-          case 'priced': return r.fee !== null && r.priceActive === true;
-          case 'unpriced': return r.fee === null || r.priceActive !== true;
-          case 'orderable': return r.orderable;
-          default: return true;
-        }
-      });
-  }, [view, search, filter]);
-
-  /** Destinations that take new orders today, so the copy review can flag a copied inactive price that stops them. */
-  const orderableAreaIds = useMemo(() => new Set(view?.rows.filter((r) => r.orderable).map((r) => r.areaId) ?? []), [view]);
+  const copies = history.state.status === 'ok' ? history.state.value : null;
+  usePageClamp(view, page, setPage);
+  usePageClamp(copies, historyPage, setHistoryPage);
+  // The route can change branch while this page stays mounted: start the new branch from its first page.
+  useEffect(() => { setPage(1); setHistoryPage(1); setSelected(new Set()); }, [merchantId]);
+  const clearFilters = () => { search.set(''); setFilter(''); setPage(1); };
 
   const name = merchant.state.status === 'ok' ? merchant.state.value.storeName : '…';
   const refresh = () => { pricing.reload(true); history.reload(true); };
@@ -133,9 +128,9 @@ export function LiveMerchantPricingPage() {
               hint={view.counters.orderable === 0 ? 'لن يتمكن الفرع من الطلب بعد' : undefined} />
           </div>
           <Card className="mb-4 flex flex-wrap items-end gap-3 p-4">
-            <SearchField label="بحث في المناطق" className="min-w-0 w-full max-w-sm flex-1 sm:w-auto" placeholder="ابحث باسم المنطقة" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <SearchField label="بحث في المناطق" className="min-w-0 w-full max-w-sm flex-1 sm:w-auto" placeholder="ابحث باسم المنطقة" value={search.text} onChange={(e) => search.setText(e.target.value)} />
             <div className="w-full sm:w-52">
-              <Select aria-label="تصفية المناطق" value={filter} onChange={(e) => setFilter(e.target.value as RowFilter)}>
+              <Select aria-label="تصفية المناطق" value={filter} onChange={(e) => { setFilter(e.target.value as RowFilter); setPage(1); }}>
                 <option value="">كل المناطق</option>
                 <option value="covered">مغطاة</option>
                 <option value="uncovered">غير مغطاة</option>
@@ -158,15 +153,15 @@ export function LiveMerchantPricingPage() {
             </div>
           )}
           {rowError && <p role="alert" className="mb-3 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">{rowError}</p>}
-          <Card className="mb-6">
-            {view.rows.length === 0 ? (
+          <Card className="mb-6" aria-busy={pricing.busy || undefined}>
+            {view.counters.destinations === 0 ? (
               <EmptyState icon={<Shapes className="h-6 w-6" />} title="لا توجد مناطق في الكتالوج بعد" description="أضف المحافظات والمناطق أولاً، ثم حدّد التغطية والأسعار." />
-            ) : rows.length === 0 ? (
-              <EmptyState icon={<Shapes className="h-6 w-6" />} title="لا توجد مناطق مطابقة" action={<Button variant="outline" onClick={() => { setSearch(''); setFilter(''); }}>مسح الفلاتر</Button>} />
+            ) : view.items.length === 0 ? (
+              <EmptyState icon={<Shapes className="h-6 w-6" />} title="لا توجد مناطق مطابقة" action={<Button variant="outline" onClick={clearFilters}>مسح الفلاتر</Button>} />
             ) : (
-              <DataTable headers={HEADERS} toolbar={<span aria-live="polite">{rows.length} من {view.rows.length} منطقة</span>} minWidth={760}
+              <DataTable headers={HEADERS} toolbar={<span aria-live="polite">{view.returnedCount} من {view.total} منطقة</span>} minWidth={760}
                 actionsLegend={[{ icon: <Pencil />, label: 'تعديل السعر', description: 'سعر التوصيل الكامل لهذا الفرع إلى هذه المنطقة.' }]}>
-                {rows.map((r) => (
+                {view.items.map((r) => (
                   <tr key={r.areaId} aria-busy={busy.has(r.areaId) || undefined}>
                     <td className="w-10 px-3 py-3">
                       <input type="checkbox" aria-label={`تحديد ${r.label}`} checked={selected.has(r.areaId)}
@@ -197,6 +192,7 @@ export function LiveMerchantPricingPage() {
                 ))}
               </DataTable>
             )}
+            <TablePagination label="صفحات المناطق" page={view.page} total={view.total} pageSize={view.pageSize} onPageChange={setPage} />
           </Card>
         </>
       )}
@@ -206,11 +202,11 @@ export function LiveMerchantPricingPage() {
         <div className="px-5 py-4">
           {history.state.status === 'loading' && <p role="status" className="text-sm text-ink-muted">جارٍ التحميل…</p>}
           {history.state.status === 'failed' && <p role="alert" className="text-sm text-red-800">{readFailureMessage(history.state.failure)} <button type="button" className="font-bold underline" onClick={() => history.reload()}>إعادة المحاولة</button></p>}
-          {history.state.status === 'ok' && (history.state.value.length === 0 ? (
+          {copies && (copies.items.length === 0 ? (
             <p className="text-sm text-ink-muted">لم تُنسخ أسعار إلى هذا الفرع بعد.</p>
           ) : (
             <ul className="divide-y divide-cream-dark text-sm">
-              {history.state.value.map((h, i) => (
+              {copies.items.map((h, i) => (
                 <li key={`${h.copiedAt}-${i}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
                   <span className="whitespace-nowrap text-ink-muted">{formatDateTime(h.copiedAt)}</span>
                   <span>من <b>{h.sourceStoreName ?? 'تاجر غير معروف'}</b></span>
@@ -222,6 +218,7 @@ export function LiveMerchantPricingPage() {
             </ul>
           ))}
         </div>
+        {copies && <TablePagination label="صفحات سجل النسخ" page={copies.page} total={copies.total} pageSize={copies.pageSize} onPageChange={setHistoryPage} />}
       </Card>
 
       <LivePriceDialog merchantId={merchantId} row={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); pricing.reload(true); }} />
@@ -239,7 +236,6 @@ export function LiveMerchantPricingPage() {
       <LiveCopyPricingDialog
         target={{ merchantId, storeName: name }}
         open={copying}
-        orderableAreaIds={view ? orderableAreaIds : undefined}
         onClose={() => setCopying(false)}
         onMaybeChanged={refresh}
         onCopied={(r) => {

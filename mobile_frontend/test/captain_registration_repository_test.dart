@@ -37,7 +37,7 @@ const details = CaptainRegistrationDetails(
   fullName: 'كابتن تجريبي',
   phoneNumber: '0791234567',
   username: 'captain.one',
-  password: 'silver lantern harbor 7319',
+  password: 'SilverLantern7319_',
 );
 
 http.Response json(int status, Object body, {Map<String, String>? headers}) =>
@@ -100,7 +100,7 @@ void main() {
         'fullName': 'كابتن تجريبي',
         'phoneNumber': '0791234567',
         'username': 'captain.one',
-        'password': 'silver lantern harbor 7319',
+        'password': 'SilverLantern7319_',
       });
       final op = request.headers['Idempotency-Key']!;
       expect(
@@ -180,7 +180,7 @@ void main() {
         fullName: 'كابتن تجريبي',
         phoneNumber: '0791234567',
         username: 'captain.two',
-        password: 'silver lantern harbor 7319',
+        password: 'SilverLantern7319_',
       );
       await r.submit(fixed);
       expect(
@@ -189,6 +189,37 @@ void main() {
       );
     },
   );
+
+  test('a changed password alone keeps the operation and proof', () async {
+    // The attempt outlives the form, so it must not remember the password.
+    // The server compares the bodies and answers idempotency_conflict if the
+    // first request had arrived.
+    var calls = 0;
+    final r = repo((_) {
+      calls++;
+      if (calls == 1) throw const SocketException('lost');
+      return problem(409, 'idempotency_conflict');
+    });
+    await expectLater(
+      r.submit(details),
+      throwsA(isA<RegistrationConnectivityException>()),
+    );
+    await expectLater(
+      r.submit(
+        const CaptainRegistrationDetails(
+          fullName: 'كابتن تجريبي',
+          phoneNumber: '0791234567',
+          username: 'captain.one',
+          password: 'BrightOrchard31_',
+        ),
+      ),
+      throwsA(isA<RegistrationConflictException>()),
+    );
+    expect(
+      requests[1].headers['Idempotency-Key'],
+      requests[0].headers['Idempotency-Key'],
+    );
+  });
 
   group('failure mapping', () {
     Future<Object?> failureFor(http.Response response) async {

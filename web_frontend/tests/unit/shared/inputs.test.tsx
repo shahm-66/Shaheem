@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import { useState } from 'react';
+import { createRef, useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { DateTimeInput, Field, Input, PasswordField, PhoneField, Select, Toggle } from '@/shared/components/ui';
@@ -98,6 +98,35 @@ describe('PasswordField', () => {
     await userEvent.click(screen.getByRole('button', { name: 'إظهار كلمة المرور' }));
     expect(input).toHaveAttribute('type', 'text');
     expect(screen.getByRole('button', { name: 'إخفاء كلمة المرور' })).toHaveAttribute('aria-pressed', 'true');
+  });
+});
+
+describe('PasswordField has no symbol insertion control (D-A122)', () => {
+  it.each(['new-password', 'current-password'])('shows only the eye toggle for %s and keeps typed and pasted symbols', async (autoComplete) => {
+    const seen: string[] = [];
+    function Owner() {
+      const [value, setValue] = useState('');
+      return <PasswordField autoComplete={autoComplete} aria-label="كلمة المرور" value={value} onChange={(e) => { seen.push(e.target.value); setValue(e.target.value); }} />;
+    }
+    render(<Owner />);
+    expect(screen.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['إظهار كلمة المرور']);
+    expect(screen.queryByRole('button', { name: /إدراج/ })).not.toBeInTheDocument();
+    const input = screen.getByLabelText<HTMLInputElement>('كلمة المرور');
+    expect(input).toHaveAttribute('type', 'password');
+    expect(input).toHaveAttribute('autocomplete', autoComplete);
+    await userEvent.type(input, 'Kite_47w');
+    expect(input).toHaveValue('Kite_47w');
+    await userEvent.clear(input);
+    await userEvent.click(input);
+    await userEvent.paste('Kite47wـ'); // An earlier password with the Arabic tatweel stays as it is.
+    expect(input).toHaveValue('Kite47wـ');
+    expect(seen.at(-1)).toBe('Kite47wـ');
+  });
+
+  it('gives its owner the input itself, to focus the first invalid field', () => {
+    const ref = createRef<HTMLInputElement>();
+    render(<PasswordField ref={ref} aria-label="كلمة المرور" />);
+    expect(ref.current).toBe(screen.getByLabelText('كلمة المرور'));
   });
 });
 

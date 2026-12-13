@@ -20,6 +20,8 @@ public sealed class ShahmDbContext(DbContextOptions<ShahmDbContext> options)
         // Display-number sequences (Slice B §3). Their values are formatted only by OrderReferences.
         builder.HasSequence<long>("user_number_seq", "auth").StartsAt(1001);
         builder.HasSequence<long>("order_number_seq", "orders").StartsAt(10001);
+        // Captain registration number (D-A120). Formatted only by CaptainNumbers.
+        builder.HasSequence<long>("captain_number_seq", "accounts").StartsAt(1);
         builder.ApplyConfigurationsFromAssembly(typeof(ShahmDbContext).Assembly);
     }
 }

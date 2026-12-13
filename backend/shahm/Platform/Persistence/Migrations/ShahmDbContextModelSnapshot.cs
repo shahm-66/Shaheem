@@ -24,6 +24,8 @@ namespace Shahm.Platform.Persistence.Migrations
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "postgis");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.HasSequence("captain_number_seq", "accounts");
+
             modelBuilder.HasSequence("order_number_seq", "orders")
                 .StartsAt(10001L);
 
@@ -179,6 +181,12 @@ namespace Shahm.Platform.Persistence.Migrations
                         .HasColumnType("numeric(3,2)")
                         .HasColumnName("admin_rating");
 
+                    b.Property<long>("CaptainNumber")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("captain_number")
+                        .HasDefaultValueSql("nextval('accounts.captain_number_seq')");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -204,11 +212,17 @@ namespace Shahm.Platform.Persistence.Migrations
                     b.HasKey("UserId")
                         .HasName("pk_captains");
 
+                    b.HasIndex("CaptainNumber")
+                        .IsUnique()
+                        .HasDatabaseName("uq_captains_captain_number");
+
                     b.HasIndex("RatedByUserId")
                         .HasDatabaseName("ix_captains_rated_by_user_id");
 
                     b.ToTable("captains", "accounts", t =>
                         {
+                            t.HasCheckConstraint("ck_captains_captain_number_positive", "captain_number > 0");
+
                             t.HasCheckConstraint("ck_captains_phone", "phone_number ~ '^[0-9]{10}$'");
 
                             t.HasCheckConstraint("ck_captains_rating_metadata", "(admin_rating IS NULL AND rated_at IS NULL AND rated_by_user_id IS NULL) OR (admin_rating IS NOT NULL AND rated_at IS NOT NULL AND rated_by_user_id IS NOT NULL)");
@@ -585,6 +599,84 @@ namespace Shahm.Platform.Persistence.Migrations
                     b.ToTable("merchant_categories", "reference", t =>
                         {
                             t.HasCheckConstraint("ck_merchant_categories_code", "code ~ '^[a-z][a-z0-9_]*$'");
+                        });
+                });
+
+            modelBuilder.Entity("Shahm.Modules.Dispatch.Domain.OrderOffer", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CaptainUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("captain_user_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<string>("OfferMode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("offer_mode");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_id");
+
+                    b.Property<DateTimeOffset?>("RespondedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("responded_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset?>("WithdrawnAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("withdrawn_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_order_offers");
+
+                    b.HasIndex("CreatedByUserId")
+                        .HasDatabaseName("ix_order_offers_created_by_user_id");
+
+                    b.HasIndex("OrderId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_order_offers_open_order")
+                        .HasFilter("status = 'open'");
+
+                    b.HasIndex("CaptainUserId", "Status")
+                        .HasDatabaseName("ix_order_offers_captain_status");
+
+                    b.HasIndex("OrderId", "CreatedAt")
+                        .HasDatabaseName("ix_order_offers_order_created");
+
+                    b.ToTable("order_offers", "dispatch", t =>
+                        {
+                            t.HasCheckConstraint("ck_order_offers_expiry", "expires_at > created_at");
+
+                            t.HasCheckConstraint("ck_order_offers_mode", "offer_mode IN ('admin_private')");
+
+                            t.HasCheckConstraint("ck_order_offers_responded", "(status IN ('accepted', 'expired')) = (responded_at IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_order_offers_status", "status IN ('open', 'accepted', 'expired', 'withdrawn')");
+
+                            t.HasCheckConstraint("ck_order_offers_withdrawn", "(status = 'withdrawn') = (withdrawn_at IS NOT NULL)");
                         });
                 });
 
@@ -1126,6 +1218,10 @@ namespace Shahm.Platform.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<DateTimeOffset?>("CancelledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("cancelled_at");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -1153,14 +1249,33 @@ namespace Shahm.Platform.Persistence.Migrations
                         .HasColumnType("character varying(500)")
                         .HasColumnName("delivery_notes");
 
+                    b.Property<string>("DestinationAddressText")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("destination_address_text");
+
                     b.Property<Guid>("DestinationAreaId")
                         .HasColumnType("uuid")
                         .HasColumnName("destination_area_id");
+
+                    b.Property<string>("DestinationBuildingDetails")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("destination_building_details");
 
                     b.Property<string>("DestinationLabelSnapshot")
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("destination_label_snapshot");
+
+                    b.Property<string>("DestinationPlaceId")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("destination_place_id");
+
+                    b.Property<Point>("DestinationPoint")
+                        .HasColumnType("geography(Point,4326)")
+                        .HasColumnName("destination_point");
 
                     b.Property<long?>("GoodsAmountFils")
                         .HasColumnType("bigint")
@@ -1188,6 +1303,18 @@ namespace Shahm.Platform.Persistence.Migrations
                         .HasColumnName("order_number")
                         .HasDefaultValueSql("nextval('orders.order_number_seq')");
 
+                    b.Property<string>("Origin")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("merchant_portal")
+                        .HasColumnName("origin");
+
+                    b.Property<DateTimeOffset?>("PickupArrivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("pickup_arrived_at");
+
                     b.Property<Guid>("PickupLocationId")
                         .HasColumnType("uuid")
                         .HasColumnName("pickup_location_id");
@@ -1210,6 +1337,10 @@ namespace Shahm.Platform.Persistence.Migrations
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
+
+                    b.Property<DateTimeOffset?>("ZoneReviewConfirmedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("zone_review_confirmed_at");
 
                     b.HasKey("Id")
                         .HasName("pk_orders");
@@ -1234,13 +1365,31 @@ namespace Shahm.Platform.Persistence.Migrations
                     b.HasIndex("MerchantId", "CreatedAt")
                         .HasDatabaseName("ix_orders_merchant_created");
 
+                    b.HasIndex("Origin", "CreatedAt")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_orders_origin_created_at");
+
                     b.ToTable("orders", "orders", t =>
                         {
+                            t.HasCheckConstraint("ck_orders_admin_external_shape", "(origin = 'merchant_portal' AND destination_point IS NULL AND destination_address_text IS NULL AND destination_building_details IS NULL AND destination_place_id IS NULL AND zone_review_confirmed_at IS NULL) OR (origin = 'admin_external' AND order_kind = 'instant' AND destination_point IS NOT NULL AND zone_review_confirmed_at IS NOT NULL AND goods_amount_fils IS NULL AND (destination_address_text IS NOT NULL OR destination_building_details IS NOT NULL) AND char_length(coalesce(destination_address_text, '')) + char_length(coalesce(destination_building_details, '')) <= 500)");
+
+                            t.HasCheckConstraint("ck_orders_arrival_after_created", "pickup_arrived_at IS NULL OR pickup_arrived_at >= created_at");
+
+                            t.HasCheckConstraint("ck_orders_cancel_before_arrival", "cancelled_at IS NULL OR pickup_arrived_at IS NULL");
+
+                            t.HasCheckConstraint("ck_orders_cancelled_after_created", "cancelled_at IS NULL OR cancelled_at >= created_at");
+
+                            t.HasCheckConstraint("ck_orders_cancelled_at", "(status = 'cancelled') = (cancelled_at IS NOT NULL)");
+
                             t.HasCheckConstraint("ck_orders_customer_name_not_blank", "customer_name IS NULL OR btrim(customer_name) <> ''");
 
                             t.HasCheckConstraint("ck_orders_customer_phone", "customer_phone IS NULL OR customer_phone ~ '^07[0-9]{8}$'");
 
                             t.HasCheckConstraint("ck_orders_delivery_notes_not_blank", "delivery_notes IS NULL OR btrim(delivery_notes) <> ''");
+
+                            t.HasCheckConstraint("ck_orders_destination_address_not_blank", "destination_address_text IS NULL OR btrim(destination_address_text) <> ''");
+
+                            t.HasCheckConstraint("ck_orders_destination_building_not_blank", "destination_building_details IS NULL OR btrim(destination_building_details) <> ''");
 
                             t.HasCheckConstraint("ck_orders_fee_positive", "delivery_fee_fils > 0");
 
@@ -1254,6 +1403,8 @@ namespace Shahm.Platform.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_orders_order_number_positive", "order_number > 0");
 
+                            t.HasCheckConstraint("ck_orders_origin", "origin IN ('merchant_portal', 'admin_external')");
+
                             t.HasCheckConstraint("ck_orders_status", "status IN ('pending_dispatch', 'awaiting_captain', 'offered_privately', 'accepted', 'heading_to_pickup', 'picked_up', 'on_the_way', 'delivered', 'cancelled', 'dispatch_expired')");
                         });
                 });
@@ -1264,6 +1415,10 @@ namespace Shahm.Platform.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<Guid?>("ActorUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_user_id");
 
                     b.Property<DateTimeOffset>("AssignedAt")
                         .HasColumnType("timestamp with time zone")
@@ -1277,12 +1432,33 @@ namespace Shahm.Platform.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("ended_at");
 
+                    b.Property<Guid?>("OfferId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("offer_id");
+
                     b.Property<Guid>("OrderId")
                         .HasColumnType("uuid")
                         .HasColumnName("order_id");
 
+                    b.Property<string>("StartReason")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("start_reason");
+
                     b.HasKey("Id")
                         .HasName("pk_order_assignments");
+
+                    b.HasIndex("ActorUserId")
+                        .HasDatabaseName("ix_order_assignments_actor_user_id");
+
+                    b.HasIndex("CaptainUserId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_order_assignments_active_captain")
+                        .HasFilter("ended_at IS NULL");
+
+                    b.HasIndex("OfferId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_order_assignments_offer");
 
                     b.HasIndex("OrderId")
                         .IsUnique()
@@ -1295,6 +1471,62 @@ namespace Shahm.Platform.Persistence.Migrations
                     b.ToTable("order_assignments", "orders", t =>
                         {
                             t.HasCheckConstraint("ck_order_assignments_ended_after_assigned", "ended_at IS NULL OR ended_at >= assigned_at");
+
+                            t.HasCheckConstraint("ck_order_assignments_start_reason", "start_reason IS NULL OR start_reason IN ('private_offer')");
+                        });
+                });
+
+            modelBuilder.Entity("Shahm.Modules.Orders.Domain.OrderEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("ActorUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_user_id");
+
+                    b.Property<Guid?>("AssignmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("assignment_id");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("event_type");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<Guid?>("OfferId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("offer_id");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_order_events");
+
+                    b.HasIndex("ActorUserId")
+                        .HasDatabaseName("ix_order_events_actor_user_id");
+
+                    b.HasIndex("AssignmentId")
+                        .HasDatabaseName("ix_order_events_assignment_id");
+
+                    b.HasIndex("OfferId")
+                        .HasDatabaseName("ix_order_events_offer_id");
+
+                    b.HasIndex("OrderId", "OccurredAt")
+                        .HasDatabaseName("ix_order_events_order_occurred");
+
+                    b.ToTable("order_events", "orders", t =>
+                        {
+                            t.HasCheckConstraint("ck_order_events_type", "event_type IN ('offered_privately', 'offer_expired', 'offer_accepted', 'pickup_arrived', 'order_cancelled')");
                         });
                 });
 
@@ -1398,6 +1630,45 @@ namespace Shahm.Platform.Persistence.Migrations
                         .HasDatabaseName("ix_captain_availability_changed_by_user_id");
 
                     b.ToTable("captain_availability", "tracking");
+                });
+
+            modelBuilder.Entity("Shahm.Modules.Tracking.Domain.CaptainLatestLocation", b =>
+                {
+                    b.Property<Guid>("CaptainUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("captain_user_id");
+
+                    b.Property<double>("AccuracyMeters")
+                        .HasColumnType("double precision")
+                        .HasColumnName("accuracy_m");
+
+                    b.Property<DateTimeOffset>("CapturedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("captured_at");
+
+                    b.Property<Point>("Point")
+                        .IsRequired()
+                        .HasColumnType("geography(Point,4326)")
+                        .HasColumnName("point");
+
+                    b.Property<DateTimeOffset>("ReceivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("received_at");
+
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("session_id");
+
+                    b.HasKey("CaptainUserId")
+                        .HasName("pk_captain_latest_locations");
+
+                    b.HasIndex("SessionId")
+                        .HasDatabaseName("ix_captain_latest_locations_session");
+
+                    b.ToTable("captain_latest_locations", "tracking", t =>
+                        {
+                            t.HasCheckConstraint("ck_captain_latest_locations_accuracy", "accuracy_m > 0");
+                        });
                 });
 
             modelBuilder.Entity("Shahm.Platform.Audit.AuditEvent", b =>
@@ -1691,6 +1962,30 @@ namespace Shahm.Platform.Persistence.Migrations
                         .HasConstraintName("fk_areas_parent_within_governorate");
                 });
 
+            modelBuilder.Entity("Shahm.Modules.Dispatch.Domain.OrderOffer", b =>
+                {
+                    b.HasOne("Shahm.Modules.Accounts.Domain.Captain", null)
+                        .WithMany()
+                        .HasForeignKey("CaptainUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_order_offers_captain");
+
+                    b.HasOne("Shahm.Modules.Identity.Domain.ShahmUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_order_offers_created_by");
+
+                    b.HasOne("Shahm.Modules.Orders.Domain.Order", null)
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_order_offers_order");
+                });
+
             modelBuilder.Entity("Shahm.Modules.Finance.Domain.Wallet", b =>
                 {
                     b.HasOne("Shahm.Modules.Accounts.Domain.Captain", null)
@@ -1865,6 +2160,12 @@ namespace Shahm.Platform.Persistence.Migrations
 
             modelBuilder.Entity("Shahm.Modules.Orders.Domain.OrderAssignment", b =>
                 {
+                    b.HasOne("Shahm.Modules.Identity.Domain.ShahmUser", null)
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_order_assignments_actor");
+
                     b.HasOne("Shahm.Modules.Accounts.Domain.Captain", null)
                         .WithMany()
                         .HasForeignKey("CaptainUserId")
@@ -1872,12 +2173,46 @@ namespace Shahm.Platform.Persistence.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_order_assignments_captain");
 
+                    b.HasOne("Shahm.Modules.Dispatch.Domain.OrderOffer", null)
+                        .WithMany()
+                        .HasForeignKey("OfferId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_order_assignments_offer");
+
                     b.HasOne("Shahm.Modules.Orders.Domain.Order", null)
                         .WithMany()
                         .HasForeignKey("OrderId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_order_assignments_order");
+                });
+
+            modelBuilder.Entity("Shahm.Modules.Orders.Domain.OrderEvent", b =>
+                {
+                    b.HasOne("Shahm.Modules.Identity.Domain.ShahmUser", null)
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_order_events_actor");
+
+                    b.HasOne("Shahm.Modules.Orders.Domain.OrderAssignment", null)
+                        .WithMany()
+                        .HasForeignKey("AssignmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_order_events_assignment");
+
+                    b.HasOne("Shahm.Modules.Dispatch.Domain.OrderOffer", null)
+                        .WithMany()
+                        .HasForeignKey("OfferId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_order_events_offer");
+
+                    b.HasOne("Shahm.Modules.Orders.Domain.Order", null)
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_order_events_order");
                 });
 
             modelBuilder.Entity("Shahm.Modules.Pricing.Domain.MerchantAreaCoverage", b =>
@@ -1942,6 +2277,23 @@ namespace Shahm.Platform.Persistence.Migrations
                         .HasForeignKey("ChangedByUserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_captain_availability_changed_by");
+                });
+
+            modelBuilder.Entity("Shahm.Modules.Tracking.Domain.CaptainLatestLocation", b =>
+                {
+                    b.HasOne("Shahm.Modules.Accounts.Domain.Captain", null)
+                        .WithOne()
+                        .HasForeignKey("Shahm.Modules.Tracking.Domain.CaptainLatestLocation", "CaptainUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_captain_latest_locations_captain");
+
+                    b.HasOne("Shahm.Modules.Identity.Domain.UserSession", null)
+                        .WithMany()
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_captain_latest_locations_session");
                 });
 
             modelBuilder.Entity("Shahm.Platform.Audit.AuditEvent", b =>

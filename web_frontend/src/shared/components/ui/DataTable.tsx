@@ -11,7 +11,7 @@ export type { ActionLegendItem };
  * between every column (RTL-safe logical borders), exactly two alternating row colours, and
  * an «الإجراءات» header whose help icon explains only the icons this table uses.
  * With `legendTitle` that help moves to one ⓘ in a toolbar above the table (next to `toolbar`,
- * e.g. a result count) and the header stays plain; the parent Card must then not clip overflow.
+ * e.g. a result count, which is shown even without a legend) and the header stays plain; the parent Card must then not clip overflow.
  * Rows are passed as children so each feature keeps its own cells; put actions in `<RowActions>`.
  */
 export function DataTable({
@@ -33,7 +33,7 @@ export function DataTable({
 }) {
   const inToolbar = !!(legendTitle && actionsLegend);
   const region = (
-    <div className={cn('responsive-table relative min-w-0 max-w-full overflow-x-auto', inToolbar && 'rounded-b-2xl')} role="region" aria-label="جدول البيانات" tabIndex={0}>
+    <div className={cn('responsive-table relative min-w-0 max-w-full overflow-x-auto', (inToolbar || !!toolbar) && 'rounded-b-2xl')} role="region" aria-label="جدول البيانات" tabIndex={0}>
       <table
         className="w-full text-sm [&_td:first-child]:border-s-0 [&_td]:border-s [&_td]:border-cream-deep [&_th:first-child]:border-s-0 [&_th]:border-s [&_th]:border-cream-deep"
         role="table"
@@ -74,12 +74,12 @@ export function DataTable({
       </table>
     </div>
   );
-  if (!inToolbar) return region;
+  if (!inToolbar && !toolbar) return region;
   return (
     <>
       <div className="relative flex min-h-12 items-center justify-between gap-2 border-b border-cream-deep px-4 py-1">
         <div className="min-w-0 text-sm text-ink-muted">{toolbar}</div>
-        <TableActionsHelp title={legendTitle!} items={actionsLegend!} />
+        {inToolbar && <TableActionsHelp title={legendTitle!} items={actionsLegend!} />}
       </div>
       {region}
     </>

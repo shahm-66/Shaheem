@@ -288,11 +288,12 @@ Admin can explicitly close a WhatsApp request.
   strip a country code or accept new separator formats (D-A65 supplement).
   Trim only **leading/trailing username whitespace** on
   submission; do not change interior characters/case or **ever trim password**.
-- Password: **8–128 characters**, spaces permitted, without arbitrary
-  composition rules. Common/weak passwords are rejected by the **backend when
-  an Admin creates or resets a password**, not at sign-in (D-A65 supplement;
-  the backend policy/list is still to be specified). Do not log/store
-  plaintext password in state, diagnostics or error messages.
+- Password **at sign-in**: 8–128 characters, sent exactly as typed, no other
+  rule. A **new** password (D-P53, symbol set on 2026-12-13, all roles) needs
+  8–128 characters with at least one `A–Z`, one `a–z`, one `0–9` and one
+  underscore `_` (U+005F), and no other character; common passwords and those containing the
+  username are refused. Never log or store the plaintext, and never pass it to
+  another screen (D-A118).
 - Exact Arabic field messages for the length and character rules are
   recorded in the D-A65 supplement.
 - ASP.NET Identity handles accounts/roles/password hashing. Access JWT life:

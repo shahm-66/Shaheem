@@ -1,4 +1,5 @@
-import { useEffect, useId, useState, type KeyboardEvent } from 'react';
+import { TABLE_PAGE_SIZE } from '@/application/tablePage';
+import { useId, useState, type KeyboardEvent } from 'react';
 import { Search } from 'lucide-react';
 import { merchantBlocker } from '@/application/externalDelivery';
 import type { AdminMerchantView } from '@/application/adminMerchants';
@@ -6,42 +7,47 @@ import { useBackend } from '@/app/backend';
 import { cn } from '@/shared/lib/cn';
 import { fieldMessageId } from '@/shared/components/ui/Field';
 import { Button, Field, Input } from '@/shared/components/ui';
+import { SEARCH_ONLY_MIN_LENGTH, useSearchTerm } from '@/shared/hooks/useSearchTerm';
 import { readFailureMessage } from '../live/merchants/messages';
 import { useAdminRead } from '../live/merchants/useAdminRead';
 
 interface Props {
   merchant: AdminMerchantView | null;
-  onChoose: (merchant: AdminMerchantView | null) => void;
+  onChoose: (merchant: AdminMerchantView) => void;
   error?: string;
 }
 
-/** A bounded server search. Only selecting a result sets the branch. */
+/**
+ * A search-only server field: focusing, opening or a short text sends nothing. The server is asked after
+ * two characters and a short pause, or on Enter. Only selecting a result changes the branch, so the
+ * current one (and its area and quote) stays while the Admin looks for another; leaving restores its name.
+ */
 export function MerchantCombobox({ merchant, onChoose, error }: Props) {
   const port = useBackend()!.adminMerchants;
-  const [query, setQuery] = useState('');
-  const [search, setSearch] = useState('');
+  const search = useSearchTerm({ minLength: SEARCH_ONLY_MIN_LENGTH });
+  /** True from the first key until a choice, Escape or leaving the field. */
+  const [editing, setEditing] = useState(false);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const id = useId();
   const listId = `${id}-results`;
   const name = merchant?.storeName ?? '';
-  const typed = query === name ? '' : query.trim();
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => setSearch(typed), 250);
-    return () => window.clearTimeout(timer);
-  }, [typed]);
-
-  const { state, reload } = useAdminRead(async () => {
-    const reply = await port.directory({ q: search, status: 'active', page: 1, pageSize: 25 });
-    return reply.ok ? { ok: true, value: { search, items: reply.value.items.filter((m) => m.active && m.loginActive) } } : reply;
-  }, search);
-  const matchesSearch = state.status === 'ok' && state.value.search === typed;
+  const term = search.term;
+  const { state, reload } = useAdminRead(async (signal) => {
+    if (!term) return { ok: true, value: { term, items: [] } };
+    const reply = await port.directory({ q: term, status: 'active', page: 1, pageSize: TABLE_PAGE_SIZE }, signal);
+    return reply.ok ? { ok: true, value: { term, items: reply.value.items.filter((m) => m.active && m.loginActive) } } : reply;
+  }, term);
+  const current = !!term && !search.pending;
+  const matchesSearch = current && state.status === 'ok' && state.value.term === term;
   const options = matchesSearch ? state.value.items : [];
-  const loading = state.status === 'loading' || search !== typed || (state.status === 'ok' && !matchesSearch);
+  const idle = !term && !search.pending;
+  const loading = !idle && !matchesSearch && !(current && state.status === 'failed');
+
+  const stopEditing = () => { setEditing(false); search.set(''); };
 
   const choose = (selected: AdminMerchantView) => {
-    setQuery(selected.storeName);
+    stopEditing();
     setOpen(false);
     setActive(-1);
     onChoose(selected);
@@ -51,7 +57,7 @@ export function MerchantCombobox({ merchant, onChoose, error }: Props) {
     if (event.key === 'Escape' && open) {
       event.preventDefault();
       setOpen(false);
-      setQuery(name);
+      stopEditing();
       return;
     }
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -64,6 +70,10 @@ export function MerchantCombobox({ merchant, onChoose, error }: Props) {
     } else if (event.key === 'Enter' && open && options[active]) {
       event.preventDefault();
       choose(options[active]);
+    } else if (event.key === 'Enter' && editing && search.text.trim()) {
+      event.preventDefault();
+      setOpen(true);
+      search.submit();
     }
   };
 
@@ -82,11 +92,11 @@ export function MerchantCombobox({ merchant, onChoose, error }: Props) {
           aria-describedby={error ? fieldMessageId(id) : undefined}
           className="ps-9"
           placeholder="ابحث باسم المتجر واختره"
-          value={query}
+          value={editing ? search.text : name}
           autoComplete="off"
           onFocus={() => { setOpen(true); setActive(-1); }}
-          onChange={(e) => { setQuery(e.target.value); setOpen(true); setActive(-1); if (merchant) onChoose(null); }}
-          onBlur={() => { setOpen(false); if (merchant) setQuery(name); }}
+          onChange={(e) => { setEditing(true); search.setText(e.target.value); setOpen(true); setActive(-1); }}
+          onBlur={() => { setOpen(false); if (merchant) stopEditing(); }}
           onKeyDown={onKeyDown}
         />
         {open && (
@@ -110,11 +120,12 @@ export function MerchantCombobox({ merchant, onChoose, error }: Props) {
               ))}
             </ul>
             {loading && <p role="status" className="px-3 py-2 text-sm">جارٍ تحميل التجار…</p>}
-            {!loading && state.status === 'ok' && !options.length && <p role="status" className="px-3 py-2 text-sm">لا يوجد تجار مطابقون.</p>}
+            {idle && <p role="status" className="px-3 py-2 text-sm text-ink-muted">اكتب حرفين على الأقل للبحث عن تاجر.</p>}
+            {matchesSearch && !options.length && <p role="status" className="px-3 py-2 text-sm">لا يوجد تجار مطابقون.</p>}
           </div>
         )}
       </div>
-      {state.status === 'failed' && !loading && (
+      {current && state.status === 'failed' && (
         <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-red-800">
           <span>{readFailureMessage(state.failure)}</span>
           <Button variant="ghost" size="sm" onClick={() => { reload(); setOpen(true); }}>إعادة المحاولة</Button>

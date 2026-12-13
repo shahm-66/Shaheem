@@ -1,4 +1,6 @@
+import type { TablePage } from '@/application/tablePage';
 import type { BackendSession } from '../../session';
+import { parseTablePage } from '../../tablePage';
 import type { ApiResult } from '../../transport';
 
 /**
@@ -65,6 +67,14 @@ export interface MerchantOrderDto {
   /** null = omitted by the Merchant; 0 = an explicit zero. */
   goodsAmountFils: number | null;
   createdAt: string;
+  /** First name of the Captain on a live assignment (D-A96); null when none or no profile name. */
+  captainFirstName: string | null;
+  /** Server time of the Captain's first arrival at the pickup (Slice C2); null until then. */
+  pickupArrivedAt: string | null;
+  /** Server time of the cancellation (Slice C2); null unless cancelled. */
+  cancelledAt: string | null;
+  /** R7: `merchant_portal`, or `admin_external` for an order SHAHM's team created for the branch. */
+  origin: 'merchant_portal' | 'admin_external';
 }
 
 /** `DestinationDto`: an orderable destination (active area chain + coverage + active positive price). */
@@ -111,6 +121,9 @@ export function parseMerchantAccount(v: unknown): MerchantAccountDto | null {
 
 const fils = (v: unknown): v is number => num(v) && Number.isInteger(v);
 const optText = (v: unknown): string | null | undefined => (v == null ? null : typeof v === 'string' ? v : undefined);
+/** An optional server time: null/absent → null, a parseable string → itself, anything else → undefined (malformed). */
+const optTime = (v: unknown): string | null | undefined =>
+  v == null ? null : typeof v === 'string' && !Number.isNaN(Date.parse(v)) ? v : undefined;
 
 export function parseDeliveryQuote(v: unknown): DeliveryQuoteDto | null {
   const q = v as Record<string, unknown> | null;
@@ -127,17 +140,15 @@ export function parseMerchantOrder(v: unknown): MerchantOrderDto | null {
   if (goods != null && (!fils(goods) || goods < 0)) return null;
   const [name, phone, notes] = [optText(o.customerName), optText(o.customerPhone), optText(o.deliveryNotes)];
   if (name === undefined || phone === undefined || notes === undefined) return null;
+  const [captain, arrived, cancelled] = [optText(o.captainFirstName), optTime(o.pickupArrivedAt), optTime(o.cancelledAt)];
+  if (captain === undefined || arrived === undefined || cancelled === undefined) return null;
+  if (o.origin !== 'merchant_portal' && o.origin !== 'admin_external') return null;
   return {
     orderId: o.orderId, orderNumber: o.orderNumber, status: o.status, orderKind: o.orderKind, destinationAreaId: o.destinationAreaId,
     destinationLabel: o.destinationLabel, customerName: name, customerPhone: phone, deliveryNotes: notes,
     deliveryFeeFils: o.deliveryFeeFils, goodsAmountFils: goods == null ? null : (goods as number), createdAt: o.createdAt,
+    captainFirstName: captain, pickupArrivedAt: arrived, cancelledAt: cancelled, origin: o.origin,
   };
-}
-
-export function parseMerchantOrders(v: unknown): MerchantOrderDto[] | null {
-  if (!Array.isArray(v)) return null;
-  const orders = v.map(parseMerchantOrder);
-  return orders.every((o): o is MerchantOrderDto => o !== null) ? orders : null;
 }
 
 export function parseDestination(v: unknown): DestinationDto | null {
@@ -177,9 +188,19 @@ export function createMerchantApi(session: Pick<BackendSession, 'request'>) {
     async createOrder(body: CreateOrderBody, idempotencyKey: string): Promise<ApiResult<MerchantOrderDto>> {
       return typed(await session.request('/merchant/orders', { method: 'POST', body, headers: { 'Idempotency-Key': idempotencyKey } }), parseMerchantOrder);
     },
-    /** `GET /merchant/orders`: the branch's latest orders, newest first. */
-    async orders(): Promise<ApiResult<MerchantOrderDto[]>> {
-      return typed(await session.request('/merchant/orders'), parseMerchantOrders);
+    /**
+     * `POST /merchant/orders/{orderRef}/cancel` (Slice C2): only before the Captain's first arrival; the
+     * server also ends the assignment and withdraws an open offer. Reuse `idempotencyKey` on a retry.
+     */
+    async cancelOrder(orderRef: string, idempotencyKey: string): Promise<ApiResult<MerchantOrderDto>> {
+      return typed(
+        await session.request(`/merchant/orders/${encodeURIComponent(orderRef)}/cancel`, { method: 'POST', headers: { 'Idempotency-Key': idempotencyKey } }),
+        parseMerchantOrder,
+      );
+    },
+    /** `GET /merchant/orders/directory` (`group`, `page`): ten of the branch's orders per page, newest first (D-A119). */
+    async orders(query: Record<string, string>, signal?: AbortSignal): Promise<ApiResult<TablePage<MerchantOrderDto>>> {
+      return typed(await session.request('/merchant/orders/directory', { query, signal }), (body) => parseTablePage(body, parseMerchantOrder));
     },
   };
 }

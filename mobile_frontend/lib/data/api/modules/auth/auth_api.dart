@@ -2,6 +2,7 @@
 
 import 'package:mobile_frontend/data/api/api_transport.dart';
 import 'package:mobile_frontend/data/api/modules/auth/auth_dtos.dart';
+import 'package:mobile_frontend/data/api/string_api.dart';
 
 /// `POST /auth/login`, `/auth/refresh`, `/auth/logout` and `GET /auth/me`
 /// as the `captain_mobile` client (docs/backend/AUTHORIZATION_AND_SESSIONS.md
@@ -23,7 +24,7 @@ class AuthApi {
   }) async {
     final response = await _transport.send(
       'POST',
-      '/auth/login',
+      StringApi.login,
       jsonBody: {
         'username': username,
         'password': password,
@@ -37,7 +38,7 @@ class AuthApi {
   Future<AuthTokensDto> refresh(String refreshToken) async {
     final response = await _transport.send(
       'POST',
-      '/auth/refresh',
+      StringApi.refresh,
       jsonBody: {'refreshToken': refreshToken},
     );
     return AuthTokensDto.fromJson(response.jsonObject(), response.statusCode);
@@ -46,7 +47,7 @@ class AuthApi {
   /// Revokes the current session on the server.
   Future<void> logout(String accessToken) => _transport.send(
     'POST',
-    '/auth/logout',
+    StringApi.logout,
     headers: ShahmApiTransport.bearer(accessToken),
   );
 
@@ -54,7 +55,7 @@ class AuthApi {
   Future<AuthUserDto> me(String accessToken) async {
     final response = await _transport.send(
       'GET',
-      '/auth/me',
+      StringApi.me,
       headers: ShahmApiTransport.bearer(accessToken),
     );
     return AuthUserDto.fromJson(response.jsonObject(), response.statusCode);

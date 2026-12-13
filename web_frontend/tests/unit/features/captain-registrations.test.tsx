@@ -7,7 +7,8 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { setBackendForTests, type BackendAdmin, type BackendAdminSession, type BackendWiring } from '@/app/backend';
-import { ADMIN_USER, fakeSession, wiring } from './backendFakes';
+import type { TablePage } from '@/application/tablePage';
+import { ADMIN_USER, fakeSession, tablePage, wiring } from './backendFakes';
 import type {
   CaptainRegistrationReviewPort,
   CaptainRegistrationRow,
@@ -29,7 +30,7 @@ const fakeClient = (initial: BackendAdmin | null): BackendAdminSession => fakeSe
 
 /** A scripted review port: `queue` is the server state; `decisions` are the next decide answers. */
 function fakePort(queue: CaptainRegistrationRow[]) {
-  const state = { queue: [...queue], lists: 0, decisions: [] as Array<ReviewOutcome<RegistrationDecisionResult> | Promise<ReviewOutcome<RegistrationDecisionResult>>>, listAnswers: [] as Array<ReviewOutcome<CaptainRegistrationRow[]>> };
+  const state = { queue: [...queue], lists: 0, decisions: [] as Array<ReviewOutcome<RegistrationDecisionResult> | Promise<ReviewOutcome<RegistrationDecisionResult>>>, listAnswers: [] as Array<ReviewOutcome<TablePage<CaptainRegistrationRow>>> };
   const decide = vi.fn(async (requestId: string, decision: RegistrationDecision, _key: string): Promise<ReviewOutcome<RegistrationDecisionResult>> => {
     const scripted = state.decisions.shift();
     if (scripted) return scripted;
@@ -37,9 +38,10 @@ function fakePort(queue: CaptainRegistrationRow[]) {
     return { ok: true, value: { requestId, status: decision === 'approve' ? 'approved' : 'rejected', changed: true, decidedAt: '2026-12-06T10:00:00Z', captainUserId: decision === 'approve' ? 'c-1' : null } };
   });
   const port: CaptainRegistrationReviewPort = {
-    listPending: vi.fn(async () => {
+    pendingCount: vi.fn(async () => ({ ok: true as const, value: state.queue.length })),
+    listPending: vi.fn(async (page: number) => {
       state.lists++;
-      return state.listAnswers.shift() ?? { ok: true as const, value: [...state.queue] };
+      return state.listAnswers.shift() ?? { ok: true as const, value: tablePage(state.queue.slice((page - 1) * 10, page * 10), page, state.queue.length) };
     }),
     decide,
   };
@@ -66,6 +68,20 @@ describe('captain registration review page', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'طلبات تسجيل الكباتن' })).toBeInTheDocument();
     expect(screen.getByText('الربط بخادم شهم غير مهيأ')).toBeInTheDocument();
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+
+  it('reads ten requests per page and steps back when a decision empties the last page (D-A119)', async () => {
+    const { port } = fakePort(Array.from({ length: 11 }, (_, i) => row(`r-${i + 1}`, `متقدم رقم ${i + 1}`, '0791112223')));
+    mount({ client: fakeClient(ADMIN), registrations: port });
+    expect(await screen.findByText(/^10 من 11 طلب بانتظار المراجعة/)).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'صفحة 2' }));
+    expect(await screen.findByText('متقدم رقم 11')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^موافقة.*متقدم رقم 11/ }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /موافقة/ }));
+    expect(await screen.findByText('متقدم رقم 1')).toBeInTheDocument();
+    expect(port.listPending).toHaveBeenLastCalledWith(1);
+    expect(screen.queryByRole('button', { name: 'صفحة 2' })).not.toBeInTheDocument();
   });
 
   it('has no sign-in of its own: outside the guard, without an Admin session, it links to /login and reads nothing', async () => {

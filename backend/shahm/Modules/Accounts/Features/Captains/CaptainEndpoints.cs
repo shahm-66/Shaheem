@@ -10,6 +10,7 @@ using Shahm.Modules.Tracking.Domain;
 using Shahm.Platform.Audit;
 using Shahm.Platform.Hosting;
 using Shahm.Platform.Idempotency;
+using Shahm.Platform.Paging;
 using Shahm.Platform.Persistence;
 using Shahm.Platform.Problems;
 
@@ -33,7 +34,7 @@ public sealed record CaptainRatingRequest(decimal? Rating, string? AdminNotes);
 /// </summary>
 public sealed record AdminCaptainDetailDto(
     Guid UserId, string Username, string FullName, string PhoneNumber, bool IsActive, bool IsAvailable, long WalletBalanceFils, string WalletBalanceFilsExact, bool WalletAllowsNewWork,
-    decimal? Rating, DateTimeOffset? RatedAt, Guid? RatedByUserId, string? AdminNotes, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
+    decimal? Rating, DateTimeOffset? RatedAt, Guid? RatedByUserId, string? AdminNotes, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, string CaptainNumber);
 
 /// <summary>The signed-in Captain's own profile («حسابي»). Shows the rating, never the Admin notes (D-A86).</summary>
 public sealed record CaptainProfileDto(
@@ -59,7 +60,12 @@ public static class AdminCaptainEndpoints
     public static void Map(RouteGroupBuilder admin)
     {
         var captains = admin.MapGroup("/captains").WithTags("Admin captains");
-        captains.MapGet("", ListAsync).WithName("ListCaptains").Produces<AdminCaptainDto[]>().WithProblems(ReadProblems);
+        captains.MapGet("", ListAsync).WithName("ListCaptains")
+            .WithSummary("First ten Captain accounts by full name, then Captain user ID; use the directory for other pages")
+            .Produces<AdminCaptainDto[]>().WithProblems(ReadProblems);
+        captains.MapGet("/directory", DirectoryAsync).WithName("ListCaptainDirectory")
+            .WithSummary("Admin Captain directory: search by name, username, phone or exact code such as KP-0001 (ten rows per page, by full name then Captain user ID)")
+            .Produces<TablePage<AdminCaptainDto>>().WithProblems(ReadProblems);
         captains.MapGet("/{captainId}", GetAsync).WithName("GetCaptain").Produces<AdminCaptainDetailDto>().WithProblems(ReadProblems);
         captains.MapPatch("/{captainId}", UpdateProfileAsync).WithName("UpdateCaptain").WithBodyLimit()
             .Produces<AdminCaptainDetailDto>().WithProblems([.. WriteProblems, ApiProblems.UsernameUnavailable]);
@@ -67,12 +73,61 @@ public static class AdminCaptainEndpoints
             .Produces<AdminCaptainDetailDto>().WithProblems(WriteProblems);
     }
 
-    private static async Task<IResult> ListAsync(ShahmDbContext db, CancellationToken ct)
+    private static async Task<IResult> ListAsync(ShahmDbContext db, CancellationToken ct) =>
+        TypedResults.Ok((await DirectoryRowsAsync(db, null, null, null, 1, ct)).Items);
+
+    private static async Task<IResult> DirectoryAsync(HttpContext http, ShahmDbContext db, CancellationToken ct,
+        string? q = null, string? status = null, string? availability = null, string? page = null)
     {
-        var rows = (await CaptainViews.Details(db, db.Set<Captain>().AsNoTracking()).ToListAsync(ct)).OrderBy(c => c.Username, StringComparer.Ordinal);
-        // The list uses the creation DTO shape, which never carries Admin notes.
-        return TypedResults.Ok(rows.Select(d => new AdminCaptainDto(d.UserId, d.Username, d.FullName, d.PhoneNumber, d.IsActive,
-            d.IsAvailable, d.WalletBalanceFils, d.WalletBalanceFilsExact, d.WalletAllowsNewWork, d.Rating, d.RatedAt, d.CreatedAt)).ToList());
+        var errors = new Dictionary<string, string[]>();
+        var pageNumber = TablePaging.ParsePage(page, errors);
+        if (status is not null and not ("active" or "inactive")) errors["status"] = ["status_invalid"];
+        if (availability is not null and not ("available" or "unavailable")) errors["availability"] = ["availability_invalid"];
+        var search = RequestHelpers.Clean(q);
+        if (search is { Length: > 100 }) errors["q"] = ["q_too_long"];
+        if (errors.Count > 0) return ApiProblems.Result(ApiProblems.ValidationFailed, http, errors);
+
+        var result = await DirectoryRowsAsync(db, search, status, availability, pageNumber, ct, includeTotal: true);
+        return TypedResults.Ok(result);
+    }
+
+    private static async Task<TablePage<AdminCaptainDto>> DirectoryRowsAsync(ShahmDbContext db, string? search, string? status,
+        string? availability, int page, CancellationToken ct, bool includeTotal = false)
+    {
+        var source = from c in db.Set<Captain>().AsNoTracking()
+                     join u in db.Users on c.UserId equals u.Id
+                     join p in db.Set<UserProfile>() on c.UserId equals p.UserId
+                     join a in db.Set<CaptainAvailability>() on c.UserId equals a.CaptainUserId
+                     join w in db.Set<Wallet>() on c.UserId equals w.CaptainUserId
+                     select new
+                     {
+                         c.UserId, u.UserName, p.FullName, c.PhoneNumber, u.IsActive, a.IsAvailable, w.BalanceFils,
+                         c.AdminRating, c.RatedAt, c.CreatedAt, c.CaptainNumber
+                     };
+        if (status is not null) source = source.Where(c => c.IsActive == (status == "active"));
+        if (availability is not null) source = source.Where(c => c.IsAvailable == (availability == "available"));
+        if (CaptainNumbers.TryParse(search, out var number))
+        {
+            // A complete Captain code names one row: an exact match on its unique index, not a text search (D-A120).
+            source = source.Where(c => c.CaptainNumber == number);
+        }
+        else if (search is not null)
+        {
+            var pattern = TablePaging.Contains(search);
+            var digits = PhoneNumbers.SearchDigits(search);
+            source = source.Where(c => EF.Functions.ILike(c.UserName!, pattern, "\\")
+                || EF.Functions.ILike(c.FullName ?? "", pattern, "\\")
+                || (digits.Length > 0 && c.PhoneNumber.Contains(digits)));
+        }
+
+        var total = includeTotal ? await source.CountAsync(ct) : (int?)null;
+        // Approved order (D-A119): full name, then the Captain user ID, which keeps equal names on stable pages.
+        var items = await source.OrderBy(c => EF.Functions.Collate(c.FullName ?? "", TablePaging.NameCollation)).ThenBy(c => c.UserId)
+            .Skip(TablePaging.Offset(page)).Take(TablePaging.PageSize)
+            .Select(c => new AdminCaptainDto(c.UserId, c.UserName!, c.FullName ?? "", c.PhoneNumber, c.IsActive,
+                c.IsAvailable, c.BalanceFils, c.BalanceFils.ToString(), c.BalanceFils > CaptainWalletRules.WorkThresholdFils,
+                c.AdminRating, c.RatedAt, c.CreatedAt, CaptainNumbers.Format(c.CaptainNumber))).ToListAsync(ct);
+        return TablePaging.Of(items, page, total ?? items.Count);
     }
 
     private static async Task<IResult> GetAsync(string captainId, HttpContext http, ShahmDbContext db, CancellationToken ct)
@@ -207,5 +262,5 @@ internal static class CaptainViews
             w.BalanceFils.ToString(),
             // The D-A109 rule, inlined so the database evaluates it (same constant as CaptainWalletRules.AllowsNewWork).
             w.BalanceFils > CaptainWalletRules.WorkThresholdFils,
-            c.AdminRating, c.RatedAt, c.RatedByUserId, c.AdminNotes, c.CreatedAt, c.UpdatedAt);
+            c.AdminRating, c.RatedAt, c.RatedByUserId, c.AdminNotes, c.CreatedAt, c.UpdatedAt, CaptainNumbers.Format(c.CaptainNumber));
 }

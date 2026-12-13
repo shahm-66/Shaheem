@@ -440,6 +440,16 @@ grapheme clusters, not the D-A65 code points), `textCapitalization`,
 `showObscureToggle` was renamed `showVisibilityToggle`. Re-add an option only
 with a real caller (see `CUSTOM_WIDGET_CONTRACT_STANDARD.md`).
 
+#### 3.7.1 Password fields
+
+Use `AppTextFormField` with masking and the eye button. Do not add a control
+that inserts a symbol (D-A122, 2026-12-13); the former
+`PasswordSymbolInsertButton` and its two ARB keys were deleted.
+
+- **Sign-in** uses `TextInputType.text`. On iOS, `visiblePassword` offers only
+  a Latin keyboard, and older passwords may contain «ـ».
+- **Registration** uses `visiblePassword`; new passwords are ASCII (D-P53).
+
 ### 3.8 `AppButton` (`lib/view/widget/buttons/`)
 
 Verified against the source on 2026-11-15 (Task 18). **No public API
@@ -1207,9 +1217,9 @@ in Task 03, see below), `Validators.optionalPhone`, and
     than 128 characters (counted in Unicode code points) → `passwordLength`
     «كلمة المرور يجب أن تكون بين 8 و128 حرفاً.». Never trimmed;
     whitespace-only is a password, not an empty field. No composition rule.
-  - **No weak-password check at sign-in:** that policy belongs to the
-    backend when an Admin creates or resets a password (still to be
-    specified).
+  - **No new-password check at sign-in:** `PasswordPolicy.brokenRules`
+    (`lib/util/validators/password_policy.dart`, D-P53) runs only on the
+    registration form and returns the server's field codes.
   - No email check: `@` is simply a disallowed username character.
 - Admin creates/resets accounts; no self-registration, no public password
   reset or profile onboarding. An incomplete captain profile is ineligible
@@ -1448,5 +1458,4 @@ No callers existed outside these files; `tools.dart` was updated internally.
 - **Login rules (historical question, now resolved):** D-A65 and its
   owner-approved supplement define the username and password rules, the
   phone-digit normalization and the Arabic messages; implemented in Task 03
-  (§7.2). The backend weak-password policy for Admin create/reset is still
-  to be specified.
+  (§7.2). The rules for a new password are D-P53 (2026-12-13).

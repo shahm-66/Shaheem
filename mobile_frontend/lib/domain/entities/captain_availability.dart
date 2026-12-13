@@ -78,26 +78,46 @@ enum RequirementStatus {
 /// A requirement missing from [statuses] counts as [RequirementStatus]
 /// `notConfigured` (it was not checked), never as granted.
 class AvailabilityPrerequisites {
-  const AvailabilityPrerequisites(this.statuses);
+  /// [required] lists the requirements this build enforces before the
+  /// captain may go Available. It defaults to every requirement; the local
+  /// coordinated trial (D-A117) enforces only the foreground location ones,
+  /// see [foregroundLocationOnly]. A requirement outside [required] is
+  /// neither "missing" nor reported as granted: it is simply not checked.
+  const AvailabilityPrerequisites(
+    this.statuses, {
+    this.required = AvailabilityRequirement.values,
+  });
 
   /// Every requirement reported as [status].
   AvailabilityPrerequisites.all(RequirementStatus status)
-    : statuses = {for (final r in AvailabilityRequirement.values) r: status};
+    : statuses = {for (final r in AvailabilityRequirement.values) r: status},
+      required = AvailabilityRequirement.values;
+
+  /// The requirements of the local coordinated trial (D-A117): location
+  /// services on and precise location while the app is in use. Background
+  /// location and notifications are not part of that trial.
+  static const List<AvailabilityRequirement> foregroundLocationOnly = [
+    AvailabilityRequirement.locationService,
+    AvailabilityRequirement.preciseLocation,
+  ];
 
   /// Status per requirement, as read from the platform.
   final Map<AvailabilityRequirement, RequirementStatus> statuses;
+
+  /// The requirements enforced by this build, in declaration order.
+  final List<AvailabilityRequirement> required;
 
   /// The status of [requirement] (`notConfigured` when not checked).
   RequirementStatus status(AvailabilityRequirement requirement) =>
       statuses[requirement] ?? RequirementStatus.notConfigured;
 
-  /// Requirements that are not granted, in declaration order.
+  /// Enforced requirements that are not granted, in declaration order.
   List<AvailabilityRequirement> get missing => [
-    for (final r in AvailabilityRequirement.values)
+    for (final r in required)
       if (!status(r).isGranted) r,
   ];
 
-  /// Whether every requirement is met.
+  /// Whether every enforced requirement is met.
   bool get allGranted => missing.isEmpty;
 
   /// Whether a missing requirement can be asked for with a system prompt.

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { asStoredCategory, hasMappablePickup } from '@/application/merchantPortal';
 import { createAuthApi } from '@/infrastructure/data/api/modules/auth/authApi';
 import {
-  createMerchantApi, parseDeliveryQuote, parseMerchantAccount, parseMerchantDestinations, parseMerchantOrder, parseMerchantOrders,
+  createMerchantApi, parseDeliveryQuote, parseMerchantAccount, parseMerchantDestinations, parseMerchantOrder,
 } from '@/infrastructure/data/api/modules/merchant/merchantApi';
 import { createBackendSession } from '@/infrastructure/data/api/session';
 import { createApiTransport } from '@/infrastructure/data/api/transport';
@@ -26,6 +26,7 @@ const QUOTE = { quoteId: 'q-1', destinationAreaId: 'a-2', destinationLabel: 'خ�
 const ORDER = {
   orderId: 'o-1', orderNumber: 'SH-10001', status: 'pending_dispatch', orderKind: 'instant', destinationAreaId: 'a-2', destinationLabel: 'خلدا › الحي الشرقي',
   customerName: null, customerPhone: '0791112223', deliveryNotes: null, deliveryFeeFils: 2500, goodsAmountFils: 12350, createdAt: '2026-12-06T10:01:00Z',
+  origin: 'merchant_portal',
 };
 const DESTINATIONS = {
   orderingAvailable: true,
@@ -101,12 +102,14 @@ describe('Slice B parsing', () => {
     expect(parseMerchantOrder({ ...ORDER, goodsAmountFils: null })?.goodsAmountFils).toBeNull();
     for (const goods of [-1, 1.5, '100']) expect(parseMerchantOrder({ ...ORDER, goodsAmountFils: goods })).toBeNull();
     expect(parseMerchantOrder({ ...ORDER, customerName: 5 })).toBeNull();
-    expect(parseMerchantOrders([ORDER, { ...ORDER, orderId: '' }])).toBeNull();
+    expect(parseMerchantOrder({ ...ORDER, orderId: '' })).toBeNull();
     expect(parseMerchantAccount({ ...ACCOUNT, userNumber: undefined })?.userNumber).toBeNull();
   });
 });
 
 describe('Slice B over the session', () => {
+  const ordersPage = (items: unknown[], total = items.length) => ({ items, page: 1, pageSize: 10, returnedCount: items.length, total });
+
   it('quotes without an Idempotency-Key and creates with one, sending the quote and never a fee', async () => {
     const { calls, repo } = await signedIn(json(201, QUOTE), json(201, ORDER));
     const quote = await repo.quote('a-2');
@@ -125,10 +128,42 @@ describe('Slice B over the session', () => {
   });
 
   it('lists own orders; an unknown status is an unexpected answer, not a guess', async () => {
-    const { repo } = await signedIn(json(200, [ORDER]));
-    expect(await repo.orders()).toMatchObject({ ok: true, value: [{ orderId: 'o-1', createdAt: Date.parse(ORDER.createdAt) }] });
-    const odd = await signedIn(json(200, [{ ...ORDER, status: 'teleported' }]));
-    expect(await odd.repo.orders()).toEqual({ ok: false, failure: { kind: 'unexpected' } });
+    const { calls, repo } = await signedIn(json(200, ordersPage([ORDER], 11)));
+    expect(await repo.orders({ group: 'waiting', page: 1 })).toMatchObject({ ok: true, value: { total: 11, items: [{ orderId: 'o-1', createdAt: Date.parse(ORDER.createdAt) }] } });
+    const url = new URL(calls[1].url);
+    expect([url.pathname, url.searchParams.get('group'), url.searchParams.get('page')]).toEqual(['/api/v1/merchant/orders/directory', 'waiting', '1']);
+    const odd = await signedIn(json(200, ordersPage([{ ...ORDER, status: 'teleported' }])));
+    expect(await odd.repo.orders({ page: 1 })).toEqual({ ok: false, failure: { kind: 'unexpected' } });
+  });
+
+  // R7: an order SHAHM's team created for the branch is flagged; an unknown or missing origin is off-contract.
+  it('reads the origin: admin_external → created by SHAHM\'s team', async () => {
+    const { repo } = await signedIn(json(200, ordersPage([{ ...ORDER, origin: 'admin_external' }, ORDER])));
+    expect(await repo.orders({ page: 1 })).toMatchObject({ ok: true, value: { items: [{ createdByShahmTeam: true }, { createdByShahmTeam: false }] } });
+    expect(parseMerchantOrder({ ...ORDER, origin: 'elsewhere' })).toBeNull();
+    const { origin: _omitted, ...withoutOrigin } = ORDER;
+    expect(parseMerchantOrder(withoutOrigin)).toBeNull();
+  });
+
+  // Slice C2 / D-A96: the Captain's first name, arrival and cancellation times; the cancel command.
+  it('reads the Captain first name and the C2 times; a bad time is malformed', () => {
+    const full = parseMerchantOrder({ ...ORDER, status: 'accepted', captainFirstName: 'سامي', pickupArrivedAt: '2026-12-06T10:05:00Z', cancelledAt: null });
+    expect(full).toMatchObject({ captainFirstName: 'سامي', pickupArrivedAt: '2026-12-06T10:05:00Z', cancelledAt: null });
+    expect(parseMerchantOrder(ORDER)).toMatchObject({ captainFirstName: null, pickupArrivedAt: null, cancelledAt: null });
+    expect(parseMerchantOrder({ ...ORDER, pickupArrivedAt: 'soon' })).toBeNull();
+    expect(parseMerchantOrder({ ...ORDER, captainFirstName: 7 })).toBeNull();
+  });
+
+  it('cancels with the key in the header and maps the cancelled order', async () => {
+    const cancelled = { ...ORDER, status: 'cancelled', cancelledAt: '2026-12-06T10:02:00Z', captainFirstName: null, pickupArrivedAt: null };
+    const { calls, repo } = await signedIn(json(200, cancelled), problem(409, 'captain_arrived'));
+    const out = await repo.cancelOrder('o-1', 'key-c');
+    expect(out).toMatchObject({ ok: true, value: { status: 'cancelled', cancelledAt: Date.parse(cancelled.cancelledAt) } });
+    expect(out.ok && 'pickupArrivedAt' in out.value).toBe(false);
+    expect(calls[1].url).toBe('http://localhost:5147/api/v1/merchant/orders/o-1/cancel');
+    expect(calls[1].init.method).toBe('POST');
+    expect(header(calls[1], 'Idempotency-Key')).toBe('key-c');
+    expect(await repo.cancelOrder('o-1', 'key-d')).toEqual({ ok: false, failure: { kind: 'captain_arrived' } });
   });
 
   it('maps the refusal codes', async () => {
@@ -136,6 +171,9 @@ describe('Slice B over the session', () => {
       merchantWriteFailureOf({ kind: 'problem', status, code, fieldErrors, traceId: null, retryAfterSeconds: null });
     expect(p(409, 'quote_expired')).toEqual({ kind: 'quote_expired' });
     expect(p(409, 'quote_already_used')).toEqual({ kind: 'quote_used' });
+    expect(p(409, 'captain_arrived')).toEqual({ kind: 'captain_arrived' });
+    expect(p(409, 'order_cancelled')).toEqual({ kind: 'order_cancelled' });
+    expect(p(409, 'order_not_cancellable')).toEqual({ kind: 'not_cancellable' });
     expect(p(409, 'ordering_unavailable', { ordering: ['merchant_inactive', 'later_rule'] })).toEqual({ kind: 'ordering_unavailable', blockers: ['merchant_inactive', 'unknown'], destination: false });
     expect(p(409, 'ordering_unavailable', { destinationAreaId: ['destination_not_orderable'] })).toEqual({ kind: 'ordering_unavailable', blockers: [], destination: true });
     expect(p(400, 'validation_failed', { customerPhone: ['customer_phone_invalid'] })).toEqual({ kind: 'invalid', fields: { customerPhone: 'customer_phone_invalid' } });

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Copy, KeyRound } from 'lucide-react';
 import { generateTemporaryPassword, useAppStore, type PasswordResetTarget } from '@/app/state';
 import { Badge, Button, ConfirmDialog, Dialog, Field, SearchField, Select, SettingsSection } from '@/shared/components/ui';
+import { DEMO_PASSWORD_NOTE } from '@/domain/account';
 import { toast } from '@/shared/components/toast';
 import { formatDateTime } from '@/shared/lib/format';
 
@@ -17,7 +18,7 @@ const AUDIT_PREVIEW = 5;
 /**
  * «إعادة تعيين كلمة المرور» for a Merchant or Captain (not Admin's own password — a separate use
  * case). Admin picks the account, confirms, and gets a one-time temporary password to hand over.
- * The current password is never shown. DEMO: credentials live in this browser; production needs
+ * The current password is never shown. DEMO: the new password stays in memory until a reload; production needs
  * the server-side reset contract (docs/owner-requirements-2026-11-25.md §8).
  */
 export function PasswordResetSection() {
@@ -110,7 +111,7 @@ export function PasswordResetSection() {
         )}
         <details className="text-xs text-ink-muted">
           <summary className="cursor-pointer font-bold text-ink-soft">حدود نموذج العرض</summary>
-          <p className="mt-1">الحسابات محفوظة في هذا المتصفح. في الإنتاج تتم إعادة التعيين على الخادم (صلاحيات، تشفير، حد للمحاولات، إنهاء الجلسات، وتسليم آمن) — طريقة التسليم بانتظار الاعتماد.</p>
+          <p className="mt-1">الحسابات محفوظة في هذا المتصفح. {DEMO_PASSWORD_NOTE} في الإنتاج تتم إعادة التعيين على الخادم (صلاحيات، تشفير، حد للمحاولات، إنهاء الجلسات، وتسليم آمن) — طريقة التسليم بانتظار الاعتماد.</p>
         </details>
       </div>
 

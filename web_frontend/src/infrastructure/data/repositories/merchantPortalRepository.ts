@@ -39,6 +39,9 @@ export function merchantWriteFailureOf(failure: ApiFailure): MerchantWriteFailur
   if (failure.kind === 'problem') {
     if (failure.code === 'quote_expired') return { kind: 'quote_expired' };
     if (failure.code === 'quote_already_used') return { kind: 'quote_used' };
+    if (failure.code === 'captain_arrived') return { kind: 'captain_arrived' };
+    if (failure.code === 'order_cancelled') return { kind: 'order_cancelled' };
+    if (failure.code === 'order_not_cancellable') return { kind: 'not_cancellable' };
     if (failure.code === 'ordering_unavailable') {
       return {
         kind: 'ordering_unavailable',
@@ -67,6 +70,9 @@ function orderView(o: MerchantOrderDto): MerchantOrderView | null {
     orderId: o.orderId, orderNumber: o.orderNumber, status, destinationLabel: o.destinationLabel,
     customerName: o.customerName, customerPhone: o.customerPhone, deliveryNotes: o.deliveryNotes,
     fee: o.deliveryFeeFils, goodsAmount: o.goodsAmountFils, createdAt: Date.parse(o.createdAt),
+    captainFirstName: o.captainFirstName, createdByShahmTeam: o.origin === 'admin_external',
+    ...(o.pickupArrivedAt ? { pickupArrivedAt: Date.parse(o.pickupArrivedAt) } : {}),
+    ...(o.cancelledAt ? { cancelledAt: Date.parse(o.cancelledAt) } : {}),
   };
 }
 
@@ -102,11 +108,12 @@ export function createMerchantPortalRepository(api: MerchantApi): MerchantPortal
     quote: async (areaId) =>
       written(await api.quote(areaId), (q) => ({ quoteId: q.quoteId, areaId: q.destinationAreaId, label: q.destinationLabel, fee: q.deliveryFeeFils, expiresAt: Date.parse(q.expiresAt) })),
     createOrder: async (draft, idempotencyKey) => written(await api.createOrder(orderBody(draft), idempotencyKey), orderView),
-    orders: async () => {
-      const result = await api.orders();
+    cancelOrder: async (orderId, idempotencyKey) => written(await api.cancelOrder(orderId, idempotencyKey), orderView),
+    orders: async ({ group, page }, signal) => {
+      const result = await api.orders({ ...(group && { group }), page: String(page) }, signal);
       if (!result.ok) return { ok: false, failure: merchantReadFailureOf(result.failure) };
-      const views = result.body.map(orderView);
-      return views.every((v): v is MerchantOrderView => v !== null) ? { ok: true, value: views } : { ok: false, failure: { kind: 'unexpected' } };
+      const views = result.body.items.map(orderView);
+      return views.every((v): v is MerchantOrderView => v !== null) ? { ok: true, value: { ...result.body, items: views } } : { ok: false, failure: { kind: 'unexpected' } };
     },
   };
 }

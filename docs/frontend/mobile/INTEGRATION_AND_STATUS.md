@@ -1,15 +1,25 @@
-# Captain app — integration status (2026-12-02)
+# Captain app — integration status (2026-12-13)
 
-| Area | Client | Server contract |
+The app calls the API only when it is built with `--dart-define=SHAHM_API_BASE_URL=<origin>`. Every path is defined in `StringApi` ([task](../../changes/2026-12-12-flutter-string-api.md)). "Real" below means implemented and tested against the local API contract. **Nothing has been checked on a physical device.**
+
+| Area | Client | Server |
 |---|---|---|
-| Four tabs, Home, Current Order recovery, no notifications feed | Implemented (earlier tasks) | Active-order read missing |
-| Offers: accept only, no decline/reject anywhere | **Implemented 2026-12-02** (domain decline command removed; declined history read-only) | Offers list/accept missing |
-| «وصلت للمتجر» → «تم الاستلام» (no PIN) → «بدء التوصيل» → «تم تسليم الطلب» | **Arrival implemented 2026-12-02**; PIN already absent | Proposed in [`../../backend/API_CONTRACTS.md`](../../backend/API_CONTRACTS.md) |
-| Wallet: one balance, lifetime count + net earnings, 7-day debits | UI implemented; earnings shown when the server sends them | Wallet/statistics reads missing |
-| Rating on «حسابي» | UI implemented; entity still average+count (adapter rule documented) | Rating read missing (`ratingValue`, `ratedAt`) |
-| Scheduled commitments + «بدء الذهاب للاستلام» | **Not implemented** (no read model/screen; F-3) | Proposed command only |
-| Push/SignalR hints, GPS reporting, Google Maps keys | Adapters/placeholders | Missing |
+| Registration and waiting screen (D-A103) | Real | Local/test. Never mapped under `staging` |
+| Sign-in, restore, refresh, sign-out | Real | Local/test |
+| Rating on «حسابي» | Real (`GET /captain/profile`) | Local/test |
+| Availability and location | Real. Location is sent in the foreground only, every 30 s | Local/test (C1) |
+| Private offers and acceptance; active-order recovery | Real. Accept only, no decline | Local/test (C1) |
+| «وصلت للمتجر» | Real | Local/test (C2) |
+| «تم الاستلام», «بدء التوصيل», «تم تسليم الطلب» | UI only, over placeholders | Not built |
+| Exact external destination after pickup; origin label | **Not shown** | In the Captain DTO (R7) |
+| Wallet, lifetime statistics, delivery history | UI only, over placeholders | No Captain read |
+| Account deletion | UI only | No route (D-P39) |
+| Scheduled commitments | Not implemented (F-3) | Not built |
+| Push, SignalR, background GPS | Not implemented | Not built |
+| Map | Adapter ready. Needs a native key and `SHAHM_GOOGLE_MAPS=true`. Never rendered with a key | No Routes integration |
 
-Every repository in production wiring is a "not configured" placeholder; no endpoint is invented. Verification of this task: `flutter analyze` → no issues; `flutter test` → **1,070 passed** (baseline 1,079; decline-only tests removed, arrival tests added). No device or simulator run.
+**Passwords (D-P53, D-A118):** registration applies the new-password rules, sign-in does not. The origin must be `https` outside loopback and `10.0.2.2`. The required symbol is `_` since 2026-12-13; the app has no button that inserts a symbol (D-A122). Sign-in uses the normal text keyboard, so older passwords with «ـ» can be typed or pasted. Keyboard availability was checked on an iOS simulator only ([task](../../changes/2026-12-13-admin-merchant-captain-number-password-ui.md#1-password-fields-d-a122)).
 
-> **Backend R1 (2026-12-04):** authentication routes now exist (local/test only). Contract differences that affect this client — username pattern, password minimum, cookie/CSRF or secure-storage refresh, and uniform `invalid_credentials` at sign-in — are listed in [`../../changes/2026-12-04-auth-identity.md`](../../changes/2026-12-04-auth-identity.md#frontend-impact-frontend-folders-were-not-changed). The client is not wired yet.
+**Running it:** [local runbook](../../backend/LOCAL_DEVELOPMENT.md#flutter-debug-launchers).
+
+History: the 2026-12-02 version of this page described every repository as a placeholder. That run is recorded in [VERIFICATION](../../quality/VERIFICATION.md), and the first server contract notes are in the [R1 record](../../changes/2026-12-04-auth-identity.md#frontend-impact-frontend-folders-were-not-changed).

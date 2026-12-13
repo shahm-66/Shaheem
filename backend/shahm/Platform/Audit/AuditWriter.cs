@@ -59,6 +59,16 @@ public static class AuditTypes
     public const string WalletRecharged = "wallet.recharged";
     /// <summary>An Admin recorded a manual wallet debit (D-A109); the reason is the audit reason.</summary>
     public const string WalletDebited = "wallet.debited";
+    /// <summary>A Captain changed their own availability (D-A87).</summary>
+    public const string CaptainAvailabilityChanged = "captain.availability_changed";
+    /// <summary>An Admin sent a private offer (Slice C1).</summary>
+    public const string OrderOfferedPrivately = "order.offered_privately";
+    /// <summary>A Captain accepted an offer and the assignment started (Slice C1).</summary>
+    public const string OrderOfferAccepted = "order.offer_accepted";
+    /// <summary>The assigned Captain recorded the first arrival at the pickup (Slice C2).</summary>
+    public const string OrderPickupArrived = "order.pickup_arrived";
+    /// <summary>The Merchant cancelled an order before first arrival (Slice C2).</summary>
+    public const string OrderCancelled = "order.cancelled";
     public const string Success = "success";
     public const string Denied = "denied";
 }

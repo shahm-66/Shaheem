@@ -11,6 +11,8 @@
 		<string>ar</string>
 		<string>en</string>
 	</array>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>يستخدم شهم موقعك أثناء استخدام التطبيق وأنت متاح، ليعرض عليك الطلبات القريبة.</string>
 	<key>CFBundleDisplayName</key>
 	<string>شهم</string>
 	<key>CFBundleExecutable</key>

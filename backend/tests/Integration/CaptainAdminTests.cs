@@ -33,7 +33,7 @@ public sealed class CaptainAdminTests(ShahmApiFactory factory) : IClassFixture<S
         var detail = await factory.CallAsync(HttpMethod.Get, created.Headers.Location!.OriginalString, admin.AccessToken);
         Assert.Equal(HttpStatusCode.OK, detail.Status);
         Assert.Equal(username, detail.Body.GetProperty("username").GetString());
-        Assert.DoesNotContain(ApiClient.StrongPassword, detail.Raw);
+        ApiClient.AssertNoPassword(detail.Raw);
         Assert.DoesNotContain(detail.Body.EnumerateObject(), p => p.Name.Contains("password", StringComparison.OrdinalIgnoreCase) || p.Name.Contains("hash", StringComparison.OrdinalIgnoreCase));
 
         var list = await factory.CallAsync(HttpMethod.Get, "/api/v1/admin/captains", admin.AccessToken);

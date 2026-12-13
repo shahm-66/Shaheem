@@ -70,7 +70,7 @@ class ShahmApiTransport {
   /// Upper bound of one request; a slower answer is [ApiTimeoutFailure].
   final Duration timeout;
 
-  /// Sends [method] to [operationPath] (for example `/auth/login`).
+  /// Sends [method] to [operationPath], a path from `StringApi`.
   Future<ApiResponse> send(
     String method,
     String operationPath, {

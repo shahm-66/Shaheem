@@ -56,7 +56,7 @@ Status: design only. Generated FK list from the R2 baseline (63 FKs) plus the co
 | `pricing.merchant_area_coverage.area_id` | `reference.areas.id` | no | no | no |
 | `pricing.merchant_area_coverage.enabled_by_user_id` | `auth.users.id` | no | no | yes |
 | `accounts.merchants.user_id` | `auth.users.id` | no | yes | no |
-| `accounts.merchants.category_id` | `reference.merchant_categories.id` | no | no | no |
+| `accounts.merchants.category_code` (R2 as implemented; the design used `category_id → id`) | `reference.merchant_categories.code` | no | no | yes |
 | `accounts.merchants.created_by_user_id` | `auth.users.id` | no | no | yes |
 | `accounts.merchant_pickup_locations.merchant_id` | `accounts.merchants.id` | no | yes | no |
 | `accounts.merchant_pickup_locations.area_id` | `reference.areas.id` | no | no | no |
@@ -186,9 +186,45 @@ Read from the migrated database's catalog on 2026-12-06. The migration adds **10
 
 Application rules (transactional, not constraints): order creation runs inside the idempotency runner's transaction, locks the quote row `FOR UPDATE`, checks branch, destination, single use and expiry, then re-evaluates current eligibility. The row lock serializes concurrent submissions on one quote, so the second sees the first order and gets `409 quote_already_used`; `uq_orders_quote_id` is the database backstop. Reads by `SH-n`, `n` or UUID always add the owner filter (Merchant: own branch; Captain: own active assignment).
 
+## Implemented C1/C2/R7 (2026-12-11, local/test)
+
+Read from the R7 catalogue: **64 FKs**, all `ON DELETE RESTRICT` with explicit names. C1 adds 11 FKs; C2 and R7 add none.
+
+| FK | From → to |
+|---|---|
+| `fk_order_offers_order` / `_captain` / `_created_by` | `dispatch.order_offers` → `orders.orders` / `accounts.captains` / `auth.users` |
+| `fk_order_events_order` / `_actor` / `_offer` / `_assignment` | `orders.order_events` → `orders.orders` / `auth.users` / `dispatch.order_offers` / `orders.order_assignments` |
+| `fk_captain_latest_locations_captain` / `_session` | `tracking.captain_latest_locations` → `accounts.captains` / `auth.user_sessions` |
+| `fk_order_assignments_offer` / `_actor` | `orders.order_assignments` → `dispatch.order_offers` / `auth.users` |
+
+Uniqueness: `uq_order_offers_open_order` (one open offer per order), `uq_order_assignments_active_captain` (one active delivery per Captain) and `uq_order_assignments_offer` (an offer starts at most one assignment).
+
+Transactions:
+- Offer, accept, arrival and Merchant cancellation lock the order row (`FOR UPDATE`) inside the idempotency runner's transaction, then write the state change, the `order_events` row and the audit row together.
+- A late or second action sees the committed state and gets the conflict response.
+- Both order-create paths, Merchant and Admin external, lock the quote with `FOR UPDATE` and require the quote's issuer (`created_by_user_id`) to be the caller, along with the branch, area, expiry and single use.
+
+R7 checks: `ck_orders_origin`, `ck_orders_admin_external_shape`, `ck_orders_destination_address_not_blank`, `ck_orders_destination_building_not_blank`. C2 checks: `ck_orders_cancelled_at`, `ck_orders_cancel_before_arrival`, `ck_orders_arrival_after_created`, `ck_orders_cancelled_after_created`. [Dictionary](DATA_DICTIONARY.md#implemented-c1c2r7-dispatchprivateofferc1-orderarrivalcancellationc2-ordersadminexternalr7--2026-12-11-localtest).
+
+## Implemented R8 (`CaptainNumberR8`, 2026-12-13, local/test)
+
+No foreign key added: still 64, all `ON DELETE RESTRICT`.
+
+| Rule | Definition |
+|---|---|
+| `uq_captains_captain_number` | Unique index on `accounts.captains.captain_number`; also serves the exact code search |
+| `ck_captains_captain_number_positive` | `captain_number > 0` |
+| Default | `nextval('accounts.captain_number_seq')`; gaps are possible after a rollback |
+
 ## Planned R7 (`OrdersAdminExternalR7`, D-A114)
 
-Planned only. No new FK. `orders.orders.created_by_user_id` → `auth.users` (existing, RESTRICT) records the Admin for `origin = 'admin_external'`. `orders.delivery_quotes.created_by_user_id` may be an Admin. New checks: `ck_orders_origin` and `ck_orders_admin_external_shape` ([dictionary](DATA_DICTIONARY.md#planned-r7-ordersadminexternalr7--admin-external-captain-request-d-a114)). Transaction: quote use + order insert + audit (+ outbox once Dispatch exists) in one unit, as for `POST /merchant/orders`.
+Implemented locally on 2026-12-11 (above); the plan follows. No new FK. `orders.orders.created_by_user_id` → `auth.users` (existing, RESTRICT) records the Admin for `origin = 'admin_external'`. The authorized issuer is stored in `orders.delivery_quotes.created_by_user_id`. Both create paths require the issuing account, branch, area, valid expiry and single use (D-A116). New checks: `ck_orders_origin` and `ck_orders_admin_external_shape` ([dictionary](DATA_DICTIONARY.md#planned-r7-ordersadminexternalr7--admin-external-captain-request-d-a114)). Transaction: quote use + order insert + audit (+ outbox once the automatic Dispatch consumer is wired) in one unit, as for `POST /merchant/orders`.
+
+## Slice C private dispatch (D-A117) — original plan
+
+Implemented locally on 2026-12-11 as C1 and C2 (above). The plan text follows.
+
+C1 retains the existing partial unique active assignment per order. Add partial UNIQUE `(captain_user_id) WHERE ended_at IS NULL`, a unique offer reference on assignments, and the partial unique open offer per order. An open row becomes effectively expired at `expires_at ≤ now`. GETs calculate that expiry. A successful replacement write or a later worker records expiry and the event under the order lock. C2 locks that same order for arrival and Merchant cancellation. [Slice C plan](../changes/2026-12-07-slice-c-plan.md).
 
 ## Implemented R5 (`FinanceWalletR5`)
 

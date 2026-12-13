@@ -21,15 +21,18 @@ const written = (result: ApiResult<WalletReceiptDto>): AdminWrite<WalletReceiptV
  */
 export function createAdminCaptainWalletsRepository(api: AdminCaptainsApi): AdminCaptainWalletsPort {
   return {
-    async list() {
-      const result = await api.list();
+    async list(page, signal) {
+      const result = await api.directory({ page: String(page) }, signal);
       if (!result.ok) return { ok: false, failure: adminReadFailureOf(result.failure) };
       return {
         ok: true,
-        value: result.body.map((c) => ({
-          userId: c.userId, username: c.username, fullName: c.fullName, phone: c.phoneNumber,
-          active: c.isActive, available: c.isAvailable, balanceExact: c.walletBalanceExact, allowsNewWork: c.walletAllowsNewWork,
-        })),
+        value: {
+          ...result.body,
+          items: result.body.items.map((c) => ({
+            userId: c.userId, username: c.username, fullName: c.fullName, phone: c.phoneNumber,
+            active: c.isActive, available: c.isAvailable, balanceExact: c.walletBalanceExact, allowsNewWork: c.walletAllowsNewWork,
+          })),
+        },
       };
     },
     async recharge(captainUserId, draft, key) {

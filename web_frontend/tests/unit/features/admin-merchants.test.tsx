@@ -11,11 +11,11 @@ import { setBackendForTests } from '@/app/backend';
 import { useSession } from '@/app/session';
 import { useAppStore } from '@/app/state';
 import { AppRoutes } from '@/app/App';
-import type { AdminMerchantsPort, AdminMerchantView, AdminWrite, CopyPlan, CopyReceipt, DirectoryPage, PricingView } from '@/application/adminMerchants';
+import type { AdminMerchantsPort, AdminMerchantView, AdminWrite, CopyPlan, CopyReceipt, DirectoryPage, PricingCountersView, PricingFilter, PricingPageView, PricingRowView } from '@/application/adminMerchants';
 import { clearAdminSignOut } from '@/features/auth/backendSignIn';
 import { formatMoney } from '@/domain/money';
-import { copyRowEffect, listedOrderable } from '@/features/admin/live/merchants/CopyPlanReview';
-import { ADMIN_USER, fakeSession, wiring } from './backendFakes';
+import { copyRowEffect, stopsOrders } from '@/features/admin/live/merchants/CopyPlanReview';
+import { ADMIN_USER, fakeSession, tablePage, wiring } from './backendFakes';
 
 vi.mock('@/shared/components/map/BaseMap', () => ({
   BaseMap: ({ label, children }: { label: string; children?: ReactNode }) => <div aria-label={label}>{children}</div>,
@@ -36,10 +36,12 @@ const merchant = (over: Partial<AdminMerchantView> = {}): AdminMerchantView => (
   pickupGovernorateName: 'عمّان', orderCount: 3, openOrderCount: 2, createdAt: Date.parse('2026-12-01T10:00:00Z'), updatedAt: '2026-12-01T10:00:00.123456+00:00', ...over,
 });
 
-const page = (items: AdminMerchantView[], over: Partial<DirectoryPage> = {}): DirectoryPage => ({ items, total: items.length, allMerchants: items.length, page: 1, pageSize: 25, ...over });
+const page = (items: AdminMerchantView[], over: Partial<DirectoryPage> = {}): DirectoryPage => ({ items, returnedCount: items.length, total: items.length, allMerchants: items.length, provisioningEnabled: true, page: 1, pageSize: 10, ...over });
 const ok = <T,>(value: T) => ({ ok: true as const, value });
 const wrote = <T,>(value: T): AdminWrite<T> => ({ ok: true, value, replayed: false });
 
+/** The whole fixture catalogue; the fake answers pages and counters from it, as the server does. */
+interface PricingView { counters: PricingCountersView; rows: PricingRowView[] }
 const pricingView = (): PricingView => ({
   counters: { destinations: 3, activeDestinations: 3, covered: 1, priced: 1, orderable: 1 },
   rows: [
@@ -48,6 +50,15 @@ const pricingView = (): PricingView => ({
     { areaId: 'd-3', governorateId: 'g-1', label: 'جبل عمّان', areaActive: true, covered: true, fee: null, priceActive: null, orderable: false },
   ],
 });
+
+/** The server's `…/pricing/directory` over a fixture: search, filter, then at most ten rows. */
+const pricingPageOf = (view: PricingView, { q, filter, page: at }: { q?: string; filter?: PricingFilter; page: number }): PricingPageView => {
+  const keep: Record<PricingFilter, (r: PricingView['rows'][number]) => boolean> = {
+    covered: (r) => r.covered, uncovered: (r) => !r.covered, priced: (r) => r.fee !== null, unpriced: (r) => r.fee === null, orderable: (r) => r.orderable,
+  };
+  const found = view.rows.filter((r) => (!q || r.label.includes(q)) && (!filter || keep[filter](r)));
+  return { ...tablePage(found.slice((at - 1) * 10, at * 10), at, found.length), counters: view.counters };
+};
 
 /** A scripted port: every method is a mock with a sensible default; tests override what they assert. */
 function fakePort(over: Partial<AdminMerchantsPort> = {}) {
@@ -61,9 +72,9 @@ function fakePort(over: Partial<AdminMerchantsPort> = {}) {
     setLoginActive: vi.fn(async (_u, active) => wrote({ active, revokedSessions: 1 })),
     resetPassword: vi.fn(async () => wrote({ revokedSessions: 2 })),
     orders: vi.fn(async () => ok({ items: [
-      { orderId: 'o-2', orderNumber: 'SH-10002', status: 'pending_dispatch' as const, destinationLabel: 'عبدون', fee: 2500, createdAt: Date.parse('2026-12-07T10:00:00Z') },
-      { orderId: 'o-1', orderNumber: 'SH-10001', status: 'delivered' as const, destinationLabel: 'عبدون', fee: 2500, createdAt: Date.parse('2026-12-06T10:00:00Z') },
-    ], total: 3, open: 2, page: 1, pageSize: 20 })),
+      { orderId: 'o-2', orderNumber: 'SH-10002', status: 'pending_dispatch' as const, destinationLabel: 'عبدون', fee: 2500, createdAt: Date.parse('2026-12-07T10:00:00Z'), origin: 'admin_external' as const },
+      { orderId: 'o-1', orderNumber: 'SH-10001', status: 'delivered' as const, destinationLabel: 'عبدون', fee: 2500, createdAt: Date.parse('2026-12-06T10:00:00Z'), origin: 'merchant_portal' as const },
+    ], returnedCount: 2, total: 3, open: 2, page: 1, pageSize: 10 })),
     categories: vi.fn(async () => ok([
       { code: 'restaurant', label: 'مطاعم', selectable: true }, { code: 'sweets_shop', label: 'محل حلويات', selectable: true }, { code: 'cafe', label: 'مقهى', selectable: false },
     ])),
@@ -73,22 +84,26 @@ function fakePort(over: Partial<AdminMerchantsPort> = {}) {
       { areaId: 'a-2', governorateId: 'g-1', parentAreaId: 'a-1', name: 'الحي الشرقي', active: true },
       { areaId: 'a-off', governorateId: 'g-1', parentAreaId: null, name: 'منطقة موقوفة', active: false },
     ])),
-    pricing: vi.fn(async () => ok(pricingView())),
+    summary: vi.fn(async (id: string) => ok({ merchant: merchant({ merchantId: id }), pricing: pricingView().counters })),
+    orderableAreas: vi.fn(async () => ok(tablePage(pricingView().rows.filter((r) => r.orderable).map(({ areaId, label }) => ({ areaId, label }))))),
+    pricingPage: vi.fn(async (_m, query) => ok(pricingPageOf(pricingView(), query))),
     setPrice: vi.fn(async (_m, areaId, fee, active) => wrote({ ...pricingView().rows[1], areaId, fee, priceActive: active })),
     setCoverage: vi.fn(async () => wrote({ added: 1, removed: 0, covered: 2 })),
     previewCopy: vi.fn(async (_t, sourceId, mode): Promise<AdminWrite<CopyPlan>> => wrote({
       sourceMerchantId: sourceId, mode, planVersion: `v-${mode}`,
       counts: { new: 1, update: mode === 'overwrite' ? 1 : 0, same: 0, kept: mode === 'fill_missing' ? 1 : 0 },
       rows: [
-        { areaId: 'd-2', label: 'الصويفية', sourceFee: 3000, sourceActive: true, targetFee: null, targetActive: null, change: 'new' },
-        { areaId: 'd-1', label: 'عبدون', sourceFee: 3500, sourceActive: true, targetFee: 2500, targetActive: true, change: mode === 'overwrite' ? 'update' : 'kept' },
+        { areaId: 'd-2', label: 'الصويفية', sourceFee: 3000, sourceActive: true, targetFee: null, targetActive: null, change: 'new', targetOrderable: false },
+        { areaId: 'd-1', label: 'عبدون', sourceFee: 3500, sourceActive: true, targetFee: 2500, targetActive: true, change: mode === 'overwrite' ? 'update' : 'kept', targetOrderable: true },
       ],
     })),
     commitCopy: vi.fn(async (_t, _s, mode) => wrote({ new: 1, update: mode === 'overwrite' ? 1 : 0, same: 0, kept: mode === 'fill_missing' ? 1 : 0, mode })),
-    copyHistory: vi.fn(async () => ok([
+    copyHistory: vi.fn(async () => ok(tablePage([
       { copiedAt: Date.parse('2026-12-07T10:00:00Z'), sourceMerchantId: 'm-2', sourceStoreName: 'حلويات الفرع الثاني', actorUsername: 'admin', counts: { new: 2, update: 0, same: 0, kept: 1 }, mode: 'fill_missing' as const },
       { copiedAt: Date.parse('2026-12-05T10:00:00Z'), sourceMerchantId: 'm-2', sourceStoreName: 'حلويات الفرع الثاني', actorUsername: null, counts: { new: 4, update: 1, same: 0, kept: null }, mode: null },
-    ])),
+    ]))),
+    externalQuote: vi.fn(async (_m: string, areaId: string) => wrote({ quoteId: `q-${areaId}`, areaId, label: 'عبدون', fee: 2500, expiresAt: Date.parse('2026-12-11T10:15:00Z') })),
+    createExternalOrder: vi.fn(async () => wrote({ orderId: 'o-9', orderNumber: 'SH-10009', status: 'pending_dispatch' as const, destinationLabel: 'عبدون', fee: 2500, dispatchState: 'queued' as const })),
     ...over,
   };
   return port;
@@ -104,6 +119,12 @@ function Navigator() {
   navigateTo = useNavigate();
   return null;
 }
+
+/** The source search is search-only: the Admin types, then picks the branch. */
+const chooseCopySource = async (user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement) => {
+  await user.type(within(dialog).getByRole('searchbox', { name: 'بحث عن التاجر المصدر' }), 'حلويات');
+  await user.click(await within(dialog).findByRole('button', { name: /حلويات الفرع الثاني/ }));
+};
 
 function mount(path: string, port: AdminMerchantsPort) {
   setBackendForTests(wiring({ client: fakeSession(ADMIN_USER), adminMerchants: port }));
@@ -133,8 +154,8 @@ describe('the live Merchant directory (/admin/merchants)', () => {
     expect(within(table).getByText('2 مفتوح')).toBeInTheDocument();
     expect(within(table).getByText('الطلبات موقوفة')).toBeInTheDocument();
     expect(within(table).getByText('الدخول موقوف')).toBeInTheDocument();
-    expect(screen.getByText('2 من 2 تاجر')).toBeInTheDocument();
-    expect(port.directory).toHaveBeenCalledWith({ q: '', categoryCode: undefined, status: undefined, page: 1, pageSize: 25 });
+    expect(screen.getByText('2 في الصفحة · 2 من 2 تاجر')).toBeInTheDocument();
+    expect(port.directory).toHaveBeenCalledWith({ q: '', categoryCode: undefined, status: undefined, page: 1, pageSize: 10 }, expect.any(AbortSignal));
     // Row actions link into the real area only.
     expect(within(table).getAllByRole('link', { name: 'المناطق والأسعار' })[0]).toHaveAttribute('href', '/admin/merchants/m-1/pricing');
     expect(within(table).getAllByRole('link', { name: 'طلبات التاجر' })[0]).toHaveAttribute('href', '/admin/merchants/m-1/orders');
@@ -146,13 +167,13 @@ describe('the live Merchant directory (/admin/merchants)', () => {
     const user = userEvent.setup();
     await screen.findByRole('table');
     await user.type(screen.getByRole('searchbox', { name: 'بحث في التجار' }), 'خلدا');
-    await waitFor(() => expect(port.directory).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'خلدا', page: 1 })));
+    await waitFor(() => expect(port.directory).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'خلدا', page: 1 }), expect.any(AbortSignal)));
     await user.selectOptions(screen.getByRole('combobox', { name: 'تصفية حسب فئة النشاط' }), 'review');
     await user.selectOptions(screen.getByRole('combobox', { name: 'تصفية حسب حالة الطلبات' }), 'inactive');
-    await waitFor(() => expect(port.directory).toHaveBeenLastCalledWith(expect.objectContaining({ categoryCode: 'review', status: 'inactive' })));
-    expect(await screen.findByText('صفحة 1 من 3')).toBeInTheDocument();
+    await waitFor(() => expect(port.directory).toHaveBeenLastCalledWith(expect.objectContaining({ categoryCode: 'review', status: 'inactive' }), expect.any(AbortSignal)));
+    expect(await screen.findByRole('button', { name: 'صفحة 1' })).toHaveAttribute('aria-current', 'page');
     await user.click(screen.getByRole('button', { name: 'التالي' }));
-    await waitFor(() => expect(port.directory).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 })));
+    await waitFor(() => expect(port.directory).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 }), expect.any(AbortSignal)));
 
     vi.mocked(port.directory).mockResolvedValueOnce({ ok: false, failure: { kind: 'unavailable' } });
     await user.click(await screen.findByRole('button', { name: 'السابق' }));
@@ -165,9 +186,55 @@ describe('the live Merchant directory (/admin/merchants)', () => {
     mount('/admin/merchants', fakePort({ directory: vi.fn(async () => ok(page([]))) }));
     expect(await screen.findByText('لا يوجد تجار بعد')).toBeInTheDocument();
   });
+
+  it('shows receiving orders before sign-in, each in its own column, and refreshes on request', async () => {
+    const port = fakePort();
+    mount('/admin/merchants', port);
+    const table = within(await screen.findByRole('table'));
+    const headers = table.getAllByRole('columnheader').map((h) => h.textContent);
+    const at = headers.indexOf('استقبال الطلبات');
+    expect(headers[at + 1]).toBe('تسجيل الدخول');
+    const cells = within(table.getByRole('row', { name: /مطعم الفرع الأول/ })).getAllByRole('cell');
+    expect(within(cells[at]).getByText('الطلبات مفعّلة')).toBeInTheDocument();
+    expect(within(cells[at + 1]).getByText('الدخول مسموح')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'تحديث' }));
+    await screen.findByRole('table');
+    expect(port.directory).toHaveBeenCalledTimes(2);
+  });
+
+  it('where the server does not allow provisioning, says so and turns off only create and rename', async () => {
+    const port = fakePort({ directory: vi.fn(async () => ok(page([merchant()], { provisioningEnabled: false }))) });
+    mount('/admin/merchants', port);
+    const user = userEvent.setup();
+    expect(await screen.findByText(/إضافة التجار وتغيير أسماء المستخدمين غير متاحين في هذه البيئة/)).toBeInTheDocument();
+    const create = screen.getByRole('button', { name: 'إضافة تاجر' });
+    expect(create).toBeDisabled();
+    expect(create).toHaveAccessibleDescription(/غير متاحين في هذه البيئة/);
+    await user.click(screen.getByRole('button', { name: 'عرض التفاصيل' }));
+    const drawer = within(await screen.findByRole('dialog', { name: 'مطعم الفرع الأول' }));
+    expect(drawer.getByRole('button', { name: 'تغيير اسم المستخدم' })).toBeDisabled();
+    expect(drawer.getByRole('button', { name: 'تغيير اسم المستخدم' })).toHaveAccessibleDescription('تغيير اسم المستخدم غير متاح في هذه البيئة.');
+    expect(drawer.getByRole('button', { name: 'إعادة تعيين كلمة المرور' })).toBeEnabled();
+    expect(drawer.getByRole('switch', { name: /استقبال الطلبات/ })).toBeEnabled();
+    expect(drawer.getByRole('switch', { name: /السماح بتسجيل الدخول/ })).toBeEnabled();
+  });
+
+  it('Escape closes the dialog on top first, then the drawer', async () => {
+    mount('/admin/merchants', fakePort());
+    const user = userEvent.setup();
+    await user.click((await screen.findAllByRole('button', { name: 'عرض التفاصيل' }))[0]);
+    const drawer = await screen.findByRole('dialog', { name: 'مطعم الفرع الأول' });
+    await user.click(await within(drawer).findByRole('button', { name: 'تغيير اسم المستخدم' }));
+    await screen.findByRole('dialog', { name: 'تغيير اسم المستخدم' });
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'تغيير اسم المستخدم' })).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'مطعم الفرع الأول' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
 });
 
-async function fillCreate(user: ReturnType<typeof userEvent.setup>, password = 'synthetic test passphrase 42') {
+async function fillCreate(user: ReturnType<typeof userEvent.setup>, password = 'SilverLantern73_') {
   const dialog = await screen.findByRole('dialog', { name: 'إضافة تاجر' });
   await user.type(within(dialog).getByLabelText(/اسم النشاط التجاري/), 'متجر جديد');
   await waitFor(() => expect(within(dialog).getByLabelText(/فئة النشاط التجاري/)).toBeEnabled());
@@ -203,7 +270,7 @@ describe('creating a branch', () => {
     await waitFor(() => expect(port.create).toHaveBeenCalledTimes(1));
     const [draft, key] = vi.mocked(port.create).mock.calls[0];
     expect(draft).toEqual({
-      storeName: 'متجر جديد', categoryCode: 'restaurant', phone: '0791112223', username: 'new.branch', password: 'synthetic test passphrase 42',
+      storeName: 'متجر جديد', categoryCode: 'restaurant', phone: '0791112223', username: 'new.branch', password: 'SilverLantern73_',
       pickup: { areaId: 'a-2', lat: 31.9539, lng: 35.9106 },
     });
     expect(key).toMatch(/^[0-9a-f-]{36}$/);
@@ -211,9 +278,9 @@ describe('creating a branch', () => {
     expect(screen.getByRole('link', { name: 'تحديد المناطق والأسعار' })).toHaveAttribute('href', '/admin/merchants/m-new/pricing');
     // The list re-read the server; the new row is not on this page, so it can be revealed.
     await user.click(screen.getByRole('button', { name: 'إظهار التاجر الجديد' }));
-    await waitFor(() => expect(port.directory).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'متجر جديد', page: 1, categoryCode: undefined, status: undefined })));
+    await waitFor(() => expect(port.directory).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'متجر جديد', page: 1, categoryCode: undefined, status: undefined }), expect.any(AbortSignal)));
     // No password or draft in browser storage.
-    expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain('synthetic test passphrase');
+    expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain('SilverLantern');
     // Reopening starts empty: the password is gone.
     await user.click(screen.getByRole('button', { name: 'إضافة تاجر' }));
     expect(within(await screen.findByRole('dialog', { name: 'إضافة تاجر' })).getByLabelText(/كلمة المرور/, { selector: 'input' })).toHaveValue('');
@@ -245,9 +312,14 @@ describe('creating a branch', () => {
     await user.click(within(again).getByRole('button', { name: 'إنشاء التاجر' }));
     expect(await within(again).findAllByText(/اسم المستخدم مستخدم مسبقاً/)).not.toHaveLength(0);
     expect(within(again).getByLabelText(/اسم المستخدم/)).toHaveAttribute('aria-invalid', 'true');
-    vi.mocked(port.create).mockResolvedValueOnce({ ok: false, failure: { kind: 'password_policy', codes: ['password_too_short'] } });
+    // The answer was definitive, so the password is gone and must be typed again.
+    const field = within(again).getByLabelText(/كلمة المرور/, { selector: 'input' });
+    expect(field).toHaveValue('');
+    await user.type(field, 'SilverLantern73_');
+    vi.mocked(port.create).mockResolvedValueOnce({ ok: false, failure: { kind: 'password_policy', codes: ['password_too_common'] } });
     await user.click(within(again).getByRole('button', { name: 'إنشاء التاجر' }));
-    expect(await within(again).findAllByText(/أقصر من الحد المطلوب/)).not.toHaveLength(0);
+    expect(await within(again).findAllByText(/شائعة ويسهل تخمينها/)).not.toHaveLength(0);
+    expect(field).toHaveValue('');
     const keys = vi.mocked(port.create).mock.calls.map((c) => c[1]);
     expect(keys[3]).not.toBe(keys[2]);
   });
@@ -255,7 +327,7 @@ describe('creating a branch', () => {
 
 describe('details drawer, statuses and account actions', () => {
   it('shows the stored point, honest labels, coverage counters and recent orders', async () => {
-    const port = fakePort({ merchant: vi.fn(async () => ok(merchant({ categoryCode: null, category: null, categoryLabel: null, categorySelectable: false }))) });
+    const port = fakePort({ summary: vi.fn(async () => ok({ merchant: merchant({ categoryCode: null, category: null, categoryLabel: null, categorySelectable: false }), pricing: pricingView().counters })) });
     mount('/admin/merchants', port);
     const user = userEvent.setup();
     await user.click((await screen.findAllByRole('button', { name: 'عرض التفاصيل' }))[0]);
@@ -267,9 +339,50 @@ describe('details drawer, statuses and account actions', () => {
     expect(within(drawer).getByText('مناطق متاحة للطلب').nextElementSibling).toHaveTextContent('1');
     expect(within(drawer).queryByText('مناطق مفعّلة')).not.toBeInTheDocument(); // the prototype's misleading count
     expect(await within(drawer).findByText('SH-10002')).toBeInTheDocument();
+    // R7: only the order SHAHM's team created carries «طلب خارجي».
+    expect(within(within(drawer).getByText('SH-10002').closest('li')!).getByText('طلب خارجي')).toBeInTheDocument();
+    expect(within(within(drawer).getByText('SH-10001').closest('li')!).queryByText('طلب خارجي')).toBeNull();
     expect(within(drawer).getByText('طلبات مفتوحة: 2')).toBeInTheDocument();
-    expect(port.orders).toHaveBeenCalledWith('m-1', 1, 10);
+    // One summary and one bounded order read; never the branch on its own or a pricing row.
+    expect(port.summary).toHaveBeenCalledTimes(1);
+    expect(port.orders).toHaveBeenCalledTimes(1);
+    expect(port.merchant).not.toHaveBeenCalled();
+    expect(port.pricingPage).not.toHaveBeenCalled();
+    expect(port.orders).toHaveBeenCalledWith('m-1', 1, 10, expect.any(AbortSignal));
     expect(within(drawer).getByRole('link', { name: 'كل طلبات التاجر' })).toHaveAttribute('href', '/admin/merchants/m-1/orders');
+  });
+
+  it('a failed summary is explained and retried while the orders stay readable', async () => {
+    const summary = vi.fn<AdminMerchantsPort['summary']>()
+      .mockResolvedValueOnce({ ok: false, failure: { kind: 'network' } })
+      .mockResolvedValue(ok({ merchant: merchant(), pricing: pricingView().counters }));
+    const port = fakePort({ summary });
+    mount('/admin/merchants', port);
+    const user = userEvent.setup();
+    await user.click((await screen.findAllByRole('button', { name: 'عرض التفاصيل' }))[0]);
+    const drawer = await screen.findByRole('dialog', { name: 'تفاصيل التاجر' });
+    const alert = await within(drawer).findByRole('alert');
+    expect(within(drawer).queryByText(/منطقة مفعّلة/)).not.toBeInTheDocument(); // no invented zero
+    await user.click(within(alert).getByRole('button', { name: 'إعادة المحاولة' }));
+    expect(await screen.findByText('1 من 3 منطقة مفعّلة')).toBeInTheDocument();
+    expect(summary).toHaveBeenCalledTimes(2);
+    expect(port.orders).toHaveBeenCalledTimes(1);
+  });
+
+  it('the answer of a drawer that was closed never appears in the next branch', async () => {
+    let late!: (v: Awaited<ReturnType<AdminMerchantsPort['summary']>>) => void;
+    const summary = vi.fn<AdminMerchantsPort['summary']>()
+      .mockImplementationOnce(() => new Promise((resolve) => { late = resolve; }))
+      .mockImplementation(async (id) => ok({ merchant: merchant({ merchantId: id, storeName: 'حلويات الفرع الثاني' }), pricing: pricingView().counters }));
+    mount('/admin/merchants', fakePort({ summary }));
+    const user = userEvent.setup();
+    await user.click((await screen.findAllByRole('button', { name: 'عرض التفاصيل' }))[0]);
+    await user.keyboard('{Escape}');
+    await user.click((await screen.findAllByRole('button', { name: 'عرض التفاصيل' }))[1]);
+    await screen.findByRole('dialog', { name: 'حلويات الفرع الثاني' });
+    await act(async () => late(ok({ merchant: merchant(), pricing: pricingView().counters })));
+    expect(screen.getByRole('dialog', { name: 'حلويات الفرع الثاني' })).toBeInTheDocument();
+    expect(summary.mock.calls.map(([id]) => id)).toEqual(['m-1', 'm-2']);
   });
 
   it('commercial and sign-in statuses are separate confirmed commands; a stale save reloads instead of reverting', async () => {
@@ -293,9 +406,13 @@ describe('details drawer, statuses and account actions', () => {
     await user.click(within(drawer).getByRole('switch', { name: /السماح بتسجيل الدخول/ }));
     confirm = await screen.findByRole('dialog', { name: /إيقاف دخول/ });
     expect(confirm).toHaveTextContent('حالة الطلبات والسجلات لا تتغير');
+    const before = vi.mocked(port.summary).mock.calls.length; // the opening read and the stale-save reload
+    vi.mocked(port.merchant).mockClear(); // the stale save itself read the latest version
     await user.click(within(confirm).getByRole('button', { name: 'إيقاف الدخول' }));
     await waitFor(() => expect(port.setLoginActive).toHaveBeenCalledWith('u-1', false, expect.any(String)));
     expect(port.updateProfile).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(port.summary).toHaveBeenCalledTimes(before + 1)); // one re-read for drawer and list together
+    expect(port.merchant).not.toHaveBeenCalled();
   });
 
   it('rename and password reset are separate actions; the password is write-only and cleared', async () => {
@@ -318,11 +435,18 @@ describe('details drawer, statuses and account actions', () => {
 
     await user.click(within(drawer).getByRole('button', { name: 'إعادة تعيين كلمة المرور' }));
     const reset = await screen.findByRole('dialog', { name: 'إعادة تعيين كلمة المرور' });
-    await user.type(within(reset).getByLabelText(/كلمة المرور الجديدة/, { selector: 'input' }), 'another synthetic passphrase');
+    // Refused here, before any request, with the failed rules and not the value.
+    await user.type(within(reset).getByLabelText(/كلمة المرور الجديدة/, { selector: 'input' }), 'kite-x');
+    await user.click(within(reset).getByRole('button', { name: 'تعيين كلمة المرور' }));
+    expect(within(reset).getByRole('alert')).toHaveTextContent(/أقصر من 8 أحرف.*كبيراً.*أضف رقماً.*«_».*غير مسموح/);
+    expect(reset.textContent).not.toContain('kite-x');
+    expect(port.resetPassword).not.toHaveBeenCalled();
+    await user.clear(within(reset).getByLabelText(/كلمة المرور الجديدة/, { selector: 'input' }));
+    await user.type(within(reset).getByLabelText(/كلمة المرور الجديدة/, { selector: 'input' }), 'BrightOrchard31_');
     await user.click(within(reset).getByRole('button', { name: 'تعيين كلمة المرور' }));
     expect(await within(reset).findByText(/انتهت 2 جلسة/)).toBeInTheDocument();
-    expect(port.resetPassword).toHaveBeenCalledWith('u-1', 'another synthetic passphrase', expect.any(String));
-    expect(reset.textContent).not.toContain('another synthetic passphrase');
+    expect(port.resetPassword).toHaveBeenCalledWith('u-1', 'BrightOrchard31_', expect.any(String));
+    expect(reset.textContent).not.toContain('BrightOrchard31_');
   });
 });
 
@@ -372,9 +496,11 @@ describe('branch orders and pricing', () => {
     expect(await screen.findByRole('heading', { name: 'طلبات مطعم الفرع الأول' })).toBeInTheDocument();
     const table = await screen.findByRole('table');
     expect(within(table).getByText('SH-10002')).toBeInTheDocument();
+    expect(within(table).getAllByText('طلب خارجي')).toHaveLength(1);
+    expect(within(within(table).getByText('SH-10002').closest('tr')!).getByText('طلب خارجي')).toBeInTheDocument();
     expect(within(table).getAllByText('عبدون')).toHaveLength(2);
     expect(screen.getByText(/3 طلب، منها 2 مفتوح/)).toBeInTheDocument();
-    expect(port.orders).toHaveBeenCalledWith('m-1', 1, 20);
+    expect(port.orders).toHaveBeenCalledWith('m-1', 1, 10, expect.any(AbortSignal));
   });
 
   it('coverage and price are separate writes; the fee follows the 0.500 step; bulk coverage asks first', async () => {
@@ -405,6 +531,39 @@ describe('branch orders and pricing', () => {
     await waitFor(() => expect(port.setCoverage).toHaveBeenLastCalledWith('m-1', 'enable_all_active', [], expect.any(String)));
   });
 
+  it('the pricing table searches, filters and pages on the server; counters and the selection survive (D-A119)', async () => {
+    const rows = Array.from({ length: 12 }, (_, i) => ({ ...pricingView().rows[1], areaId: `d-${i}`, label: `منطقة ${i + 1}`, covered: i === 11 }));
+    const port = fakePort({ pricingPage: vi.fn(async (_m, query) => ok(pricingPageOf({ counters: { ...pricingView().counters, destinations: 12 }, rows }, query))) });
+    mount('/admin/merchants/m-1/pricing', port);
+    const user = userEvent.setup();
+    expect(await screen.findByText('10 من 12 منطقة')).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: /منطقة 1$/ }));
+    const pages = screen.getByRole('navigation', { name: 'صفحات المناطق' });
+    await user.click(within(pages).getByRole('button', { name: 'صفحة 2' }));
+    expect(await screen.findByText('منطقة 12')).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: /منطقة 12$/ }));
+    await user.click(within(pages).getByRole('button', { name: 'صفحة 1' }));
+    expect(await screen.findByRole('checkbox', { name: /منطقة 1$/ })).toBeChecked();
+
+    await user.click(within(pages).getByRole('button', { name: 'صفحة 2' }));
+    await user.type(screen.getByRole('searchbox'), 'منطقة 1');
+    await waitFor(() => expect(port.pricingPage).toHaveBeenLastCalledWith('m-1', { q: 'منطقة 1', filter: undefined, page: 1 }, expect.any(AbortSignal)));
+    expect(await screen.findByText('4 من 4 منطقة')).toBeInTheDocument();
+    expect(screen.getByRole('searchbox')).toHaveFocus();
+  });
+
+  it('branch orders use numbered server pages', async () => {
+    const port = fakePort();
+    vi.mocked(port.orders).mockImplementation(async (_m, at) => ok({ ...tablePage([
+      { orderId: `o-${at}`, orderNumber: `SH-${at}`, status: 'delivered' as const, destinationLabel: 'عبدون', fee: 2500, createdAt: 0, origin: 'merchant_portal' as const },
+    ], at, 11), open: 0 }));
+    mount('/admin/merchants/m-1/orders', port);
+    expect(await screen.findByText('1 من 11 طلب')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'صفحة 2' }));
+    expect(await screen.findByText('SH-2')).toBeInTheDocument();
+    expect(port.orders).toHaveBeenLastCalledWith('m-1', 2, 10, expect.any(AbortSignal));
+  });
+
   it('price copy previews per mode, needs a separate approval to overwrite, re-previews when outdated, and history is honest', async () => {
     const port = fakePort();
     vi.mocked(port.commitCopy).mockResolvedValueOnce({ ok: false, failure: { kind: 'preview_outdated' } });
@@ -414,7 +573,7 @@ describe('branch orders and pricing', () => {
     expect(screen.getByText('إكمال الناقص')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'نسخ الأسعار من تاجر' }));
     const dialog = await screen.findByRole('dialog', { name: /نسخ الأسعار إلى/ });
-    await user.click(await within(dialog).findByRole('button', { name: /حلويات الفرع الثاني/ }));
+    await chooseCopySource(user, dialog);
     expect(within(dialog).queryByRole('button', { name: /^مطعم الفرع الأول/ })).not.toBeInTheDocument(); // never the target
     await user.click(within(dialog).getByRole('button', { name: 'معاينة' }));
     expect(await within(dialog).findByText('يبقى كما هو')).toBeInTheDocument();
@@ -449,9 +608,9 @@ const copyPlan = (over: Partial<CopyPlan> = {}): CopyPlan => ({
   sourceMerchantId: 'm-2', mode: 'overwrite', planVersion: 'v-review',
   counts: { new: 1, update: 1, same: 1, kept: 0 },
   rows: [
-    { areaId: 'd-2', label: 'الصويفية', sourceFee: 3000, sourceActive: false, targetFee: null, targetActive: null, change: 'new' },
-    { areaId: 'd-1', label: 'عبدون', sourceFee: 3500, sourceActive: false, targetFee: 2500, targetActive: true, change: 'update' },
-    { areaId: 'd-3', label: 'جبل عمّان', sourceFee: 2000, sourceActive: true, targetFee: 2000, targetActive: true, change: 'same' },
+    { areaId: 'd-2', label: 'الصويفية', sourceFee: 3000, sourceActive: false, targetFee: null, targetActive: null, change: 'new', targetOrderable: false },
+    { areaId: 'd-1', label: 'عبدون', sourceFee: 3500, sourceActive: false, targetFee: 2500, targetActive: true, change: 'update', targetOrderable: true },
+    { areaId: 'd-3', label: 'جبل عمّان', sourceFee: 2000, sourceActive: true, targetFee: 2000, targetActive: true, change: 'same', targetOrderable: true },
   ],
   ...over,
 });
@@ -462,7 +621,7 @@ async function openCopy(port: AdminMerchantsPort) {
   const user = userEvent.setup();
   await user.click(await screen.findByRole('button', { name: 'نسخ الأسعار من تاجر' }));
   const dialog = await screen.findByRole('dialog', { name: /نسخ الأسعار إلى/ });
-  await user.click(await within(dialog).findByRole('button', { name: /حلويات الفرع الثاني/ }));
+  await chooseCopySource(user, dialog);
   return { user, dialog };
 }
 
@@ -484,7 +643,7 @@ describe('price copy review (approved option 1, 2026-12-08)', () => {
     // snapshot hint stays qualified (the row flag does not know the branch status or pickup).
     const warning = within(summary).getByText(/سعر واحد سيصبح موقوفاً، فلن تُقبل طلبات جديدة لمنطقته/);
     expect(warning).toHaveTextContent('التغطية لا تتغير');
-    expect(warning).toHaveTextContent('في آخر قراءة لجدول الأسعار');
+    expect(warning).toHaveTextContent('وقت المعاينة');
     expect(summary).not.toHaveTextContent('تستقبل الطلبات الآن');
     expect(within(summary).getByText(/الأسعار الموجودة عند هذا الفرع فقط لا تظهر هنا/)).not.toHaveTextContent(/[0-9]/);
 
@@ -500,17 +659,16 @@ describe('price copy review (approved option 1, 2026-12-08)', () => {
     expect(abdoun).toHaveTextContent(`${formatMoney(2500)} · فعّال`);
     expect(abdoun).toHaveTextContent(`${formatMoney(3500)} · موقوف`);
     expect(abdoun).toHaveTextContent('فلن تُقبل طلبات جديدة لهذه المنطقة بعد النسخ');
-    expect(abdoun).toHaveTextContent('كانت مغطاة وسعرها فعّال في آخر قراءة لجدول الأسعار');
+    expect(abdoun).toHaveTextContent('كانت مغطاة وسعرها فعّال وقت المعاينة');
     expect(rows.find((r) => r.textContent?.includes('الصويفية'))).toHaveTextContent('يُنسخ السعر موقوفاً');
   });
 
-  it('classifies active-flag effects from the preview row; the orderable read is only a qualified hint', () => {
-    const row = (o: Partial<CopyPlan['rows'][number]>) => ({ areaId: 'd-1', label: 'عبدون', sourceFee: 3000, sourceActive: true, targetFee: 2500, targetActive: true, change: 'update' as const, ...o });
+  it('classifies active-flag effects from the preview row; the server orderable flag is only a qualified hint', () => {
+    const row = (o: Partial<CopyPlan['rows'][number]>) => ({ areaId: 'd-1', label: 'عبدون', sourceFee: 3000, sourceActive: true, targetFee: 2500, targetActive: true, change: 'update' as const, targetOrderable: true, ...o });
     expect(copyRowEffect(row({ sourceActive: false }))).toBe('deactivates');
-    expect(listedOrderable(row({ sourceActive: false }), new Set(['d-1']))).toBe(true);
-    expect(listedOrderable(row({ sourceActive: false }), new Set())).toBe(false);
-    expect(listedOrderable(row({ sourceActive: false }))).toBe(false); // table not loaded
-    expect(listedOrderable(row({}), new Set(['d-1']))).toBe(false); // no deactivation, no hint
+    expect(stopsOrders(row({ sourceActive: false }))).toBe(true);
+    expect(stopsOrders(row({ sourceActive: false, targetOrderable: false }))).toBe(false);
+    expect(stopsOrders(row({}))).toBe(false); // no deactivation, no hint
     expect(copyRowEffect(row({ targetActive: false }))).toBe('activates');
     expect(copyRowEffect(row({}))).toBeNull(); // fee only
     expect(copyRowEffect(row({ change: 'kept', sourceActive: false }))).toBeNull(); // fill_missing keeps it
@@ -522,8 +680,8 @@ describe('price copy review (approved option 1, 2026-12-08)', () => {
     const previewCopy = vi.fn()
       .mockResolvedValueOnce(wrote(copyPlan({ mode: 'fill_missing', counts: { new: 0, update: 0, same: 0, kept: 0 }, rows: [] })))
       .mockResolvedValueOnce(wrote(copyPlan({ mode: 'fill_missing', counts: { new: 0, update: 0, same: 1, kept: 1 }, rows: [
-        { areaId: 'd-1', label: 'عبدون', sourceFee: 3500, sourceActive: true, targetFee: 2500, targetActive: true, change: 'kept' },
-        { areaId: 'd-3', label: 'جبل عمّان', sourceFee: 2000, sourceActive: true, targetFee: 2000, targetActive: true, change: 'same' },
+        { areaId: 'd-1', label: 'عبدون', sourceFee: 3500, sourceActive: true, targetFee: 2500, targetActive: true, change: 'kept', targetOrderable: true },
+        { areaId: 'd-3', label: 'جبل عمّان', sourceFee: 2000, sourceActive: true, targetFee: 2000, targetActive: true, change: 'same', targetOrderable: true },
       ] })));
     const port = fakePort({ previewCopy });
     const { user, dialog } = await openCopy(port);
@@ -591,7 +749,7 @@ describe('price copy review (approved option 1, 2026-12-08)', () => {
     expect(within(dialog).getByRole('radio', { name: /استبدال/ })).toBeDisabled();
     expect(within(dialog).getByRole('button', { name: /حلويات الفرع الثاني/ })).toBeDisabled();
     expect(within(dialog).getByRole('searchbox', { name: 'بحث عن التاجر المصدر' })).toBeDisabled();
-    const pricingReads = vi.mocked(port.pricing).mock.calls.length;
+    const pricingReads = vi.mocked(port.pricingPage).mock.calls.length;
     const historyReads = vi.mocked(port.copyHistory).mock.calls.length;
 
     await user.click(within(dialog).getByRole('button', { name: 'إعادة المحاولة' }));
@@ -599,7 +757,7 @@ describe('price copy review (approved option 1, 2026-12-08)', () => {
     const [first, second] = vi.mocked(port.commitCopy).mock.calls;
     expect(first).toEqual(['m-1', 'm-2', 'fill_missing', 'v-fill_missing', expect.any(String)]);
     expect(second).toEqual(first);
-    await waitFor(() => expect(port.pricing).toHaveBeenCalledTimes(pricingReads + 1));
+    await waitFor(() => expect(port.pricingPage).toHaveBeenCalledTimes(pricingReads + 1));
     expect(port.copyHistory).toHaveBeenCalledTimes(historyReads + 1);
   });
 
@@ -610,9 +768,9 @@ describe('price copy review (approved option 1, 2026-12-08)', () => {
     await user.click(within(dialog).getByRole('button', { name: 'معاينة' }));
     await user.click(await within(dialog).findByRole('button', { name: 'تأكيد النسخ' }));
     await within(dialog).findByRole('button', { name: 'إعادة المحاولة' });
-    const pricingReads = vi.mocked(port.pricing).mock.calls.length;
+    const pricingReads = vi.mocked(port.pricingPage).mock.calls.length;
     await user.click(within(dialog).getByRole('button', { name: 'إغلاق وتحديث الجدول' }));
-    await waitFor(() => expect(port.pricing).toHaveBeenCalledTimes(pricingReads + 1));
+    await waitFor(() => expect(port.pricingPage).toHaveBeenCalledTimes(pricingReads + 1));
     expect(port.commitCopy).toHaveBeenCalledTimes(1);
   });
 });
@@ -633,7 +791,7 @@ async function openCopyOnA(port: AdminMerchantsPort) {
   await screen.findByRole('heading', { name: /فرع ألف/ });
   await user.click(screen.getByRole('button', { name: 'نسخ الأسعار من تاجر' }));
   const dialog = await screen.findByRole('dialog', { name: 'نسخ الأسعار إلى فرع ألف' });
-  await user.click(await within(dialog).findByRole('button', { name: /حلويات الفرع الثاني/ }));
+  await chooseCopySource(user, dialog);
   return { user, dialog };
 }
 
@@ -726,7 +884,7 @@ describe('late commit answers stay with their own lifecycle (late-response fix)'
 
     await user.click(screen.getByRole('button', { name: 'نسخ الأسعار من تاجر' }));
     const onB = await screen.findByRole('dialog', { name: 'نسخ الأسعار إلى فرع باء' });
-    await user.click(await within(onB).findByRole('button', { name: /حلويات الفرع الثاني/ }));
+    await chooseCopySource(user, onB);
     await user.click(within(onB).getByRole('button', { name: 'معاينة' }));
     await user.click(await within(onB).findByRole('button', { name: 'تأكيد النسخ' }));
     await within(onB).findByRole('button', { name: 'إعادة المحاولة' });
@@ -753,15 +911,15 @@ describe('late commit answers stay with their own lifecycle (late-response fix)'
 
     await user.click(screen.getByRole('button', { name: 'نسخ الأسعار من تاجر' }));
     const again = await screen.findByRole('dialog', { name: 'نسخ الأسعار إلى فرع ألف' });
-    await user.click(await within(again).findByRole('button', { name: /حلويات الفرع الثاني/ }));
-    const pricingReads = vi.mocked(port.pricing).mock.calls.length;
+    await chooseCopySource(user, again);
+    const pricingReads = vi.mocked(port.pricingPage).mock.calls.length;
     const historyReads = vi.mocked(port.copyHistory).mock.calls.length;
 
     await act(async () => { heldA.resolve(wrote({ new: 1, update: 0, same: 1, kept: 0, mode: 'fill_missing' })); });
     expect(screen.getByRole('dialog', { name: 'نسخ الأسعار إلى فرع ألف' })).toBe(again);
     expect(within(again).getByRole('button', { name: /حلويات الفرع الثاني/ })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByText(/تم نسخ الأسعار/)).not.toBeInTheDocument();
-    expect(port.pricing).toHaveBeenCalledTimes(pricingReads);
+    expect(port.pricingPage).toHaveBeenCalledTimes(pricingReads);
     expect(port.copyHistory).toHaveBeenCalledTimes(historyReads);
     expect(port.commitCopy).toHaveBeenCalledTimes(1);
   });

@@ -39,6 +39,7 @@ final class LoginState {
     this.status = LoginStatus.idle,
     this.failure,
     this.failureCount = 0,
+    this.passwordClearCount = 0,
   });
 
   /// Current username, exactly as typed. Normalization for sign-in
@@ -59,6 +60,10 @@ final class LoginState {
   /// the same failure repeats.
   final int failureCount;
 
+  /// Increments when the Cubit drops the password while the form is open, so
+  /// the form empties its field. Says nothing about the value.
+  final int passwordClearCount;
+
   bool get isSubmitting => status == LoginStatus.submitting;
 
   LoginState copyWith({
@@ -68,6 +73,7 @@ final class LoginState {
     LoginStatus? status,
     LoginFailure? Function()? failure,
     int? failureCount,
+    int? passwordClearCount,
   }) => LoginState(
     username: username ?? this.username,
     usernameError: usernameError != null ? usernameError() : this.usernameError,
@@ -75,6 +81,7 @@ final class LoginState {
     status: status ?? this.status,
     failure: failure != null ? failure() : this.failure,
     failureCount: failureCount ?? this.failureCount,
+    passwordClearCount: passwordClearCount ?? this.passwordClearCount,
   );
 
   @override

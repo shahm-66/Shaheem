@@ -30,7 +30,8 @@ const outcome = <T, U>(result: ApiResult<T>, map: (value: T) => U): ReviewOutcom
 
 export function createCaptainRegistrationReviewRepository(api: CaptainRegistrationsApi): CaptainRegistrationReviewPort {
   return {
-    listPending: async () => outcome(await api.list('pending'), (rows) => rows.map((r) => ({ ...r }))),
+    pendingCount: async () => outcome(await api.summary(), (s) => s.pending),
+    listPending: async (page) => outcome(await api.list('pending', page), (p) => ({ ...p, items: p.items.map((r) => ({ ...r })) })),
     decide: async (requestId, decision, idempotencyKey) =>
       outcome(await api.decide(requestId, decision, idempotencyKey), (d) => ({
         requestId: d.requestId,

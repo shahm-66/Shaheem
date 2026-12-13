@@ -7,6 +7,7 @@ import type {
   AdminWriteFailure,
   CopyChange,
   CopyMode,
+  OrderOrigin,
   PricingRowView,
 } from '@/application/adminMerchants';
 import { asOrderStatus, asStoredCategory } from '@/application/merchantPortal';
@@ -51,8 +52,22 @@ export function adminWriteFailureOf(failure: ApiFailure): AdminWriteFailure {
         return { kind: 'key_conflict' };
       case 'method_not_allowed':
         return { kind: 'not_available' };
+      case 'account_has_active_delivery':
+        return { kind: 'active_delivery' };
       case 'account_not_found':
         return { kind: 'not_found' };
+      // R7 external orders: the server's blockers, or the area that is no longer orderable.
+      case 'ordering_unavailable':
+        return { kind: 'ordering_unavailable', blockers: failure.fieldErrors.ordering ?? [], destination: !!first('destinationAreaId') };
+      case 'quote_expired':
+        return { kind: 'quote_expired' };
+      case 'quote_already_used':
+        return { kind: 'quote_used' };
+      // C1 dispatch: the order left the queue, or the Captain failed the server's re-check.
+      case 'order_not_dispatchable':
+        return { kind: 'order_not_dispatchable', status: first('status') ?? null };
+      case 'captain_not_eligible':
+        return { kind: 'captain_not_eligible', reasons: failure.fieldErrors.reasons ?? [] };
     }
   }
   return adminReadFailureOf(failure);
@@ -86,17 +101,20 @@ const rowView = (r: PricingRowDto): PricingRowView => ({
   fee: r.deliveryFeeFils, priceActive: r.priceActive, orderable: r.orderable,
 });
 
+/** Unknown origins read as off-contract (never guessed). */
+const orderOrigin = (o: string): OrderOrigin | null => (o === 'merchant_portal' || o === 'admin_external' ? o : null);
+
 const copyMode = (m: string | null): CopyMode | null => (m === 'fill_missing' || m === 'overwrite' ? m : null);
 const copyChange = (c: string): CopyChange | null => (c === 'new' || c === 'update' || c === 'same' || c === 'kept' ? c : null);
 
 export function createAdminMerchantsRepository(api: AdminMerchantsApi): AdminMerchantsPort {
   return {
-    async directory(query) {
+    async directory(query, signal) {
       const params: Record<string, string> = { page: String(query.page), pageSize: String(query.pageSize) };
       if (query.q?.trim()) params.q = query.q.trim();
       if (query.categoryCode) params.categoryCode = query.categoryCode;
       if (query.status) params.status = query.status;
-      return read(await api.directory(params), (d) => ({ items: d.items.map(merchantView), total: d.total, allMerchants: d.allMerchants, page: d.page, pageSize: d.pageSize }));
+      return read(await api.directory(params, signal), (d) => ({ ...d, items: d.items.map(merchantView) }));
     },
     async merchant(merchantId) {
       return read(await api.merchant(merchantId), merchantView);
@@ -125,14 +143,17 @@ export function createAdminMerchantsRepository(api: AdminMerchantsApi): AdminMer
     async resetPassword(userId, newPassword, key) {
       return written(await api.resetPassword(userId, newPassword, key), (r) => ({ revokedSessions: r.revokedSessions }));
     },
-    async orders(merchantId, page, pageSize) {
-      return read(await api.orders(merchantId, page, pageSize), (p) => {
+    async orders(merchantId, page, pageSize, signal) {
+      return read(await api.orders(merchantId, page, pageSize, signal), (p) => {
         const items = p.items.map((o) => {
           const status = asOrderStatus(o.status);
-          return status ? { orderId: o.orderId, orderNumber: o.orderNumber, status, destinationLabel: o.destinationLabel, fee: o.deliveryFeeFils, createdAt: Date.parse(o.createdAt) } : null;
+          const origin = orderOrigin(o.origin);
+          return status && origin
+            ? { orderId: o.orderId, orderNumber: o.orderNumber, status, destinationLabel: o.destinationLabel, fee: o.deliveryFeeFils, createdAt: Date.parse(o.createdAt), origin }
+            : null;
         });
         if (!items.every((i) => i !== null)) return null;
-        return { items: items as NonNullable<(typeof items)[number]>[], total: p.total, open: p.open, page: p.page, pageSize: p.pageSize };
+        return { ...p, items: items as NonNullable<(typeof items)[number]>[] };
       });
     },
     async categories() {
@@ -144,8 +165,14 @@ export function createAdminMerchantsRepository(api: AdminMerchantsApi): AdminMer
     async areas(governorateId) {
       return read(await api.areas(governorateId), (as) => as.map((a) => ({ areaId: a.areaId, governorateId: a.governorateId, parentAreaId: a.parentAreaId, name: a.nameAr, active: a.isActive })));
     },
-    async pricing(merchantId) {
-      return read(await api.pricing(merchantId), (p) => ({ counters: p.counters, rows: p.rows.map(rowView) }));
+    async summary(merchantId) {
+      return read(await api.summary(merchantId), (s) => ({ merchant: merchantView(s.merchant), pricing: s.pricing }));
+    },
+    async orderableAreas(merchantId, { q, page }, signal) {
+      return read(await api.orderableAreas(merchantId, { ...(q && { q }), page: String(page) }, signal), (p) => p);
+    },
+    async pricingPage(merchantId, { q, filter, page }, signal) {
+      return read(await api.pricingPage(merchantId, { ...(q && { q }), ...(filter && { filter }), page: String(page) }, signal), (p) => ({ ...p, items: p.items.map(rowView) }));
     },
     async setPrice(merchantId, areaId, fee, active, key) {
       return written(await api.setPrice(merchantId, areaId, fee, active, key), rowView);
@@ -158,7 +185,7 @@ export function createAdminMerchantsRepository(api: AdminMerchantsApi): AdminMer
         const planMode = copyMode(p.mode);
         const rows = p.rows.map((r) => {
           const change = copyChange(r.change);
-          return change && { areaId: r.areaId, label: r.label, sourceFee: r.sourceFeeFils, sourceActive: r.sourceActive, targetFee: r.targetFeeFils, targetActive: r.targetActive, change };
+          return change && { areaId: r.areaId, label: r.label, sourceFee: r.sourceFeeFils, sourceActive: r.sourceActive, targetFee: r.targetFeeFils, targetActive: r.targetActive, change, targetOrderable: r.targetOrderable };
         });
         if (!planMode || !rows.every((r) => r)) return null;
         return {
@@ -174,11 +201,30 @@ export function createAdminMerchantsRepository(api: AdminMerchantsApi): AdminMer
         return m && { new: r.new, update: r.updated, same: r.unchanged, kept: r.kept, mode: m };
       });
     },
-    async copyHistory(merchantId) {
-      return read(await api.copyHistory(merchantId), (hs) => hs.map((h) => ({
+    async copyHistory(merchantId, page, signal) {
+      return read(await api.copyHistory(merchantId, page, signal), (p) => ({ ...p, items: p.items.map((h) => ({
         copiedAt: Date.parse(h.copiedAt), sourceMerchantId: h.sourceMerchantId, sourceStoreName: h.sourceStoreName, actorUsername: h.actorUsername,
         counts: { new: h.new, update: h.updated, same: h.unchanged, kept: h.kept }, mode: copyMode(h.mode),
-      })));
+      })) }));
+    },
+    async externalQuote(merchantId, areaId) {
+      return written(await api.externalQuote(merchantId, areaId), (q) => ({
+        quoteId: q.quoteId, areaId: q.destinationAreaId, label: q.destinationLabel, fee: q.deliveryFeeFils, expiresAt: Date.parse(q.expiresAt),
+      }));
+    },
+    async createExternalOrder(draft, key) {
+      const body = {
+        merchantId: draft.merchantId, quoteId: draft.quoteId, destinationAreaId: draft.areaId,
+        destination: { latitude: draft.lat, longitude: draft.lng, addressText: draft.addressText, placeId: draft.placeId },
+        buildingDetails: draft.buildingDetails, customerPhone: draft.customerPhone, deliveryNotes: draft.deliveryNotes, zoneReviewConfirmed: true as const,
+      };
+      return written(await api.createExternalOrder(body, key), (o) => {
+        const status = asOrderStatus(o.status);
+        const dispatchState = o.dispatch.state === 'queued' || o.dispatch.state === 'not_available' ? o.dispatch.state : null;
+        return status && dispatchState && o.origin === 'admin_external'
+          ? { orderId: o.orderId, orderNumber: o.orderNumber, status, destinationLabel: o.destinationLabel, fee: o.deliveryFeeFils, dispatchState }
+          : null;
+      });
     },
   };
 }

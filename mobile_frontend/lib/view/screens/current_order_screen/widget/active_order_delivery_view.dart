@@ -93,6 +93,11 @@ class ActiveOrderDeliveryView extends StatelessWidget {
                 deliveryAreaName: order.deliveryAreaName,
                 deliveryNotes: order.deliveryNotes,
                 deliveryFeeFils: order.deliveryFeeFils,
+                // The active order carries the order number and the goods
+                // total to collect (D-A105, Slice C1).
+                orderNumber: order.orderNumber,
+                goodsAmountFils: order.goodsAmountFils,
+                showGoodsAmount: true,
               ),
               const SizedBox(height: 20),
               AppButton(

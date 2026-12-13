@@ -1,12 +1,15 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Shahm.Modules.Accounts.Domain;
+using Shahm.Modules.Accounts.Features.Merchants;
 using Shahm.Modules.Catalogue.Domain;
 using Shahm.Modules.Identity.Security;
+using Shahm.Modules.Orders.Contracts;
 using Shahm.Modules.Pricing.Domain;
 using Shahm.Platform.Audit;
 using Shahm.Platform.Hosting;
 using Shahm.Platform.Idempotency;
+using Shahm.Platform.Paging;
 using Shahm.Platform.Persistence;
 using Shahm.Platform.Problems;
 
@@ -32,6 +35,22 @@ public sealed record PricingCounters(int Destinations, int ActiveDestinations, i
 
 /// <summary>A Merchant's pricing and coverage over every catalogue destination.</summary>
 public sealed record MerchantPricingView(Guid MerchantId, PricingCounters Counters, IReadOnlyList<PricingRowDto> Rows);
+
+/// <summary>
+/// One page of a Merchant's pricing table (D-A119): ten destinations by label. <see cref="Counters"/> always
+/// covers the whole catalogue; <see cref="Total"/> counts the destinations matching the search and filter.
+/// </summary>
+public sealed record MerchantPricingPage(
+    Guid MerchantId, PricingCounters Counters, IReadOnlyList<PricingRowDto> Items, int Page, int PageSize, int ReturnedCount, int Total);
+
+/// <summary>
+/// What the Admin Merchant drawer loads and refreshes together: the branch and its pricing counters, which
+/// PostgreSQL counts without returning a pricing row. The latest orders stay a separate, bounded read.
+/// </summary>
+public sealed record AdminMerchantSummary(AdminMerchantDto Merchant, PricingCounters Pricing);
+
+/// <summary>An area the external order form can offer for a branch. No fee: the quote is the only fee shown (D-A116).</summary>
+public sealed record OrderableAreaDto(Guid AreaId, string Label);
 
 /// <summary>Result of a coverage change.</summary>
 public sealed record CoverageReceipt(Guid MerchantId, int Added, int Removed, int CoveredCount);
@@ -59,9 +78,12 @@ public sealed record CommitPricingCopyRequest(Guid? SourceMerchantId, string? Pl
 
 /// <summary>
 /// One planned copy row: <c>new</c>, <c>update</c>, <c>same</c>, or <c>kept</c> (fill-missing mode:
-/// the target's different price stays).
+/// the target's different price stays). <see cref="TargetOrderable"/> says whether the destination is
+/// orderable at the target before the copy (active area chain, coverage, active price); it is review
+/// information only and is not part of the plan version.
 /// </summary>
-public sealed record PricingCopyRow(Guid AreaId, string Label, long SourceFeeFils, bool SourceActive, long? TargetFeeFils, bool? TargetActive, string Change);
+public sealed record PricingCopyRow(Guid AreaId, string Label, long SourceFeeFils, bool SourceActive, long? TargetFeeFils, bool? TargetActive, string Change,
+    bool TargetOrderable);
 
 /// <summary>
 /// Preview of a price copy. Coverage is listed for information only and is never changed.
@@ -92,10 +114,10 @@ public sealed record DestinationDto(Guid AreaId, string Label, long DeliveryFeeF
 public sealed record MerchantDestinations(bool OrderingAvailable, IReadOnlyList<string> Blockers, IReadOnlyList<DestinationDto> Destinations);
 
 /// <summary>
-/// A branch's current ordering state. <see cref="Destinations"/> lists every orderable destination even
-/// when a blocker makes ordering unavailable; callers decide whether to expose it.
+/// A branch's current ordering state for one destination. <see cref="Destination"/> is null when the branch
+/// cannot be ordered to there; <see cref="Blockers"/> are the reasons that stop the branch altogether.
 /// </summary>
-internal sealed record OrderingState(bool Available, IReadOnlyList<string> Blockers, IReadOnlyList<DestinationDto> Destinations, MerchantPickupLocation? Pickup);
+internal sealed record OrderingState(bool Available, IReadOnlyList<string> Blockers, DestinationDto? Destination, MerchantPickupLocation? Pickup);
 
 /// <summary>
 /// Per-Merchant prices and coverage (D-A95). Area activity, coverage and price are independent;
@@ -114,7 +136,18 @@ public static class PricingEndpoints
     public static void MapAdmin(RouteGroupBuilder admin)
     {
         var pricing = admin.MapGroup("/merchants/{merchantId}").WithTags("Admin pricing");
-        pricing.MapGet("/pricing", GetPricingAsync).WithName("GetMerchantPricing").Produces<MerchantPricingView>().WithProblems(ReadProblems);
+        pricing.MapGet("/pricing", GetPricingAsync).WithName("GetMerchantPricing")
+            .WithSummary("Every catalogue destination with this branch's coverage and price, unpaged; kept for API clients, no Web page reads it")
+            .Produces<MerchantPricingView>().WithProblems(ReadProblems);
+        pricing.MapGet("/pricing/directory", PricingDirectoryAsync).WithName("ListMerchantPricingDirectory")
+            .WithSummary("One page of this branch's pricing table, ten destinations each, by label (q, filter, page)")
+            .Produces<MerchantPricingPage>().WithProblems(ReadProblems);
+        pricing.MapGet("/summary", SummaryAsync).WithName("GetMerchantSummary")
+            .WithSummary("One branch and its pricing counters, without any pricing row (Merchant drawer)")
+            .Produces<AdminMerchantSummary>().WithProblems(ReadProblems);
+        pricing.MapGet("/orderable-areas", OrderableAreasAsync).WithName("ListMerchantOrderableAreas")
+            .WithSummary("One page of the areas this branch can be ordered to now, ten each, by label (q, page)")
+            .Produces<TablePage<OrderableAreaDto>>().WithProblems(ReadProblems);
         pricing.MapPut("/pricing/{areaId}", SetPriceAsync).WithName("SetMerchantPrice").WithBodyLimit()
             .Produces<PricingRowDto>().WithProblems(WriteProblems);
         pricing.MapPut("/coverage", SetCoverageAsync).WithName("SetMerchantCoverage").WithBodyLimit(64 * 1024)
@@ -124,12 +157,15 @@ public static class PricingEndpoints
         pricing.MapPost("/pricing/copy", CommitCopyAsync).WithName("CommitPricingCopy").WithBodyLimit()
             .Produces<PricingCopyReceipt>().WithProblems([.. WriteProblems, ApiProblems.PreviewOutdated]);
         pricing.MapGet("/pricing/copy-history", CopyHistoryAsync).WithName("ListPricingCopyHistory")
-            .WithSummary("The latest confirmed price copies into this Merchant (limit, default 20, at most 50)")
+            .WithSummary("The latest confirmed price copies into this Merchant (limit, at most and by default ten)")
             .Produces<PricingCopyHistoryEntry[]>().WithProblems(ReadProblems);
+        pricing.MapGet("/pricing/copy-history/directory", CopyHistoryDirectoryAsync).WithName("ListPricingCopyHistoryDirectory")
+            .WithSummary("One page of the confirmed price copies into this Merchant, ten rows each, newest first (page)")
+            .Produces<TablePage<PricingCopyHistoryEntry>>().WithProblems(ReadProblems);
     }
 
     /// <summary>Largest copy history read.</summary>
-    public const int MaxHistory = 50;
+    public const int MaxHistory = TablePaging.PageSize;
 
     /// <summary>Maps the Merchant destinations read.</summary>
     public static void MapMerchant(RouteGroupBuilder merchant) =>
@@ -148,20 +184,122 @@ public static class PricingEndpoints
         return TypedResults.Ok(new MerchantPricingView(id, counters, rows));
     }
 
+    private static async Task<IResult> PricingDirectoryAsync(string merchantId, HttpContext http, ShahmDbContext db, CancellationToken ct,
+        string? q = null, string? filter = null, string? page = null)
+    {
+        if (RequestHelpers.ParseId(merchantId, "merchantId", http, out var id) is { } invalid) return invalid;
+        var errors = new Dictionary<string, string[]>();
+        var pageNumber = TablePaging.ParsePage(page, errors);
+        var search = RequestHelpers.Clean(q);
+        if (search is { Length: > 100 }) errors["q"] = ["q_too_long"];
+        var all = PricingRows(db, id);
+        var source = all;
+        switch (filter)
+        {
+            case null or "": break;
+            case "covered": source = source.Where(r => r.Covered); break;
+            case "uncovered": source = source.Where(r => !r.Covered); break;
+            case "priced": source = source.Where(r => r.PriceActive == true); break;
+            case "unpriced": source = source.Where(r => r.PriceActive != true); break;
+            case "orderable": source = source.Where(r => r.Orderable); break;
+            default: errors["filter"] = ["filter_invalid"]; break;
+        }
+        if (errors.Count > 0) return ApiProblems.Result(ApiProblems.ValidationFailed, http, errors);
+        if (!await db.Set<Merchant>().AnyAsync(m => m.Id == id, ct)) return ApiProblems.Result(ApiProblems.NotFound, http);
+
+        if (search is not null)
+        {
+            var pattern = TablePaging.Contains(search);
+            source = source.Where(r => EF.Functions.ILike(r.Label, pattern, "\\"));
+        }
+        var counters = await CountersAsync(all, ct);
+        var total = search is null && string.IsNullOrEmpty(filter) ? counters.Destinations : await source.CountAsync(ct);
+        // Collation "C" is the code-point order the full list uses, so both reads agree.
+        var rows = await source.OrderBy(r => EF.Functions.Collate(r.Label, "C")).ThenBy(r => r.AreaId)
+            .Skip(TablePaging.Offset(pageNumber)).Take(TablePaging.PageSize).ToListAsync(ct);
+        return TypedResults.Ok(new MerchantPricingPage(id, counters, [.. rows.Select(ToDto)], pageNumber, TablePaging.PageSize, rows.Count, total));
+    }
+
+    /// <summary>The unified counters, counted by PostgreSQL: one row comes back however large the catalogue is.</summary>
+    private static async Task<PricingCounters> CountersAsync(IQueryable<PricingRow> rows, CancellationToken ct) =>
+        await rows.GroupBy(_ => 1).Select(g => new PricingCounters(g.Count(), g.Count(r => r.AreaActive), g.Count(r => r.Covered),
+            g.Count(r => r.PriceActive == true), g.Count(r => r.Orderable))).SingleOrDefaultAsync(ct) ?? new PricingCounters(0, 0, 0, 0, 0);
+
+    private static async Task<IResult> SummaryAsync(string merchantId, HttpContext http, ShahmDbContext db, IMerchantOrderReader orders, CancellationToken ct)
+    {
+        if (RequestHelpers.ParseId(merchantId, "merchantId", http, out var id) is { } invalid) return invalid;
+        var merchant = await MerchantViews.SingleOrDefaultAsync(db, orders, db.Set<Merchant>().AsNoTracking().Where(m => m.Id == id), ct);
+        if (merchant is null) return ApiProblems.Result(ApiProblems.NotFound, http);
+        return TypedResults.Ok(new AdminMerchantSummary(merchant, await CountersAsync(PricingRows(db, id), ct)));
+    }
+
+    /// <summary>
+    /// The branch, orderable and search filters all run before the page is cut, so every eligible area is
+    /// reachable by paging or searching. The answer offers areas only; the quote checks the branch and the
+    /// area again and sets the fee.
+    /// </summary>
+    private static async Task<IResult> OrderableAreasAsync(string merchantId, HttpContext http, ShahmDbContext db, CancellationToken ct, string? q = null, string? page = null)
+    {
+        if (RequestHelpers.ParseId(merchantId, "merchantId", http, out var id) is { } invalid) return invalid;
+        var errors = new Dictionary<string, string[]>();
+        var pageNumber = TablePaging.ParsePage(page, errors);
+        var search = RequestHelpers.Clean(q);
+        if (search is { Length: > 100 }) errors["q"] = ["q_too_long"];
+        if (errors.Count > 0) return ApiProblems.Result(ApiProblems.ValidationFailed, http, errors);
+        if (!await db.Set<Merchant>().AnyAsync(m => m.Id == id, ct)) return ApiProblems.Result(ApiProblems.NotFound, http);
+
+        var areas = PricingRows(db, id).Where(r => r.Orderable);
+        if (search is not null)
+        {
+            var pattern = TablePaging.Contains(search);
+            areas = areas.Where(r => EF.Functions.ILike(r.Label, pattern, "\\"));
+        }
+        var total = await areas.CountAsync(ct);
+        var items = await areas.OrderBy(r => EF.Functions.Collate(r.Label, "C")).ThenBy(r => r.AreaId)
+            .Skip(TablePaging.Offset(pageNumber)).Take(TablePaging.PageSize)
+            .Select(r => new OrderableAreaDto(r.AreaId, r.Label)).ToListAsync(ct);
+        return TypedResults.Ok(TablePaging.Of(items, pageNumber, total));
+    }
+
     /// <summary>Every catalogue destination with this Merchant's coverage and price, ordered by label.</summary>
     private static async Task<List<PricingRowDto>> RowsAsync(ShahmDbContext db, Guid merchantId, CancellationToken ct)
     {
-        var areas = await Destinations(db).ToListAsync(ct);
-        var covered = (await db.Set<MerchantAreaCoverage>().Where(c => c.MerchantId == merchantId).Select(c => c.AreaId).ToListAsync(ct)).ToHashSet();
-        var prices = await db.Set<MerchantAreaPrice>().AsNoTracking().Where(p => p.MerchantId == merchantId).ToDictionaryAsync(p => p.AreaId, ct);
-        return [.. areas.Select(a =>
-        {
-            prices.TryGetValue(a.AreaId, out var price);
-            var isCovered = covered.Contains(a.AreaId);
-            var orderable = a.ChainActive && isCovered && price is { IsActive: true, DeliveryFeeFils: > 0 };
-            return new PricingRowDto(a.AreaId, a.GovernorateId, a.ParentAreaId, a.Label, a.ChainActive, isCovered, price?.DeliveryFeeFils, price?.IsActive, orderable);
-        }).OrderBy(r => r.Label, StringComparer.Ordinal)];
+        var rows = await PricingRows(db, merchantId).ToListAsync(ct);
+        return [.. rows.Select(ToDto).OrderBy(r => r.Label, StringComparer.Ordinal)];
     }
+
+    /// <summary>A pricing row inside the query; member-initialized so EF can filter, count and sort on it.</summary>
+    private sealed class PricingRow
+    {
+        public Guid AreaId { get; init; }
+        public Guid GovernorateId { get; init; }
+        public Guid? ParentAreaId { get; init; }
+        public string Label { get; init; } = "";
+        public bool AreaActive { get; init; }
+        public bool Covered { get; init; }
+        public long? DeliveryFeeFils { get; init; }
+        public bool? PriceActive { get; init; }
+        public bool Orderable { get; init; }
+    }
+
+    private static PricingRowDto ToDto(PricingRow r) =>
+        new(r.AreaId, r.GovernorateId, r.ParentAreaId, r.Label, r.AreaActive, r.Covered, r.DeliveryFeeFils, r.PriceActive, r.Orderable);
+
+    /// <summary>
+    /// The one query behind the pricing table, the option lists and order eligibility: an area is orderable
+    /// only with an active area chain, coverage and an active positive price (D-A95).
+    /// </summary>
+    private static IQueryable<PricingRow> PricingRows(ShahmDbContext db, Guid merchantId) =>
+        from d in Destinations(db)
+        join p in db.Set<MerchantAreaPrice>().AsNoTracking().Where(p => p.MerchantId == merchantId) on d.AreaId equals p.AreaId into prices
+        from p in prices.DefaultIfEmpty()
+        let covered = db.Set<MerchantAreaCoverage>().Any(c => c.MerchantId == merchantId && c.AreaId == d.AreaId)
+        select new PricingRow
+        {
+            AreaId = d.AreaId, GovernorateId = d.GovernorateId, ParentAreaId = d.ParentAreaId, Label = d.Label, AreaActive = d.ChainActive,
+            Covered = covered, DeliveryFeeFils = p == null ? null : p.DeliveryFeeFils, PriceActive = p == null ? null : p.IsActive,
+            Orderable = d.ChainActive && covered && p != null && p.IsActive && p.DeliveryFeeFils > 0,
+        };
 
     /// <summary>
     /// A destination with its display label and whether the area, its parent and its governorate are
@@ -201,27 +339,43 @@ public static class PricingEndpoints
         var userId = http.Current().UserId;
         var merchant = await db.Set<Merchant>().AsNoTracking().SingleOrDefaultAsync(m => m.UserId == userId, ct);
         if (merchant is null) return ApiProblems.Result(ApiProblems.NotFound, http);
-        var state = await EvaluateOrderingAsync(db, merchant, ct);
-        return TypedResults.Ok(new MerchantDestinations(state.Available, state.Blockers, state.Available ? state.Destinations : []));
+        var (blockers, _) = await BranchBlockersAsync(db, merchant, ct);
+        // The printable list: every orderable destination, in the same order as the pricing lists.
+        var rows = await PricingRows(db, merchant.Id).Where(r => r.Orderable).ToListAsync(ct);
+        if (rows.Count == 0) blockers.Add(NoOrderableDestination);
+        return TypedResults.Ok(new MerchantDestinations(blockers.Count == 0, blockers, blockers.Count > 0 ? []
+            : [.. rows.OrderBy(r => r.Label, StringComparer.Ordinal).Select(ToDestination)]));
     }
 
-    /// <summary>
-    /// The single eligibility rule for a Merchant branch, shared by the destinations read and order
-    /// creation (quotes and submissions): commercial activity, an active pickup point, and destinations
-    /// with an active area chain, coverage and an active positive price. Blockers are computed, never stored.
-    /// </summary>
-    internal static async Task<OrderingState> EvaluateOrderingAsync(ShahmDbContext db, Merchant merchant, CancellationToken ct)
+    /// <summary>Blocker of a branch that no destination can be ordered to.</summary>
+    private const string NoOrderableDestination = "no_orderable_destination";
+
+    private static DestinationDto ToDestination(PricingRow r) => new(r.AreaId, r.Label, r.DeliveryFeeFils!.Value);
+
+    /// <summary>The blockers of the branch itself (commercial activity, then the pickup point), and its pickup point.</summary>
+    private static async Task<(List<string> Blockers, MerchantPickupLocation? Pickup)> BranchBlockersAsync(ShahmDbContext db, Merchant merchant, CancellationToken ct)
     {
         var blockers = new List<string>();
         if (!merchant.IsActive) blockers.Add("merchant_inactive");
         var pickup = await db.Set<MerchantPickupLocation>().AsNoTracking().SingleOrDefaultAsync(p => p.MerchantId == merchant.Id, ct);
         if (pickup is null) blockers.Add("pickup_missing");
         else if (!pickup.IsActive) blockers.Add("pickup_inactive");
+        return (blockers, pickup);
+    }
 
-        var rows = await RowsAsync(db, merchant.Id, ct);
-        var destinations = rows.Where(r => r.Orderable).Select(r => new DestinationDto(r.AreaId, r.Label, r.DeliveryFeeFils!.Value)).ToList();
-        if (destinations.Count == 0) blockers.Add("no_orderable_destination");
-        return new OrderingState(blockers.Count == 0, blockers, destinations, pickup);
+    /// <summary>
+    /// Whether <paramref name="merchant"/> can be ordered to <paramref name="areaId"/> now, for quotes and order
+    /// creation. It is the rule of the destinations read (the same <c>Orderable</c> predicate and blockers,
+    /// computed and never stored), but reads only that area. Only when the area is not orderable does a
+    /// separate existence check tell "this area" apart from "no area at all".
+    /// </summary>
+    internal static async Task<OrderingState> EvaluateOrderingAsync(ShahmDbContext db, Merchant merchant, Guid areaId, CancellationToken ct)
+    {
+        var (blockers, pickup) = await BranchBlockersAsync(db, merchant, ct);
+        var orderable = PricingRows(db, merchant.Id).Where(r => r.Orderable);
+        var row = await orderable.SingleOrDefaultAsync(r => r.AreaId == areaId, ct);
+        if (row is null && !await orderable.AnyAsync(ct)) blockers.Add(NoOrderableDestination);
+        return new OrderingState(blockers.Count == 0, blockers, row is null ? null : ToDestination(row), pickup);
     }
 
     // ---- Price and coverage commands ------------------------------------------------------------
@@ -259,8 +413,8 @@ public static class PricingEndpoints
                 price.UpdatedByUserId = actor.UserId;
                 await db.SaveChangesAsync(ct);
             }
-            var row = (await RowsAsync(db, mid, ct)).Single(r => r.AreaId == aid);
-            return new CommandSuccess(StatusCodes.Status200OK, row);
+            var row = await PricingRows(db, mid).SingleAsync(r => r.AreaId == aid, ct);
+            return new CommandSuccess(StatusCodes.Status200OK, ToDto(row));
         });
     }
 
@@ -402,7 +556,9 @@ public static class PricingEndpoints
     /// </summary>
     private static async Task<PricingCopyPlan> CopyPlanAsync(ShahmDbContext db, Guid source, Guid target, string mode, CancellationToken ct)
     {
-        var labels = await Destinations(db).ToDictionaryAsync(d => d.AreaId, d => d.Label, ct);
+        // Only the destinations the source prices: their labels and whether the target takes orders there today.
+        var areas = await PricingRows(db, target).Where(r => db.Set<MerchantAreaPrice>().Any(p => p.MerchantId == source && p.AreaId == r.AreaId))
+            .Select(r => new { r.AreaId, r.Label, r.Orderable }).ToDictionaryAsync(r => r.AreaId, ct);
         var prices = await db.Set<MerchantAreaPrice>().AsNoTracking().Where(p => p.MerchantId == source || p.MerchantId == target).ToListAsync(ct);
         var targetByArea = prices.Where(p => p.MerchantId == target).ToDictionary(p => p.AreaId);
         var rows = prices.Where(p => p.MerchantId == source).Select(s =>
@@ -411,7 +567,8 @@ public static class PricingEndpoints
             var change = t is null ? "new"
                 : t.DeliveryFeeFils == s.DeliveryFeeFils && t.IsActive == s.IsActive ? "same"
                 : mode == PricingCopyModes.FillMissing ? "kept" : "update";
-            return new PricingCopyRow(s.AreaId, labels.GetValueOrDefault(s.AreaId, ""), s.DeliveryFeeFils, s.IsActive, t?.DeliveryFeeFils, t?.IsActive, change);
+            var area = areas.GetValueOrDefault(s.AreaId);
+            return new PricingCopyRow(s.AreaId, area?.Label ?? "", s.DeliveryFeeFils, s.IsActive, t?.DeliveryFeeFils, t?.IsActive, change, area?.Orderable ?? false);
         }).OrderBy(r => r.Label, StringComparer.Ordinal).ToList();
         var lines = prices.Select(p => $"{p.MerchantId:N}|{p.AreaId:N}|{p.DeliveryFeeFils}|{p.IsActive}");
         // The original version string is kept for overwrite, so a pre-mode preview still confirms.
@@ -423,28 +580,48 @@ public static class PricingEndpoints
     private static async Task<IResult> CopyHistoryAsync(string merchantId, HttpContext http, ShahmDbContext db, CancellationToken ct, string? limit = null)
     {
         if (RequestHelpers.ParseId(merchantId, "merchantId", http, out var id) is { } invalid) return invalid;
-        var take = 20;
+        var take = MaxHistory;
         if (!string.IsNullOrWhiteSpace(limit) && (!int.TryParse(limit, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out take) || take < 1 || take > MaxHistory))
             return ApiProblems.Result(ApiProblems.ValidationFailed, http, new Dictionary<string, string[]> { ["limit"] = ["limit_invalid"] });
         if (!await db.Set<Merchant>().AnyAsync(m => m.Id == id, ct)) return ApiProblems.Result(ApiProblems.NotFound, http);
 
-        var resourceId = id.ToString("D");
-        var events = await (from e in db.Set<AuditEvent>().AsNoTracking()
-                            where e.EventType == AuditTypes.PricesCopied && e.Outcome == AuditTypes.Success
-                                && e.ResourceType == "merchant" && e.ResourceId == resourceId
-                            orderby e.OccurredAt descending, e.Id
-                            select new { e.OccurredAt, e.ActorUserId, e.Changes }).Take(take).ToListAsync(ct);
+        return TypedResults.Ok(await CopyEntriesAsync(db, CopyEvents(db, id), 0, take, ct));
+    }
+
+    private static async Task<IResult> CopyHistoryDirectoryAsync(string merchantId, HttpContext http, ShahmDbContext db, CancellationToken ct, string? page = null)
+    {
+        if (RequestHelpers.ParseId(merchantId, "merchantId", http, out var id) is { } invalid) return invalid;
+        var errors = new Dictionary<string, string[]>();
+        var pageNumber = TablePaging.ParsePage(page, errors);
+        if (errors.Count > 0) return ApiProblems.Result(ApiProblems.ValidationFailed, http, errors);
+        if (!await db.Set<Merchant>().AnyAsync(m => m.Id == id, ct)) return ApiProblems.Result(ApiProblems.NotFound, http);
+        var events = CopyEvents(db, id);
+        var total = await events.CountAsync(ct);
+        return TypedResults.Ok(TablePaging.Of(await CopyEntriesAsync(db, events, TablePaging.Offset(pageNumber), TablePaging.PageSize, ct), pageNumber, total));
+    }
+
+    private static IQueryable<AuditEvent> CopyEvents(ShahmDbContext db, Guid merchantId)
+    {
+        var resourceId = merchantId.ToString("D");
+        return db.Set<AuditEvent>().AsNoTracking().Where(e => e.EventType == AuditTypes.PricesCopied && e.Outcome == AuditTypes.Success
+            && e.ResourceType == "merchant" && e.ResourceId == resourceId);
+    }
+
+    private static async Task<IReadOnlyList<PricingCopyHistoryEntry>> CopyEntriesAsync(ShahmDbContext db, IQueryable<AuditEvent> source, int skip, int take, CancellationToken ct)
+    {
+        var events = await source.OrderByDescending(e => e.OccurredAt).ThenBy(e => e.Id)
+            .Skip(skip).Take(take).Select(e => new { e.OccurredAt, e.ActorUserId, e.Changes }).ToListAsync(ct);
 
         var parsed = events.Select(e => (e.OccurredAt, e.ActorUserId, Copy: CopyChanges.Read(e.Changes))).ToList();
         var sourceIds = parsed.Select(p => p.Copy.SourceMerchantId).OfType<Guid>().Distinct().ToArray();
         var actorIds = parsed.Select(p => p.ActorUserId).OfType<Guid>().Distinct().ToArray();
         var names = await db.Set<Merchant>().AsNoTracking().Where(m => sourceIds.Contains(m.Id)).ToDictionaryAsync(m => m.Id, m => m.StoreName, ct);
         var actors = await db.Users.AsNoTracking().Where(u => actorIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.UserName, ct);
-        return TypedResults.Ok(parsed.Select(p => new PricingCopyHistoryEntry(
+        return [.. parsed.Select(p => new PricingCopyHistoryEntry(
             p.OccurredAt, p.Copy.SourceMerchantId,
             p.Copy.SourceMerchantId is { } sid ? names.GetValueOrDefault(sid) : null,
             p.ActorUserId is { } aid ? actors.GetValueOrDefault(aid) : null,
-            p.Copy.New, p.Copy.Updated, p.Copy.Unchanged, p.Copy.Mode, p.Copy.Kept)).ToArray());
+            p.Copy.New, p.Copy.Updated, p.Copy.Unchanged, p.Copy.Mode, p.Copy.Kept))];
     }
 
     /// <summary>

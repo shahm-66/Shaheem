@@ -13,12 +13,16 @@ using Shahm.Platform.Problems;
 
 namespace Shahm.Modules.Accounts.Features.CreateCaptain;
 
-public sealed record CreateCaptainRequest(string? Username, string? Password, string? FullName, string? PhoneNumber);
+public sealed record CreateCaptainRequest(string? Username, string? Password, string? FullName, string? PhoneNumber)
+{
+    /// <summary>Records print every property by default; a password must never reach a log that way.</summary>
+    public override string ToString() => nameof(CreateCaptainRequest);
+}
 
 /// <summary>Admin view of a Captain. Never includes password data or Admin notes.</summary>
 public sealed record AdminCaptainDto(
     Guid UserId, string Username, string FullName, string PhoneNumber, bool IsActive, bool IsAvailable,
-    long WalletBalanceFils, string WalletBalanceFilsExact, bool WalletAllowsNewWork, decimal? Rating, DateTimeOffset? RatedAt, DateTimeOffset CreatedAt);
+    long WalletBalanceFils, string WalletBalanceFilsExact, bool WalletAllowsNewWork, decimal? Rating, DateTimeOffset? RatedAt, DateTimeOffset CreatedAt, string CaptainNumber);
 
 /// <summary>
 /// <c>POST /api/v1/admin/captains</c>: one transaction creates the identity, Captain role, profile,
@@ -62,14 +66,15 @@ public static class CreateCaptainEndpoint
             if (failure is not null) return failure;
 
             var now = identity!.CreatedAt;
-            db.Set<Captain>().Add(new Captain { UserId = identity.UserId, PhoneNumber = phone!, CreatedAt = now, UpdatedAt = now });
+            var captain = new Captain { UserId = identity.UserId, PhoneNumber = phone!, CreatedAt = now, UpdatedAt = now };
+            db.Add(captain);
             await wallets.ProvisionAsync(identity.UserId, now, ct);
             await availability.ProvisionAsync(identity.UserId, actor.UserId, now, ct);
             audit.Add(AuditTypes.AccountCreated, AuditTypes.Success, actor: actor.UserId, subject: identity.UserId, session: actor.SessionId,
                 resourceType: "captain", resourceId: identity.UserId.ToString("D"));
             await db.SaveChangesAsync(ct);
 
-            var dto = new AdminCaptainDto(identity.UserId, identity.Username, fullName, phone!, true, false, 0, "0", CaptainWalletRules.AllowsNewWork(0), null, null, now);
+            var dto = new AdminCaptainDto(identity.UserId, identity.Username, fullName, phone!, true, false, 0, "0", CaptainWalletRules.AllowsNewWork(0), null, null, now, CaptainNumbers.Format(captain.CaptainNumber));
             return new CommandSuccess(StatusCodes.Status201Created, dto, $"/api/v1/admin/captains/{identity.UserId:D}");
         });
     }

@@ -7,6 +7,8 @@
  * `infrastructure/shahmApi.ts` and is wired in the composition root `app/backend.ts`.
  */
 
+import type { TablePage } from './tablePage';
+
 export type CaptainRegistrationStatus = 'pending' | 'approved' | 'rejected';
 export type RegistrationDecision = 'approve' | 'reject';
 
@@ -53,8 +55,10 @@ export type ReviewOutcome<T> = { ok: true; value: T } | { ok: false; failure: Re
 
 /** What the review screen needs from the backend. Server authorization applies to every call. */
 export interface CaptainRegistrationReviewPort {
-  /** The pending queue, oldest first, as the server reports it now. */
-  listPending(): Promise<ReviewOutcome<CaptainRegistrationRow[]>>;
+  /** How many requests wait for a decision: the count alone, without any applicant (dashboard). */
+  pendingCount(): Promise<ReviewOutcome<number>>;
+  /** One page (ten rows) of the pending queue, oldest first; `total` counts every pending request. */
+  listPending(page: number): Promise<ReviewOutcome<TablePage<CaptainRegistrationRow>>>;
   /**
    * Records a decision. `idempotencyKey` must be reused when the same decision is retried after
    * a network failure, so a lost response never decides twice.

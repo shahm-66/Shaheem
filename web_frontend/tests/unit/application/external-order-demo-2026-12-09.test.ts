@@ -66,7 +66,8 @@ describe('demo external captain request', () => {
       [{ destination: null }, 'destination_point_invalid'],
       [{ destination: { position: { lat: 0, lng: 0 }, address: 'x', placeId: null } }, 'destination_point_invalid'],
       [{ destination: { position: POINT, address: '', placeId: null }, buildingDetails: '  ' }, 'destination_address_invalid'],
-      [{ buildingDetails: 'x'.repeat(480) }, 'destination_address_invalid'],
+      // D-A116: the 20-character address + 481 = 501 stored characters (the «، » separator is not counted).
+      [{ buildingDetails: 'x'.repeat(481) }, 'destination_address_invalid'],
       [{ areaId: '' }, 'no_area'],
       [{ zoneConfirmed: false }, 'zone_review_required'],
       [{ customerPhone: '0812345678' }, 'customer_phone_invalid'],
@@ -80,6 +81,11 @@ describe('demo external captain request', () => {
     }
     expect(failureOf(s.state().createExternalOrder('missing', input()))).toBe('اختر التاجر.');
     expect(s.state().orders).toHaveLength(before);
+  });
+
+  it('accepts address plus building details of exactly 500 stored characters (D-A116)', () => {
+    const s = newStore();
+    expect(s.state().createExternalOrder('m-sanabel', input({ buildingDetails: 'x'.repeat(480) })).ok).toBe(true);
   });
 
   it('refuses an uncovered or unpriced area and a stopped branch', () => {

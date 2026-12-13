@@ -34,15 +34,16 @@ export const isLegacyMerchantCategory = (v: unknown): v is LegacyMerchantCategor
 export type StoredMerchantCategory = MerchantCategory | LegacyMerchantCategory | null;
 
 /**
- * Demo login credentials set by Admin. Stored in plain text for the prototype
- * only — production uses a real authentication provider (SRS §13.3).
+ * Demo login identity. The saved record never holds a password (D-A118): `credentialRef` is a random
+ * id pointing at the value kept in memory by `application/demoCredentials.ts`. Absent = no typed
+ * password works for this account. Production uses a real authentication provider (SRS §13.3).
  */
-export interface DemoCredentials {
+export interface DemoLogin {
   username: string;
-  password: string;
+  credentialRef?: string;
 }
 
-export interface Merchant extends DemoCredentials {
+export interface Merchant extends DemoLogin {
   id: ID;
   businessName: string;
   /** null = never categorised («غير مصنّف»); a legacy code = needs reclassification («فئة سابقة»). */
@@ -80,8 +81,10 @@ export interface CaptainLocation {
   activeOrderId?: ID;
 }
 
-export interface Captain extends DemoCredentials {
+export interface Captain extends DemoLogin {
   id: ID;
+  /** «رقم الكابتن»: issued once when the account is created and never changed or reused (D-A120). */
+  captainNumber: number;
   fullName: string;
   phone: string;
   status: AccountStatus;
@@ -225,14 +228,12 @@ export interface StatusHistoryEntry {
 /**
  * Demo stand-in for a Captain registration request sent from the Captain app (D-A103; demo parity,
  * D-A115). Approval creates the Captain account; rejection creates nothing. The live screen reads the
- * real queue from the server instead. The password is the applicant's and is never shown.
+ * real queue from the server instead. The applicant's password is never shown or saved.
  */
-export interface DemoCaptainRegistration {
+export interface DemoCaptainRegistration extends DemoLogin {
   id: ID;
   fullName: string;
   phone: string;
-  username: string;
-  password: string;
   status: 'pending' | 'approved' | 'rejected';
   submittedAt: number;
   decidedAt?: number;

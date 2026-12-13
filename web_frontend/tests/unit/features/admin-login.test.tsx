@@ -14,7 +14,7 @@ import type { CaptainRegistrationReviewPort, CaptainRegistrationRow } from '@/ap
 import { AppRoutes } from '@/app/App';
 import { API_NOT_CONFIGURED, SESSION_EXPIRED, adminSignInMessage, clearAdminSignOut } from '@/features/auth/backendSignIn';
 import { SESSION_CHECK_UNAVAILABLE } from '@/shared/components/layout/SessionCheckUnavailable';
-import { ADMIN_USER, MERCHANT_USER, fakeSession, wiring } from './backendFakes';
+import { ADMIN_USER, MERCHANT_USER, fakeSession, wiring, tablePage } from './backendFakes';
 
 vi.mock('@/shared/components/map/BaseMap', () => ({
   BaseMap: ({ label, children }: { label: string; children?: ReactNode }) => <div aria-label={label}>{children}</div>,
@@ -26,7 +26,7 @@ const row = (id: string): CaptainRegistrationRow => ({
 });
 
 function registrations(rows: CaptainRegistrationRow[] = [row('r-1'), row('r-2')]): CaptainRegistrationReviewPort {
-  return { listPending: vi.fn(async () => ({ ok: true as const, value: rows })), decide: vi.fn() };
+  return { pendingCount: vi.fn(async () => ({ ok: true as const, value: rows.length })), listPending: vi.fn(async () => ({ ok: true as const, value: tablePage(rows.slice(0, 10), 1, rows.length) })), decide: vi.fn() };
 }
 
 function Where() {
@@ -144,7 +144,8 @@ describe('the real Admin area (/admin)', () => {
     const nav = within(screen.getByTestId('shell-sidebar')).getByRole('navigation', { name: 'التنقل الرئيسي للإدارة' });
     // «التجار» added 2026-12-08; «محافظ الكباتن» 2026-12-09 (D-A109). D-A112: both Captain pages sit in the collapsed «الكباتن» group.
     // 2026-12-09: «طلب كابتن خارجي» opens the review-only external delivery screen (live route).
-    expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(['لوحة التحكم', 'التجار', 'طلب كابتن خارجي', 'الإعدادات']);
+    // 2026-12-12: «مركز التوزيع» is the live dispatch queue (Slice C1 review fix).
+    expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(['لوحة التحكم', 'التجار', 'مركز التوزيع', 'طلب كابتن خارجي', 'الإعدادات']);
     expect(within(nav).getByRole('link', { name: 'طلب كابتن خارجي' })).toHaveAttribute('href', '/admin/orders/external/new');
     await user.click(within(nav).getByRole('button', { name: 'الكباتن' }));
     await user.click(within(nav).getByRole('link', { name: 'طلبات تسجيل الكباتن' }));
@@ -164,9 +165,28 @@ describe('the real Admin area (/admin)', () => {
     expect(screen.queryByRole('button', { name: 'أدوات العرض' })).not.toBeInTheDocument();
   });
 
-  it('shows 200+ when the server list is at its 200-row cap', async () => {
-    mount('/admin', fakeSession(ADMIN_USER), registrations(Array.from({ length: 200 }, (_, i) => row(`r-${i}`))));
-    expect(await screen.findByRole('link', { name: /بانتظار المراجعة: 200\+/ })).toBeInTheDocument();
+  it('shows the server count and reads no registration row for it', async () => {
+    const port = registrations(Array.from({ length: 200 }, (_, i) => row(`r-${i}`)));
+    mount('/admin', fakeSession(ADMIN_USER), port);
+    expect(await screen.findByRole('link', { name: /بانتظار المراجعة: 200$/ })).toBeInTheDocument();
+    expect(port.pendingCount).toHaveBeenCalledTimes(1);
+    expect(port.listPending).not.toHaveBeenCalled();
+  });
+
+  it('a failed count shows a dash and a retry, never a zero', async () => {
+    const port = registrations([]);
+    vi.mocked(port.pendingCount).mockResolvedValueOnce({ ok: false, failure: { kind: 'network' } });
+    mount('/admin', fakeSession(ADMIN_USER), port);
+    expect(await screen.findByRole('link', { name: /بانتظار المراجعة: —$/ })).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'إعادة المحاولة' }));
+    expect(await screen.findByRole('link', { name: /بانتظار المراجعة: 0$/ })).toBeInTheDocument();
+  });
+
+  it('a refused session on the count returns to /login', async () => {
+    const port = registrations();
+    vi.mocked(port.pendingCount).mockResolvedValueOnce({ ok: false, failure: { kind: 'session' } });
+    mount('/admin', fakeSession(ADMIN_USER), port);
+    await waitFor(() => expect(where()).toBe('/login'));
   });
 
   it('an unauthenticated deep link goes to /login, and signing in returns to it', async () => {
@@ -352,6 +372,7 @@ describe('the demo-to-real boundary (2026-12-07)', () => {
     await userEvent.click(toggle);
     const group = within(nav).getByRole('list', { name: 'الكباتن' });
     expect(within(group).getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+      ['قائمة الكباتن', '/admin/captains'],
       ['طلبات تسجيل الكباتن', '/admin/captain-registrations'],
       ['محافظ الكباتن', '/admin/wallets'],
     ]);

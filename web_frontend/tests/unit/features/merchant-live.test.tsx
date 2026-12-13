@@ -10,7 +10,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { setBackendForTests, type BackendUser } from '@/app/backend';
 import type {
-  DeliveryQuoteView, MerchantAccountView, MerchantDestinationsView, MerchantOrderView, MerchantPortalPort, MerchantReadOutcome, MerchantWriteOutcome,
+  DeliveryQuoteView, MerchantAccountView, MerchantDestinationsView, MerchantOrderGroup, MerchantOrderView, MerchantPortalPort, MerchantReadOutcome, MerchantWriteOutcome,
 } from '@/application/merchantPortal';
 import { formatMoney } from '@/domain/money';
 import { MerchantConnectPage } from '@/features/merchant/live/MerchantConnectPage';
@@ -19,10 +19,12 @@ import { LiveMerchantHome } from '@/features/merchant/live/LiveMerchantHome';
 import { LiveMerchantOrdersPage } from '@/features/merchant/live/LiveMerchantOrdersPage';
 import { LiveMerchantAreasPage } from '@/features/merchant/live/LiveMerchantAreasPage';
 import { LiveMerchantSettingsPage } from '@/features/merchant/live/LiveMerchantSettingsPage';
-import { DISPATCH_NOT_CONNECTED, NO_ACTIVE_DELIVERIES, ORDER_OUTCOME_UNKNOWN, ORDER_OUTCOME_UNKNOWN_NOTICE } from '@/features/merchant/live/messages';
+import {
+  CANCEL_CAPTAIN_ARRIVED, CANCEL_OUTCOME_UNKNOWN, DISPATCH_BY_SHAHM_TEAM, NO_ACTIVE_DELIVERIES, ORDER_OUTCOME_UNKNOWN, ORDER_OUTCOME_UNKNOWN_NOTICE,
+} from '@/features/merchant/live/messages';
 import { toast } from '@/shared/components/toast';
 import { useAppStore } from '@/app/state';
-import { ADMIN_USER, fakeSession, MERCHANT_USER, wiring } from './backendFakes';
+import { ADMIN_USER, fakeSession, MERCHANT_USER, tablePage, wiring } from './backendFakes';
 
 vi.mock('@/shared/components/map/BaseMap', () => ({
   BaseMap: ({ label, children }: { label: string; children?: ReactNode }) => <div aria-label={label}>{children}</div>,
@@ -43,21 +45,38 @@ const quoteFor = (areaId: string, fee: number, quoteId = `q-${areaId}-${fee}`): 
   ({ quoteId, areaId, label: areaId === 'a-3' ? 'عبدون' : 'خلدا › الحي الشرقي', fee, expiresAt: Date.now() + 15 * 60_000 });
 const order = (over: Partial<MerchantOrderView> = {}): MerchantOrderView => ({
   orderId: 'o-1', orderNumber: 'SH-10001', status: 'pending_dispatch', destinationLabel: 'عبدون', customerName: null, customerPhone: null,
-  deliveryNotes: null, fee: 3000, goodsAmount: null, createdAt: Date.parse('2026-12-06T10:00:00Z'), ...over,
+  deliveryNotes: null, fee: 3000, goodsAmount: null, createdAt: Date.parse('2026-12-06T10:00:00Z'), captainFirstName: null, createdByShahmTeam: false, ...over,
 });
+
+const GROUPS: Record<MerchantOrderGroup, MerchantOrderView['status'][]> = {
+  active: ['accepted', 'heading_to_pickup', 'picked_up', 'on_the_way'],
+  waiting: ['pending_dispatch', 'awaiting_captain', 'offered_privately', 'dispatch_expired'],
+};
 
 /** A scripted Merchant port: answers are taken in order, then the defaults repeat. */
 function fakeMerchantPort(
   accounts: Array<MerchantReadOutcome<MerchantAccountView>> = [],
   dest: Array<MerchantReadOutcome<MerchantDestinationsView>> = [],
-  writes: { quotes?: Array<MerchantWriteOutcome<DeliveryQuoteView>>; creates?: Array<MerchantWriteOutcome<MerchantOrderView>>; orders?: Array<MerchantReadOutcome<MerchantOrderView[]>> } = {},
+  writes: {
+    quotes?: Array<MerchantWriteOutcome<DeliveryQuoteView>>;
+    creates?: Array<MerchantWriteOutcome<MerchantOrderView>>;
+    orders?: Array<MerchantReadOutcome<MerchantOrderView[]>>;
+    cancels?: Array<MerchantWriteOutcome<MerchantOrderView>>;
+  } = {},
 ) {
   const port: MerchantPortalPort = {
     account: vi.fn(async () => accounts.shift() ?? ok(account())),
     destinations: vi.fn(async () => dest.shift() ?? ok(destinations())),
     quote: vi.fn(async (areaId: string) => writes.quotes?.shift() ?? ok(quoteFor(areaId, areaId === 'a-3' ? 3000 : 2500))),
     createOrder: vi.fn(async () => writes.creates?.shift() ?? ok(order())),
-    orders: vi.fn(async () => writes.orders?.shift() ?? ok([])),
+    // The home's group reads filter the first scripted list, as the server does; the orders page consumes the script.
+    orders: vi.fn(async ({ group, page }: { group?: MerchantOrderGroup; page: number }) => {
+      const out = (group ? writes.orders?.[0] : writes.orders?.shift()) ?? ok<MerchantOrderView[]>([]);
+      if (!out.ok) return out;
+      const rows = out.value.filter((o) => !group || GROUPS[group].includes(o.status));
+      return ok(tablePage(rows.slice((page - 1) * 10, page * 10), page, rows.length));
+    }),
+    cancelOrder: vi.fn(async () => writes.cancels?.shift() ?? ok(order({ status: 'cancelled', cancelledAt: Date.now() }))),
   };
   return port;
 }
@@ -161,7 +180,7 @@ describe('«طلب كابتن» on the server', () => {
     await user.type(screen.getByLabelText(/رقم هاتف العميل/), '079 111 2223');
     await user.type(screen.getByLabelText(/مجموع الطلب/), '12.350');
     const submit = screen.getByRole('button', { name: `تأكيد طلب كابتن · ${formatMoney(3000)}` });
-    expect(submit).toHaveAccessibleDescription(DISPATCH_NOT_CONNECTED);
+    expect(submit).toHaveAccessibleDescription(DISPATCH_BY_SHAHM_TEAM);
     await user.click(submit);
     const dialog = await screen.findByRole('dialog', { name: 'تأكيد طلب الكابتن' });
     expect(within(dialog).getByText('عبدون')).toBeInTheDocument();
@@ -175,7 +194,8 @@ describe('«طلب كابتن» on the server', () => {
     // Success: the dialog closes, the form resets and the order lists are read again.
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(screen.getByLabelText(/منطقة التوصيل/)).toHaveValue('');
-    expect(port.orders).toHaveBeenCalledTimes(2);
+    // Both home lists (active and waiting) are read twice.
+    expect(port.orders).toHaveBeenCalledTimes(4);
   });
 
   it('blank goods total is omitted and 0 is sent as an explicit zero', async () => {
@@ -328,6 +348,20 @@ describe('«طلب كابتن» on the server', () => {
     expect(screen.getByRole('link', { name: 'عرض كل الطلبات' })).toHaveAttribute('href', '/merchant/live/orders');
   });
 
+  it('the home pages active deliveries and previews five waiting orders with the full count', async () => {
+    const many = (n: number, status: MerchantOrderView['status'], from: number) => Array.from({ length: n }, (_, i) => order({ orderId: `${status}-${i}`, orderNumber: `SH-${from + i}`, status }));
+    const port = fakeMerchantPort([], [], { orders: [ok([...many(11, 'accepted', 100), ...many(7, 'pending_dispatch', 200)])] });
+    mount('/merchant/live', { client: fakeSession(MERCHANT_USER), merchant: port });
+    expect(await screen.findByText('SH-204')).toBeInTheDocument();
+    expect(screen.queryByText('SH-205')).not.toBeInTheDocument();
+    expect(screen.getByText('آخر 5 من 7 طلب بانتظار كابتن.')).toBeInTheDocument();
+    expect(screen.queryByText('SH-110')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'صفحة 2' }));
+    expect(await screen.findByText('SH-110')).toBeInTheDocument();
+    expect(port.orders).toHaveBeenLastCalledWith({ group: 'active', page: 2 }, expect.any(AbortSignal));
+    expect(screen.getByText('SH-204')).toBeInTheDocument();
+  });
+
   it('zero orderable destinations: the server blockers are shown and the form is disabled, the portal stays usable', async () => {
     const port = fakeMerchantPort([], [ok(destinations({ orderingAvailable: false, blockers: ['pickup_missing', 'no_orderable_destination'], destinations: [] }))]);
     mount('/merchant/live', { client: fakeSession(MERCHANT_USER), merchant: port });
@@ -368,6 +402,16 @@ describe('areas, orders and settings', () => {
     expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(2);
   });
 
+  it('«الطلبات» uses numbered server pages (D-A119)', async () => {
+    const list = Array.from({ length: 11 }, (_, i) => order({ orderId: `o-${i}`, orderNumber: `SH-${100 + i}` }));
+    const port = fakeMerchantPort([], [], { orders: [ok(list), ok(list)] });
+    mount('/merchant/live/orders', { client: fakeSession(MERCHANT_USER), merchant: port });
+    expect(await screen.findByText('10 من 11 طلب')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'صفحة 2' }));
+    expect(await screen.findByText('SH-110')).toBeInTheDocument();
+    expect(port.orders).toHaveBeenLastCalledWith({ page: 2 }, expect.any(AbortSignal));
+  });
+
   it('«الطلبات» lists the branch orders with fee and goods amount (0 kept apart from not entered)', async () => {
     const port = fakeMerchantPort([], [], { orders: [ok([order({ goodsAmount: 12350 }), order({ orderId: 'o-2', orderNumber: 'SH-10002', goodsAmount: 0 }), order({ orderId: 'o-3', orderNumber: 'SH-10003' })])] });
     mount('/merchant/live/orders', { client: fakeSession(MERCHANT_USER), merchant: port });
@@ -376,6 +420,52 @@ describe('areas, orders and settings', () => {
     expect(within(items[0]).getByText(formatMoney(12350))).toBeInTheDocument();
     expect(within(items[1]).getByText(formatMoney(0))).toBeInTheDocument();
     expect(within(items[2]).getByText('غير مضاف')).toBeInTheDocument();
+  });
+
+  // Slice C2 (D-A91, D-A96): cancel before the Captain's first arrival; the server decides.
+  it('«الطلبات»: cancel is offered only before arrival, shows the first name only, and re-reads after success', async () => {
+    const port = fakeMerchantPort([], [], {
+      orders: [
+        ok([
+          order({ status: 'accepted', captainFirstName: 'سامي', createdByShahmTeam: true }),
+          order({ orderId: 'o-2', orderNumber: 'SH-10002', status: 'accepted', captainFirstName: 'ليث', pickupArrivedAt: Date.parse('2026-12-06T10:05:00Z') }),
+          order({ orderId: 'o-3', orderNumber: 'SH-10003', status: 'delivered' }),
+        ]),
+        ok([order({ status: 'cancelled', cancelledAt: Date.now() })]),
+      ],
+    });
+    mount('/merchant/live/orders', { client: fakeSession(MERCHANT_USER), merchant: port });
+    await screen.findByText('SH-10001');
+    const items = ['SH-10001', 'SH-10002', 'SH-10003'].map((n) => screen.getByText(n).closest('li')!);
+    expect(within(items[0]).getByText('سامي')).toBeInTheDocument();
+    // R7: an order SHAHM's team created is labelled, and the branch can still cancel it before arrival.
+    expect(within(items[0]).getByText('أنشأه فريق شهم')).toBeInTheDocument();
+    expect(within(items[1]).queryByText('أنشأه فريق شهم')).toBeNull();
+    expect(within(items[1]).getByText('ليث')).toBeInTheDocument();
+    expect(within(items[1]).queryByRole('button', { name: /إلغاء الطلب/ })).toBeNull();
+    expect(within(items[2]).queryByRole('button', { name: /إلغاء الطلب/ })).toBeNull();
+
+    await userEvent.click(within(items[0]).getByRole('button', { name: 'إلغاء الطلب SH-10001' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'تأكيد الإلغاء' }));
+    await waitFor(() => expect(port.orders).toHaveBeenCalledTimes(2));
+    expect(port.cancelOrder).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(port.cancelOrder).mock.calls[0][0]).toBe('o-1');
+  });
+
+  it('cancel: a lost answer keeps the same key for the retry; a refusal shows the server reason', async () => {
+    const port = fakeMerchantPort([], [], {
+      orders: [ok([order({ status: 'offered_privately' })])],
+      cancels: [{ ok: false, failure: { kind: 'network' } }, { ok: false, failure: { kind: 'captain_arrived' } }],
+    });
+    mount('/merchant/live/orders', { client: fakeSession(MERCHANT_USER), merchant: port });
+    await userEvent.click(await screen.findByRole('button', { name: 'إلغاء الطلب SH-10001' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'تأكيد الإلغاء' }));
+    expect(await screen.findByText(CANCEL_OUTCOME_UNKNOWN)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'تأكيد الإلغاء' }));
+    expect(await screen.findByText(CANCEL_CAPTAIN_ARRIVED)).toBeInTheDocument();
+    const keys = vi.mocked(port.cancelOrder).mock.calls.map((c) => c[1]);
+    expect(keys).toHaveLength(2);
+    expect(keys[1]).toBe(keys[0]);
   });
 
   it('«الطلبات»: an empty history and a failed read are different states', async () => {

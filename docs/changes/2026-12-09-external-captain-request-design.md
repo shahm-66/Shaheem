@@ -1,5 +1,7 @@
 # Admin external captain request «طلب كابتن خارجي» — design (D-A114)
 
+The questions and proposal below capture the 2026-12-09 design. Follow the [2026-12-11 approval](2026-12-11-r7-slice-c-decisions.md) for the current contract and the remaining part of D-P59.
+
 - **Date:** 2026-12-09 (Asia/Amman)
 - **Branch:** `merge/yousef-omar` (local, uncommitted; nothing committed or pushed)
 - **Owner:** Yousef. He described «طلب كابتن خارجي» as a new client request that was not in the original scope, and asked for it in the feature folders and in the ERD and class diagram, editing them where needed. He then asked for it in the demo, with every addition going to the demo too (see [Demo version](#demo-version-2026-12-09)).
@@ -32,7 +34,7 @@
 - **API (planned):**
   - `POST /api/v1/admin/merchants/{merchantId}/delivery-quotes`;
   - `POST /api/v1/admin/orders/external`, with `Idempotency-Key` and command `admin.order.external.create`;
-  - the full request, response and errors are in [`API_CONTRACTS.md`](../backend/API_CONTRACTS.md#admin-external-captain-request-d-a114-planned).
+  - the full request, response and errors are in [`API_CONTRACTS.md`](../backend/API_CONTRACTS.md#admin-external-captain-request-d-a114-implemented-locally-2026-12-11).
 - **Database (planned R7 `OrdersAdminExternalR7`, `orders.orders`):**
   - new columns `origin`, `destination_point`, `destination_address_text`, `destination_building_details`, `destination_place_id`, `zone_review_confirmed_at`;
   - checks `ck_orders_origin` and `ck_orders_admin_external_shape`;

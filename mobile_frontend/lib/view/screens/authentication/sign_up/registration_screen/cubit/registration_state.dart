@@ -11,6 +11,11 @@ enum RegistrationFieldError {
   usernameTaken,
   passwordTooShort,
   passwordTooLong,
+  passwordMissingUppercase,
+  passwordMissingLowercase,
+  passwordMissingDigit,
+  passwordMissingUnderscore,
+  passwordInvalidCharacter,
   passwordTooCommon,
   passwordContainsUsername,
 
@@ -42,7 +47,7 @@ class RegistrationState {
     this.fullNameError,
     this.phoneError,
     this.usernameError,
-    this.passwordError,
+    this.passwordErrors = const [],
     this.status = RegistrationSubmitStatus.editing,
     this.failure,
     this.failureCount = 0,
@@ -54,7 +59,10 @@ class RegistrationState {
   final RegistrationFieldError? fullNameError;
   final RegistrationFieldError? phoneError;
   final RegistrationFieldError? usernameError;
-  final RegistrationFieldError? passwordError;
+
+  /// Every password rule that failed, so the applicant fixes them together.
+  /// Codes only, never the value.
+  final List<RegistrationFieldError> passwordErrors;
   final RegistrationSubmitStatus status;
 
   /// The last message-level failure; [failureCount] grows with each one so
@@ -71,7 +79,7 @@ class RegistrationState {
     RegistrationFieldError? Function()? fullNameError,
     RegistrationFieldError? Function()? phoneError,
     RegistrationFieldError? Function()? usernameError,
-    RegistrationFieldError? Function()? passwordError,
+    List<RegistrationFieldError>? passwordErrors,
     RegistrationSubmitStatus? status,
     RegistrationFailure? Function()? failure,
     int? failureCount,
@@ -82,7 +90,7 @@ class RegistrationState {
     fullNameError: fullNameError != null ? fullNameError() : this.fullNameError,
     phoneError: phoneError != null ? phoneError() : this.phoneError,
     usernameError: usernameError != null ? usernameError() : this.usernameError,
-    passwordError: passwordError != null ? passwordError() : this.passwordError,
+    passwordErrors: passwordErrors ?? this.passwordErrors,
     status: status ?? this.status,
     failure: failure != null ? failure() : this.failure,
     failureCount: failureCount ?? this.failureCount,

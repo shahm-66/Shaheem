@@ -41,6 +41,8 @@ import 'package:responsive_framework/responsive_framework.dart';
 void main() => runApp(const HomeOffersPreviewApp());
 
 /// FICTIONAL sample offers, for this preview only (never fetched data).
+/// Each carries a fictional 20 % commission snapshot, because the shared
+/// acceptance rule (`OfferAcceptPolicy`) keeps Accept off without one.
 const previewSampleOffers = [
   CaptainOrderOffer(
     id: 'preview-1',
@@ -48,6 +50,7 @@ const previewSampleOffers = [
     pickupLabel: 'الشميساني',
     deliveryAreaName: 'تلاع العلي',
     deliveryFeeFils: 2500,
+    commission: OfferCommissionSnapshot(amountFils: 500, rateBasisPoints: 2000),
   ),
   CaptainOrderOffer(
     id: 'preview-2',
@@ -55,12 +58,14 @@ const previewSampleOffers = [
     pickupLabel: 'جبل عمّان، الدوار الثالث، بجانب المكتبة العامة',
     deliveryAreaName: 'دابوق — الحي الغربي قرب المدارس الخاصة',
     deliveryFeeFils: 3000,
+    commission: OfferCommissionSnapshot(amountFils: 600, rateBasisPoints: 2000),
   ),
   CaptainOrderOffer(
     id: 'preview-3',
     merchantName: 'كافيه الزاوية',
     deliveryAreaName: 'الجبيهة',
     deliveryFeeFils: 1500,
+    commission: OfferCommissionSnapshot(amountFils: 300, rateBasisPoints: 2000),
   ),
   CaptainOrderOffer(
     id: 'preview-4',
@@ -68,6 +73,7 @@ const previewSampleOffers = [
     pickupLabel: 'خلدا',
     deliveryAreaName: 'أم السماق',
     deliveryFeeFils: 2000,
+    commission: OfferCommissionSnapshot(amountFils: 400, rateBasisPoints: 2000),
   ),
 ];
 

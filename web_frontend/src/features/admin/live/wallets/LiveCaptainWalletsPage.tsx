@@ -4,6 +4,8 @@ import { useBackend } from '@/app/backend';
 import type { CaptainWalletView, WalletOperationKind } from '@/application/adminCaptainWallets';
 import { formatExactFils } from '@/domain/money';
 import { Badge, Button, Card, DataTable, EmptyState, IconAction, PageHeader, RowActions } from '@/shared/components/ui';
+import { TablePagination } from '@/shared/components/ui/TablePagination';
+import { usePageClamp } from '@/shared/hooks/usePageClamp';
 import { readFailureMessage } from '../merchants/messages';
 import { useAdminRead } from '../merchants/useAdminRead';
 import { LiveWalletOperationDialog } from './LiveWalletOperationDialog';
@@ -15,7 +17,7 @@ const LEGEND = [
 ];
 
 /**
- * Live Captain wallets (`/admin/wallets`, D-A109, 2026-12-09), read from `GET /admin/captains`.
+ * Live Captain wallets (`/admin/wallets`, D-A109, 2026-12-09), read from `GET /admin/captains/directory`.
  * Row actions «شحن المحفظة» and «خصم من المحفظة» (Omar's table actions, D-A109/D-A110) open
  * `LiveWalletOperationDialog`; after a confirmed write the list is re-read from the server. Each balance is the server's exact signed fils text shown with three
  * decimals (legacy values beyond the JavaScript safe range included; an unreadable one shows
@@ -26,8 +28,10 @@ const LEGEND = [
  */
 export function LiveCaptainWalletsPage() {
   const port = useBackend()!.adminCaptainWallets;
-  const read = useAdminRead(() => port.list(), 'captain-wallets');
-  const rows = read.state.status === 'ok' ? read.state.value : null;
+  const [page, setPage] = useState(1);
+  const read = useAdminRead((signal) => port.list(page, signal), `captain-wallets:${page}`, 'captain-wallets');
+  const data = read.state.status === 'ok' ? read.state.value : null;
+  usePageClamp(data, page, setPage);
   const [action, setAction] = useState<{ row: CaptainWalletView; kind: WalletOperationKind } | null>(null);
 
   return (
@@ -37,16 +41,17 @@ export function LiveCaptainWalletsPage() {
         description="الأرصدة كما يسجّلها خادم شهم بالدينار الأردني (ثلاث خانات عشرية). يمكن أن يكون الرصيد سالباً. شرط الرصيد يتحقق عندما يكون الرصيد أعلى من سالب 1.000 د.أ، وهو شرط واحد من شروط استلام الطلبات الجديدة: لا يُسند طلبات ولا يفعّل حساباً. الشحن والخصم يُنفَّذان على الخادم ويُسجَّلان في سجل الحركات."
         actions={<Button variant="outline" icon={<RotateCcw className="h-4 w-4" />} onClick={() => read.reload(true)} disabled={read.state.status === 'loading'}>تحديث</Button>}
       />
-      <Card>
+      <Card aria-busy={(read.busy && !!data) || undefined}>
         {read.state.status === 'loading' && <p role="status" className="px-5 py-10 text-center text-sm text-ink-muted">جارٍ تحميل المحافظ…</p>}
         {read.state.status === 'failed' && (
           <EmptyState icon={<RotateCcw className="h-6 w-6" />} title="تعذّر تحميل المحافظ" description={readFailureMessage(read.state.failure)}
             action={<Button variant="outline" icon={<RotateCcw className="h-4 w-4" />} onClick={() => read.reload()}>إعادة المحاولة</Button>} />
         )}
-        {rows && rows.length === 0 && <EmptyState icon={<Users className="h-6 w-6" />} title="لا يوجد كباتن بعد" />}
-        {rows && rows.length > 0 && (
-          <DataTable headers={HEADERS} actionsLegend={LEGEND} legendTitle="شرح إجراءات المحفظة" minWidth={820}>
-            {rows.map((c) => (
+        {data && data.items.length === 0 && <EmptyState icon={<Users className="h-6 w-6" />} title="لا يوجد كباتن بعد" />}
+        {data && data.items.length > 0 && (
+          <DataTable headers={HEADERS} actionsLegend={LEGEND} legendTitle="شرح إجراءات المحفظة" minWidth={820}
+            toolbar={<span aria-live="polite">{data.returnedCount} من {data.total} محفظة</span>}>
+            {data.items.map((c) => (
               <tr key={c.userId}>
                 <td className="whitespace-nowrap px-4 py-3 font-bold">{c.fullName}</td>
                 <td className="px-4 py-3"><span dir="ltr">{c.username}</span></td>
@@ -72,6 +77,7 @@ export function LiveCaptainWalletsPage() {
             ))}
           </DataTable>
         )}
+        {data && <TablePagination label="صفحات محافظ الكباتن" page={data.page} total={data.total} pageSize={data.pageSize} onPageChange={setPage} />}
       </Card>
       {action && (
         <LiveWalletOperationDialog row={action.row} kind={action.kind} onClose={() => setAction(null)} onApplied={() => read.reload(true)} />

@@ -162,7 +162,9 @@ and its supplement).
 - `failureCount`, so a repeated identical failure toasts again.
 
 **The password is never in the state** (D-A34), and `toString` lists only
-status and errors.
+status and errors. `clearPassword()` drops it after a refusal and before the
+screen opens registration; `passwordClearCount` tells the form to empty its
+field (D-A118). The rules for a new password (D-P53) never run here.
 
 **On success:** it calls `AppSessionCubit.authenticate(user, token)`, then
 emits `success`. The router redirect, not the Cubit, then opens Home. A

@@ -8,10 +8,12 @@ import { createAdminCaptainWalletsRepository } from '@/infrastructure/data/repos
 import type { ApiResult } from '@/infrastructure/data/api/transport';
 
 const dto = (over: Record<string, unknown> = {}) => ({
-  userId: 'c-1', username: 'cap.one', fullName: 'كابتن', phoneNumber: '0791234567', isActive: true, isAvailable: false,
+  userId: 'c-1', captainNumber: 'KP-0001', username: 'cap.one', fullName: 'كابتن', phoneNumber: '0791234567', isActive: true, isAvailable: false,
   walletBalanceFils: -2000, walletBalanceFilsExact: '-2000', walletAllowsNewWork: false, rating: null, ratedAt: null, createdAt: '2026-12-09T10:00:00Z', ...over,
 });
 const answer = (body: unknown): ApiResult => ({ ok: true, status: 200, headers: new Headers(), body });
+
+const page = <T>(items: T[]) => ({ items, total: items.length, returnedCount: items.length, page: 1, pageSize: 10 });
 
 describe('admin captains API module', () => {
   it('takes the exact text for signed, zero and legacy balances beyond the safe range', () => {
@@ -36,27 +38,27 @@ describe('admin captains API module', () => {
   });
 
   it('keeps ordinary rows next to legacy ones, and turns a malformed row or a refusal into a typed failure', async () => {
-    const request = vi.fn(async () => answer([
+    const request = vi.fn(async () => answer(page([
       dto(),
       dto({ userId: 'c-2', walletBalanceFils: 9007199254741000, walletBalanceFilsExact: '9007199254741000', walletAllowsNewWork: true }),
       dto({ userId: 'c-3', walletBalanceFils: -9223372036854775808, walletBalanceFilsExact: '-9223372036854775808' }),
-    ]));
+    ])));
     const repo = createAdminCaptainWalletsRepository(createAdminCaptainsApi({ request }));
-    expect(await repo.list()).toEqual({ ok: true, value: [
+    expect(await repo.list(1)).toEqual({ ok: true, value: page([
       { userId: 'c-1', username: 'cap.one', fullName: 'كابتن', phone: '0791234567', active: true, available: false, balanceExact: '-2000', allowsNewWork: false },
       expect.objectContaining({ userId: 'c-2', balanceExact: '9007199254741000', allowsNewWork: true }),
       expect.objectContaining({ userId: 'c-3', balanceExact: '-9223372036854775808', allowsNewWork: false }),
-    ] });
-    expect(request).toHaveBeenCalledWith('/admin/captains');
+    ]) });
+    expect(request).toHaveBeenCalledWith('/admin/captains/directory', { query: { page: '1' } });
 
-    const malformed = createAdminCaptainWalletsRepository(createAdminCaptainsApi({ request: vi.fn(async () => answer([dto(), dto({ walletAllowsNewWork: null })])) }));
-    expect(await malformed.list()).toEqual({ ok: false, failure: { kind: 'unexpected' } });
+    const malformed = createAdminCaptainWalletsRepository(createAdminCaptainsApi({ request: vi.fn(async () => answer(page([dto(), dto({ walletAllowsNewWork: null })]))) }));
+    expect(await malformed.list(1)).toEqual({ ok: false, failure: { kind: 'unexpected' } });
     const notArray = createAdminCaptainWalletsRepository(createAdminCaptainsApi({ request: vi.fn(async () => answer({ items: [] })) }));
-    expect(await notArray.list()).toEqual({ ok: false, failure: { kind: 'unexpected' } });
+    expect(await notArray.list(1)).toEqual({ ok: false, failure: { kind: 'unexpected' } });
     const forbidden = createAdminCaptainWalletsRepository(createAdminCaptainsApi({
       request: vi.fn(async (): Promise<ApiResult> => ({ ok: false, failure: { kind: 'problem', status: 403, code: 'forbidden', fieldErrors: {}, traceId: null, retryAfterSeconds: null } })),
     }));
-    expect(await forbidden.list()).toEqual({ ok: false, failure: { kind: 'forbidden' } });
+    expect(await forbidden.list(1)).toEqual({ ok: false, failure: { kind: 'forbidden' } });
   });
 });
 

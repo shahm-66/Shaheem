@@ -19,6 +19,11 @@ part 'login_state.dart';
 /// On success it publishes the user through the session's attempt-token
 /// API (the same path startup uses). The router then leaves Login because
 /// the session became authenticated — the Cubit itself never navigates.
+///
+/// The password is dropped once the server has answered about it (signed
+/// in, refused or blocked) and when the Cubit closes; it is kept only when
+/// nothing was decided (offline, throttled, outage), so a retry needs no
+/// retyping.
 class LoginCubit extends Cubit<LoginState> {
   LoginCubit(this._signIn, this._session) : super(const LoginState());
 
@@ -27,6 +32,19 @@ class LoginCubit extends Cubit<LoginState> {
 
   /// The password, kept out of [LoginState] on purpose (see its doc).
   String _password = '';
+
+  /// Drops the password and empties its field: after an answer about it, and
+  /// when the user opens another screen on top of Login.
+  void clearPassword() {
+    _password = '';
+    emit(state.copyWith(passwordClearCount: state.passwordClearCount + 1));
+  }
+
+  @override
+  Future<void> close() {
+    _password = '';
+    return super.close();
+  }
 
   /// Updates the username and clears its error, if any.
   void usernameChanged(String value) {
@@ -79,9 +97,12 @@ class LoginCubit extends Cubit<LoginState> {
         // Session first; the router reacts to it and opens Home.
         _session.authenticate(user, token);
         emit(state.copyWith(status: LoginStatus.success));
+        clearPassword();
       case SignInInvalidCredentials():
+        clearPassword();
         _fail(LoginFailure.invalidCredentials);
       case SignInAccountBlocked():
+        clearPassword();
         _fail(LoginFailure.accountBlocked);
       case SignInRateLimited():
         _fail(LoginFailure.rateLimited);
@@ -98,7 +119,7 @@ class LoginCubit extends Cubit<LoginState> {
     }
   }
 
-  /// Back to idle with [failure]; the typed values are kept.
+  /// Back to idle with [failure]; the typed username is kept.
   void _fail(LoginFailure failure) {
     emit(
       state.copyWith(

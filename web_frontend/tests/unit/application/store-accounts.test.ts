@@ -186,50 +186,44 @@ describe('wallet manual debit (demo ledger, D-A109/D-A110)', () => {
   });
 });
 
-describe('merchant passwords: any non-empty value, kept exactly (owner 2026-11-25)', () => {
-  it.each(['a', '1', '!', 'مرحبا', 'a b', ' abc '])('accepts %j unchanged, and it signs in', (password) => {
+describe('new passwords: one policy for both roles (owner, D-P53)', () => {
+  it.each(['Aa12345_', '_Kite47w', '_Kite_47_w'])('both roles accept %j unchanged, and it signs in', (password) => {
     const { state } = newStore();
-    const id = valueOf(state().createMerchant(merchantInput({ password }) as never));
-    expect(state().merchants.find((m) => m.id === id)!.password).toBe(password);
+    valueOf(state().createMerchant(merchantInput({ password }) as never));
+    valueOf(state().createCaptain(captainInput({ password })));
     expect(state().authenticate('newshop', password).ok).toBe(true);
-    if (password !== password.trim()) expect(state().authenticate('newshop', password.trim()).ok).toBe(false);
-  });
-
-  it('rejects an empty password on create and on edit', () => {
-    const { state } = newStore();
-    expect(failureOf(state().createMerchant(merchantInput({ password: '' }) as never))).toBe(ACCOUNT_PASSWORD_REQUIRED);
-    const m = state().merchants[0];
-    expect(failureOf(state().updateMerchant(m.id, { ...m, password: '' } as never))).toBe(ACCOUNT_PASSWORD_REQUIRED);
-  });
-
-  it('a merchant created with a short password can still be edited', () => {
-    const { state } = newStore();
-    const id = valueOf(state().createMerchant(merchantInput({ password: 'a' }) as never));
-    const m = state().merchants.find((x) => x.id === id)!;
-    valueOf(state().updateMerchant(id, { ...m, businessName: 'اسم جديد' } as never));
-  });
-
-  it('username syntax is unchanged; password resets keep their 6-character temporary password', () => {
-    const { state } = newStore();
-    expect(failureOf(state().createMerchant(merchantInput({ username: 'ab', password: 'a' }) as never))).toBe(USERNAME_INVALID);
-    expect(state().resetAccountPassword({ role: 'merchant', id: state().merchants[0].id }, 'a').ok).toBe(false);
-  });
-});
-
-describe('captain passwords follow the same rule as merchants (owner 2026-11-25)', () => {
-  it.each(['a', '1', '123', '!', 'مرحبا', 'a b', ' abc ', '   '])('captain accepts %j unchanged and signs in', (password) => {
-    const { state } = newStore();
-    const id = valueOf(state().createCaptain(captainInput({ password })));
-    expect(state().captains.find((c) => c.id === id)!.password).toBe(password);
     expect(state().authenticate('newcap', password).ok).toBe(true);
+  });
+
+  it.each(['Kite47_', 'kite47w_', 'Kite47wx', 'Kite47wـ', 'Kite47w_-', ' Kite47w_', 'demo1234'])('both roles refuse %j', (password) => {
+    const { state } = newStore();
+    expect(state().createMerchant(merchantInput({ password }) as never)).toMatchObject({ ok: false, code: 'password_policy' });
+    expect(state().createCaptain(captainInput({ password }))).toMatchObject({ ok: false, code: 'password_policy' });
+    expect(state().resetAccountPassword({ role: 'merchant', id: state().merchants[0].id }, password).ok).toBe(false);
   });
 
   it('both roles reject an empty password with the same message and code', () => {
     const { state } = newStore();
-    const m = state().createMerchant(merchantInput({ password: '' }) as never);
-    const c = state().createCaptain(captainInput({ password: '' }));
-    expect(m).toMatchObject({ ok: false, error: ACCOUNT_PASSWORD_REQUIRED, code: 'password_required' });
-    expect(c).toMatchObject({ ok: false, error: ACCOUNT_PASSWORD_REQUIRED, code: 'password_required' });
+    const refused = { ok: false, error: ACCOUNT_PASSWORD_REQUIRED, code: 'password_required' };
+    expect(state().createMerchant(merchantInput({ password: '' }) as never)).toMatchObject(refused);
+    expect(state().createCaptain(captainInput({ password: '' }))).toMatchObject(refused);
+    const m = state().merchants[0];
+    expect(state().updateMerchant(m.id, { ...m, password: '' } as never)).toMatchObject(refused);
+  });
+
+  it('an existing account with an earlier password signs in and can be edited; only a change must follow the rules', () => {
+    const { state } = newStore();
+    const m = state().merchants[0];
+    expect(state().authenticate(m.username, 'demo1234').ok).toBe(true);
+    valueOf(state().updateMerchant(m.id, { ...m, businessName: 'اسم جديد' } as never));
+    valueOf(state().updateMerchant(m.id, { ...m, password: undefined } as never));
+    expect(state().authenticate(m.username, 'demo1234').ok).toBe(true);
+    expect(state().updateMerchant(m.id, { ...m, password: 'demo12345' } as never)).toMatchObject({ ok: false, code: 'password_policy' });
+  });
+
+  it('username syntax is unchanged', () => {
+    const { state } = newStore();
+    expect(failureOf(state().createMerchant(merchantInput({ username: 'ab' }) as never))).toBe(USERNAME_INVALID);
   });
 });
 
@@ -252,7 +246,7 @@ describe('one global username namespace (owner 2026-11-25)', () => {
     taken(state().createMerchant(merchantInput({ username: 'store_a', phone: '0791112236' }) as never));
     const id = valueOf(state().createCaptain(captainInput({ username: ' mohammad ' })));
     expect(state().captains.find((c) => c.id === id)!.username).toBe('mohammad');
-    expect(state().authenticate('MOHAMMAD', 'secret1').ok).toBe(true);
+    expect(state().authenticate('MOHAMMAD', 'SilverLantern73_').ok).toBe(true);
     taken(state().createCaptain(captainInput({ username: 'mohammad', phone: '0795556678' })));
   });
 

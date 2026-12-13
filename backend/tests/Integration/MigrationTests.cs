@@ -8,7 +8,7 @@ using Shahm.Platform.Persistence;
 namespace Shahm.IntegrationTests;
 
 /// <summary>
-/// Migration safety for R2 to R6: upgrades from R1, R2, R3, R4 and R5 databases with existing rows, the
+/// Migration safety for R2 to R8: upgrades from R1, R2, R3, R4, R5, R6, C1, C2 and R7 databases with existing rows, the
 /// reviewed idempotent SQL files matching the migrations, and the named constraints.
 /// </summary>
 public sealed class MigrationTests : IAsyncLifetime
@@ -19,6 +19,10 @@ public sealed class MigrationTests : IAsyncLifetime
     private const string R4 = "20261206170449_OrdersR4";
     private const string R5 = "20261209122231_FinanceWalletR5";
     private const string R6 = "20261209173021_FinanceRechargeMethodOptionalR6";
+    private const string C1 = "20261211224107_DispatchPrivateOfferC1";
+    private const string C2 = "20261211230538_OrderArrivalCancellationC2";
+    private const string R7 = "20261211232742_OrdersAdminExternalR7";
+    private const string R8 = "20261213111421_CaptainNumberR8";
 
     // The database is created but not migrated by the factory: each test drives the migrator itself.
     private readonly ShahmApiFactory _factory = new();
@@ -115,6 +119,14 @@ public sealed class MigrationTests : IAsyncLifetime
         Assert.Equal(Normalize(r5), Normalize(ReadSql("FinanceWalletR5.idempotent.sql")));
         var r6 = migrator.GenerateScript(R5, R6, MigrationsSqlGenerationOptions.Idempotent);
         Assert.Equal(Normalize(r6), Normalize(ReadSql("FinanceRechargeMethodOptionalR6.idempotent.sql")));
+        var c1 = migrator.GenerateScript(R6, C1, MigrationsSqlGenerationOptions.Idempotent);
+        Assert.Equal(Normalize(c1), Normalize(ReadSql("DispatchPrivateOfferC1.idempotent.sql")));
+        var c2 = migrator.GenerateScript(C1, C2, MigrationsSqlGenerationOptions.Idempotent);
+        Assert.Equal(Normalize(c2), Normalize(ReadSql("OrderArrivalCancellationC2.idempotent.sql")));
+        var r7 = migrator.GenerateScript(C2, R7, MigrationsSqlGenerationOptions.Idempotent);
+        Assert.Equal(Normalize(r7), Normalize(ReadSql("OrdersAdminExternalR7.idempotent.sql")));
+        var r8 = migrator.GenerateScript(R7, R8, MigrationsSqlGenerationOptions.Idempotent);
+        Assert.Equal(Normalize(r8), Normalize(ReadSql("CaptainNumberR8.idempotent.sql")));
         // The committed R1 file carries one extra trailing newline from its original save; content is otherwise identical.
         Assert.Equal(Normalize(r1), Normalize(ReadSql("AuthIdentityR1.idempotent.sql")));
         Assert.Equal(Normalize(r2), Normalize(ReadSql("CatalogueMerchantsPricingR2.idempotent.sql")));
@@ -157,7 +169,7 @@ public sealed class MigrationTests : IAsyncLifetime
             """);
 
         await migrator.MigrateAsync();
-        Assert.Equal([R1, R2, R3, R4, R5, R6], await db.Database.GetAppliedMigrationsAsync());
+        Assert.Equal([R1, R2, R3, R4, R5, R6, C1, C2, R7, R8], await db.Database.GetAppliedMigrationsAsync());
         Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM accounts.captain_registration_requests").SingleAsync());
         Assert.Equal(1500L, await db.Database.SqlQuery<long>($"SELECT balance_fils AS \"Value\" FROM finance.wallets WHERE captain_user_id = {captain}").SingleAsync());
 
@@ -359,6 +371,312 @@ public sealed class MigrationTests : IAsyncLifetime
         await migrator.MigrateAsync();
     }
 
+    /// <summary>
+    /// R6 → C1 (D-A117): an existing order and an R4-shape assignment written before dispatch survive
+    /// unchanged (new columns NULL), the dispatch tables and partial unique indexes are added, and down
+    /// to R6 removes only the C1 objects.
+    /// </summary>
+    [Fact]
+    public async Task Upgrade_from_R6_keeps_orders_and_assignments_and_adds_dispatch_tables()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShahmDbContext>();
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync();
+
+        // An order created through the API at the latest version, then the database is taken back to R6.
+        var (admin, orderId) = await CreateOrderAsync();
+        var captain = await _factory.CallAsync(HttpMethod.Post, "/api/v1/admin/captains", admin.AccessToken,
+            new { username = ApiClient.NewUsername("c1m"), password = ApiClient.StrongPassword, fullName = "كابتن ترحيل", phoneNumber = "0791234567" });
+        var captainId = captain.Body.GetProperty("userId").GetGuid();
+
+        await migrator.MigrateAsync(R6);
+        Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM pg_tables WHERE schemaname = 'dispatch' OR (schemaname, tablename) IN (('orders', 'order_events'), ('tracking', 'captain_latest_locations'))").SingleAsync());
+        var assignedAt = new DateTimeOffset(2026, 12, 6, 10, 0, 0, TimeSpan.Zero);
+        var legacy = Guid.NewGuid();
+        await db.Database.ExecuteSqlAsync($"INSERT INTO orders.order_assignments (id, order_id, captain_user_id, assigned_at) VALUES ({legacy}, {orderId}, {captainId}, {assignedAt})");
+
+        await migrator.MigrateAsync(C1);
+        Assert.Equal([R1, R2, R3, R4, R5, R6, C1], await db.Database.GetAppliedMigrationsAsync());
+        var kept = await db.Database.SqlQuery<int>($"""
+            SELECT count(*)::int AS "Value" FROM orders.order_assignments
+            WHERE id = {legacy} AND order_id = {orderId} AND captain_user_id = {captainId} AND assigned_at = {assignedAt}
+              AND ended_at IS NULL AND offer_id IS NULL AND start_reason IS NULL AND actor_user_id IS NULL
+            """).SingleAsync();
+        Assert.Equal(1, kept);
+        Assert.Equal(0L, await db.Database.SqlQuery<long>($"SELECT goods_amount_fils AS \"Value\" FROM orders.orders WHERE id = {orderId}").SingleAsync());
+        var names = await db.Database.SqlQuery<string>($"""
+            SELECT conname AS "Value" FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace WHERE n.nspname IN ('orders', 'dispatch', 'tracking')
+            UNION SELECT indexname FROM pg_indexes WHERE schemaname IN ('orders', 'dispatch', 'tracking')
+            """).ToListAsync();
+        foreach (var name in new[] { "pk_order_offers", "uq_order_offers_open_order", "ck_order_offers_status", "ck_order_offers_mode", "fk_order_offers_order",
+                     "uq_order_assignments_active_captain", "uq_order_assignments_offer", "fk_order_assignments_offer", "ck_order_assignments_start_reason",
+                     "pk_order_events", "ck_order_events_type", "fk_order_events_order", "pk_captain_latest_locations", "fk_captain_latest_locations_session" })
+            Assert.Contains(name, names);
+        Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM information_schema.referential_constraints WHERE delete_rule = 'CASCADE'").SingleAsync());
+        // The legacy live assignment already counts: the Captain cannot hold a second one.
+        var second = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => db.Database.ExecuteSqlAsync(
+            $"INSERT INTO orders.order_assignments (id, order_id, captain_user_id, assigned_at) VALUES ({Guid.NewGuid()}, {orderId}, {captainId}, {assignedAt})"));
+        Assert.Equal("23505", second.SqlState);
+
+        // Down to R6 removes only the C1 objects; the order and the assignment stay.
+        await migrator.MigrateAsync(R6);
+        Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM pg_tables WHERE schemaname = 'dispatch' OR (schemaname, tablename) IN (('orders', 'order_events'), ('tracking', 'captain_latest_locations'))").SingleAsync());
+        Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM information_schema.columns WHERE table_schema = 'orders' AND table_name = 'order_assignments' AND column_name = 'offer_id'").SingleAsync());
+        Assert.Equal(1, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM orders.order_assignments WHERE id = {legacy}").SingleAsync());
+        await db.Database.ExecuteSqlAsync($"UPDATE orders.order_assignments SET ended_at = assigned_at WHERE id = {legacy}");
+        await migrator.MigrateAsync();
+    }
+
+    /// <summary>A Merchant order created through the API at the latest version; returns the Admin session and the order id.</summary>
+    private async Task<(SignedIn Admin, Guid OrderId)> CreateOrderAsync()
+    {
+        var admin = await _factory.AdminAsync();
+        var gov = await _factory.CreateGovernorateAsync(admin.AccessToken);
+        var pickup = await _factory.CreateAreaAsync(admin.AccessToken, gov, "استلام " + Guid.NewGuid().ToString("N")[..6]);
+        var destination = await _factory.CreateAreaAsync(admin.AccessToken, gov, "توصيل " + Guid.NewGuid().ToString("N")[..6]);
+        var (merchantId, _, merchantName) = await _factory.CreateMerchantAsync(admin.AccessToken, pickup);
+        Assert.Equal(System.Net.HttpStatusCode.OK, (await _factory.CallAsync(HttpMethod.Put, $"/api/v1/admin/merchants/{merchantId}/coverage", admin.AccessToken, new { action = "enable", areaIds = new[] { destination } })).Status);
+        Assert.Equal(System.Net.HttpStatusCode.OK, (await _factory.CallAsync(HttpMethod.Put, $"/api/v1/admin/merchants/{merchantId}/pricing/{destination}", admin.AccessToken, new { deliveryFeeFils = 2000, isActive = true })).Status);
+        using var client = _factory.Client();
+        var merchant = await client.LoginAsync(merchantName, ApiClient.StrongPassword, Shahm.Modules.Identity.Domain.ClientTypes.MerchantWeb);
+        var quote = await _factory.CallAsync(HttpMethod.Post, "/api/v1/merchant/delivery-quotes", merchant.AccessToken, new { destinationAreaId = destination }, key: "");
+        var order = await _factory.CallAsync(HttpMethod.Post, "/api/v1/merchant/orders", merchant.AccessToken,
+            new { quoteId = quote.Body.GetProperty("quoteId").GetGuid(), destinationAreaId = destination, goodsAmountFils = 0 });
+        return (admin, order.Body.GetProperty("orderId").GetGuid());
+    }
+
+    /// <summary>
+    /// C1 → C2 (D-A117): an order stored as cancelled before C2 gets its cancellation time from its last
+    /// update, the arrival and cancellation constraints hold, and down to C1 refuses once C2 history exists.
+    /// </summary>
+    [Fact]
+    public async Task Upgrade_from_C1_backfills_cancelled_orders_and_adds_arrival_and_cancellation()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShahmDbContext>();
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync();
+        var (_, orderId) = await CreateOrderAsync();
+
+        await migrator.MigrateAsync(C1);
+        Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM information_schema.columns WHERE table_schema = 'orders' AND table_name = 'orders' AND column_name IN ('pickup_arrived_at', 'cancelled_at')").SingleAsync());
+        var updatedAt = new DateTimeOffset(2026, 12, 11, 9, 30, 0, TimeSpan.Zero);
+        await db.Database.ExecuteSqlAsync($"UPDATE orders.orders SET status = 'cancelled', updated_at = {updatedAt} WHERE id = {orderId}");
+
+        await migrator.MigrateAsync(C2);
+        Assert.Equal([R1, R2, R3, R4, R5, R6, C1, C2], await db.Database.GetAppliedMigrationsAsync());
+        Assert.Equal(updatedAt, await db.Database.SqlQuery<DateTimeOffset>($"SELECT cancelled_at AS \"Value\" FROM orders.orders WHERE id = {orderId}").SingleAsync());
+        var names = await db.Database.SqlQuery<string>($"SELECT conname AS \"Value\" FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace WHERE n.nspname = 'orders'").ToListAsync();
+        foreach (var name in new[] { "ck_orders_cancelled_at", "ck_orders_cancel_before_arrival", "ck_orders_arrival_after_created", "ck_orders_cancelled_after_created", "ck_order_events_type" })
+            Assert.Contains(name, names);
+        // A cancelled order can never also carry an arrival, and a cancellation time needs the cancelled status.
+        var both = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => db.Database.ExecuteSqlAsync($"UPDATE orders.orders SET pickup_arrived_at = {updatedAt} WHERE id = {orderId}"));
+        Assert.Equal("23514", both.SqlState);
+        var orphan = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => db.Database.ExecuteSqlAsync($"UPDATE orders.orders SET status = 'pending_dispatch' WHERE id = {orderId}"));
+        Assert.Equal("23514", orphan.SqlState);
+
+        // With C2 history, down to C1 refuses instead of deleting it; without it, down succeeds.
+        await db.Database.ExecuteSqlAsync($"INSERT INTO orders.order_events (id, order_id, event_type, occurred_at) VALUES ({Guid.NewGuid()}, {orderId}, 'order_cancelled', {updatedAt})");
+        await Assert.ThrowsAsync<Npgsql.PostgresException>(() => migrator.MigrateAsync(C1));
+        await db.Database.ExecuteSqlAsync($"DELETE FROM orders.order_events WHERE order_id = {orderId} AND event_type = 'order_cancelled'");
+        await migrator.MigrateAsync(C1);
+        Assert.Equal("cancelled", await db.Database.SqlQuery<string>($"SELECT status AS \"Value\" FROM orders.orders WHERE id = {orderId}").SingleAsync());
+        await migrator.MigrateAsync();
+    }
+
+    /// <summary>
+    /// C2 → R7 (D-A114/D-A116): an existing order becomes a Merchant portal order with every external column
+    /// NULL, the origin and shape checks hold, and down to C2 refuses once an Admin external order exists.
+    /// </summary>
+    [Fact]
+    public async Task Upgrade_from_C2_marks_existing_orders_merchant_portal_and_enforces_the_external_shape()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShahmDbContext>();
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync();
+        var (_, orderId) = await CreateOrderAsync();
+
+        await migrator.MigrateAsync(C2);
+        Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM information_schema.columns WHERE table_schema = 'orders' AND table_name = 'orders' AND column_name = 'origin'").SingleAsync());
+        await migrator.MigrateAsync(R7);
+        Assert.Equal([R1, R2, R3, R4, R5, R6, C1, C2, R7], await db.Database.GetAppliedMigrationsAsync());
+        Assert.Equal("merchant_portal", await db.Database.SqlQuery<string>($"SELECT origin AS \"Value\" FROM orders.orders WHERE id = {orderId}").SingleAsync());
+        Assert.Equal(1, await db.Database.SqlQuery<int>($"""
+            SELECT count(*)::int AS "Value" FROM orders.orders WHERE id = {orderId} AND destination_point IS NULL AND destination_address_text IS NULL
+              AND destination_building_details IS NULL AND destination_place_id IS NULL AND zone_review_confirmed_at IS NULL
+            """).SingleAsync());
+        var names = await db.Database.SqlQuery<string>($"SELECT conname AS \"Value\" FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace WHERE n.nspname = 'orders'").ToListAsync();
+        foreach (var name in new[] { "ck_orders_origin", "ck_orders_admin_external_shape", "ck_orders_destination_address_not_blank", "ck_orders_destination_building_not_blank" })
+            Assert.Contains(name, names);
+        Assert.Equal(1, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM pg_indexes WHERE schemaname = 'orders' AND indexname = 'ix_orders_origin_created_at'").SingleAsync());
+
+        // A Merchant order cannot carry an exact destination; an external order needs a point, a review time,
+        // no goods amount, and address plus building details within 500 characters (code points) together.
+        async Task Rejected(FormattableString sql) =>
+            Assert.Equal("23514", (await Assert.ThrowsAsync<Npgsql.PostgresException>(() => db.Database.ExecuteSqlAsync(sql))).SqlState);
+        var now = DateTimeOffset.UtcNow;
+        await Rejected($"UPDATE orders.orders SET destination_address_text = 'عنوان' WHERE id = {orderId}");
+        await Rejected($"UPDATE orders.orders SET origin = 'admin_external' WHERE id = {orderId}");
+        await Rejected($"UPDATE orders.orders SET origin = 'other' WHERE id = {orderId}");
+        await Rejected($"""
+            UPDATE orders.orders SET origin = 'admin_external', destination_point = 'SRID=4326;POINT(35.9 31.95)'::geography,
+              zone_review_confirmed_at = {now}, destination_address_text = {new string('ع', 300)}, destination_building_details = {new string('ب', 201)},
+              goods_amount_fils = NULL WHERE id = {orderId}
+            """);
+        await Rejected($"""
+            UPDATE orders.orders SET origin = 'admin_external', destination_point = 'SRID=4326;POINT(35.9 31.95)'::geography,
+              zone_review_confirmed_at = {now}, destination_building_details = '   ', goods_amount_fils = NULL WHERE id = {orderId}
+            """);
+        // 250 emoji (two UTF-16 units each) plus 250 letters is exactly 500 characters and is accepted.
+        await db.Database.ExecuteSqlAsync($"""
+            UPDATE orders.orders SET origin = 'admin_external', destination_point = 'SRID=4326;POINT(35.9 31.95)'::geography,
+              zone_review_confirmed_at = {now}, destination_address_text = {string.Concat(Enumerable.Repeat("🏠", 250))},
+              destination_building_details = {new string('ب', 250)}, goods_amount_fils = NULL WHERE id = {orderId}
+            """);
+
+        // With an external order, down to C2 refuses instead of dropping its destination; without one, down succeeds.
+        await Assert.ThrowsAsync<Npgsql.PostgresException>(() => migrator.MigrateAsync(C2));
+        await db.Database.ExecuteSqlAsync($"""
+            UPDATE orders.orders SET origin = 'merchant_portal', destination_point = NULL, destination_address_text = NULL,
+              destination_building_details = NULL, zone_review_confirmed_at = NULL WHERE id = {orderId}
+            """);
+        await migrator.MigrateAsync(C2);
+        await migrator.MigrateAsync();
+    }
+
+    /// <summary>
+    /// R7 → R8 (D-A120): existing Captains are numbered by approval time, or by roster creation when no approval was
+    /// recorded, with the user id breaking ties; the sequence continues after them. Runs the reviewed SQL file twice,
+    /// so the operator's script is what is tested and a second run changes nothing.
+    /// </summary>
+    [Fact]
+    public async Task Upgrade_from_R7_numbers_existing_captains_by_approval_and_continues_the_sequence()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShahmDbContext>();
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync(R7);
+
+        var t0 = new DateTimeOffset(2026, 12, 1, 8, 0, 0, TimeSpan.Zero);
+        var admin = Guid.Parse("00000000-0000-4000-8000-0000000000ff");
+        async Task<Guid> AddAsync(string name, int tail, DateTimeOffset createdAt, DateTimeOffset? decidedAt, string? status)
+        {
+            var id = tail == 0xff ? admin : Guid.Parse($"00000000-0000-4000-8000-0000000000{tail:x2}");
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO auth.users (id, username, normalized_username, password_hash, security_stamp, lockout_enabled, access_failed_count, is_active, created_at, updated_at)
+                VALUES ({id}, {name}, {name}, 'x', 'x', true, 0, true, {createdAt}, {createdAt})
+                """);
+            if (status is not null)
+                await db.Database.ExecuteSqlAsync($"""
+                    INSERT INTO accounts.captain_registration_requests (id, user_id, full_name, phone_number, status, submitted_at, reviewed_by_user_id, decided_at, submission_operation_id, submission_fingerprint, proof_digest)
+                    VALUES ({Guid.NewGuid()}, {id}, {name}, '0791234567', {status}, {createdAt}, {(status == "pending" ? null : admin)}, {decidedAt}, {Guid.NewGuid()}, {new string('a', 64)}, {new string('b', 64)})
+                    """);
+            if (status is null or "approved" && tail != 0xff)
+            {
+                await db.Database.ExecuteSqlAsync($"INSERT INTO accounts.user_profiles VALUES ({id}, {name}, {createdAt})");
+                await db.Database.ExecuteSqlAsync($"INSERT INTO accounts.captains (user_id, phone_number, created_at, updated_at) VALUES ({id}, '0791234567', {createdAt}, {createdAt})");
+            }
+            return id;
+        }
+        await AddAsync("r7_admin", 0xff, t0.AddDays(-9), null, null);
+        await db.Database.ExecuteSqlAsync($"DELETE FROM accounts.captains WHERE user_id = {admin}");
+        // Inserted out of order. The late approval was created first, so creation time alone would number it 1.
+        var late = await AddAsync("r7_late", 0x10, t0, t0.AddDays(5), "approved");
+        var tieHigh = await AddAsync("r7_tie_high", 0x22, t0.AddDays(2), null, null);
+        var tieLow = await AddAsync("r7_tie_low", 0x21, t0.AddDays(1), t0.AddDays(2), "approved");
+        var direct = await AddAsync("r7_direct", 0x30, t0.AddDays(1), null, null);
+        await AddAsync("r7_pending", 0x40, t0, null, "pending");
+        await AddAsync("r7_rejected", 0x41, t0, t0.AddDays(1), "rejected");
+
+        // A raw command: EF would read the braces of the script as parameters.
+        await db.Database.OpenConnectionAsync();
+        async Task RunScriptAsync()
+        {
+            await using var command = db.Database.GetDbConnection().CreateCommand();
+            command.CommandText = ReadSql("CaptainNumberR8.idempotent.sql").TrimStart('\uFEFF');
+            await command.ExecuteNonQueryAsync();
+        }
+        async Task<long[]> NumbersAsync()
+        {
+            var numbers = new List<long>();
+            foreach (var id in new[] { direct, tieLow, tieHigh, late })
+                numbers.Add(await db.Database.SqlQuery<long>($"SELECT captain_number AS \"Value\" FROM accounts.captains WHERE user_id = {id}").SingleAsync());
+            return [.. numbers];
+        }
+        await RunScriptAsync();
+        Assert.Equal([R1, R2, R3, R4, R5, R6, C1, C2, R7, R8], await db.Database.GetAppliedMigrationsAsync());
+        Assert.Equal(new long[] { 1, 2, 3, 4 }, await NumbersAsync());
+        await RunScriptAsync();
+        Assert.Equal(new long[] { 1, 2, 3, 4 }, await NumbersAsync());
+
+        // The next Captain continues after the backfill; only positive, unique, present numbers are accepted.
+        var next = await AddAsync("r8_next", 0x50, t0.AddDays(9), null, null);
+        Assert.Equal(5, await db.Database.SqlQuery<long>($"SELECT captain_number AS \"Value\" FROM accounts.captains WHERE user_id = {next}").SingleAsync());
+        async Task RejectedAsync(string state, FormattableString sql) =>
+            Assert.Equal(state, (await Assert.ThrowsAsync<Npgsql.PostgresException>(() => db.Database.ExecuteSqlAsync(sql))).SqlState);
+        await RejectedAsync("23505", $"UPDATE accounts.captains SET captain_number = 1 WHERE user_id = {next}");
+        await RejectedAsync("23514", $"UPDATE accounts.captains SET captain_number = 0 WHERE user_id = {next}");
+        await RejectedAsync("23502", $"UPDATE accounts.captains SET captain_number = NULL WHERE user_id = {next}");
+
+        // Down keeps the Captains; up again issues the same numbers to the same people.
+        await migrator.MigrateAsync(R7);
+        Assert.Equal(5, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM accounts.captains").SingleAsync());
+        Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM pg_sequences WHERE sequencename = 'captain_number_seq'").SingleAsync());
+        await migrator.MigrateAsync();
+        Assert.Equal(new long[] { 1, 2, 3, 4 }, await NumbersAsync());
+    }
+
+    /// <summary>
+    /// The shipped grants file lets the least-privilege runtime login insert a Captain, which draws both display
+    /// numbers, and read them back, but never reset a sequence or change the schema.
+    /// </summary>
+    [Fact]
+    public async Task Runtime_grants_allow_issuing_captain_numbers_but_not_resetting_the_sequence()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShahmDbContext>();
+        await db.GetService<IMigrator>().MigrateAsync();
+        var role = "rt_" + Guid.NewGuid().ToString("N")[..12];
+        // The psql file without its client commands (lines starting with a backslash) and its variables.
+        var grants = string.Join('\n', File.ReadAllLines(Path.Combine(BackendRoot(), "deploy", "staging", "runtime-grants.sql")).Where(l => !l.StartsWith('\\')))
+            .Replace(":\"runtime_role\"", role).Replace(":'runtime_role'", $"'{role}'");
+
+        await db.Database.OpenConnectionAsync();
+        async Task<object?> RunAsync(string sql)
+        {
+            await using var command = db.Database.GetDbConnection().CreateCommand();
+            command.CommandText = sql;
+            return await command.ExecuteScalarAsync();
+        }
+        async Task DeniedAsync(string sql) =>
+            Assert.Equal("42501", (await Assert.ThrowsAsync<Npgsql.PostgresException>(() => RunAsync(sql))).SqlState);
+
+        await RunAsync($"CREATE ROLE {role}");
+        try
+        {
+            await RunAsync(grants);
+            await RunAsync($"SET ROLE {role}");
+            var id = Guid.NewGuid();
+            await RunAsync($"""
+                INSERT INTO auth.users (id, username, normalized_username, password_hash, security_stamp, lockout_enabled, access_failed_count, is_active, created_at, updated_at)
+                VALUES ('{id}', 'rt_captain', 'rt_captain', 'x', 'x', true, 0, true, now(), now())
+                """);
+            await RunAsync($"INSERT INTO accounts.user_profiles VALUES ('{id}', 'Runtime', now())");
+            Assert.Equal(1L, await RunAsync($"INSERT INTO accounts.captains (user_id, phone_number, created_at, updated_at) VALUES ('{id}', '0791234567', now(), now()) RETURNING captain_number"));
+            await DeniedAsync("SELECT setval('accounts.captain_number_seq', 1, false)");
+            await DeniedAsync("ALTER TABLE accounts.captains DROP COLUMN captain_number");
+            await DeniedAsync($"DELETE FROM accounts.captains WHERE user_id = '{id}'");
+        }
+        finally
+        {
+            await RunAsync("RESET ROLE");
+            await RunAsync($"DROP OWNED BY {role}");
+            await RunAsync($"DROP ROLE {role}");
+        }
+    }
+
     /// <summary>Writes one recharge row with plain SQL, as an existing deployment would hold it.</summary>
     private static Task<int> InsertRecharge(ShahmDbContext db, Guid id, Guid wallet, string? method, Guid admin, DateTimeOffset at) =>
         db.Database.ExecuteSqlAsync($"""
@@ -375,13 +693,16 @@ public sealed class MigrationTests : IAsyncLifetime
 
     private static string Normalize(string sql) => sql.TrimStart('﻿').Replace("\r\n", "\n").TrimEnd('\n');
 
-    private static string ReadSql(string name)
+    private static string ReadSql(string name) =>
+        File.ReadAllText(Path.Combine(BackendRoot(), "shahm", "Platform", "Persistence", "Migrations", "sql", name));
+
+    private static string BackendRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "shahm", "Platform", "Persistence", "Migrations", "sql")))
             dir = dir.Parent;
         Assert.NotNull(dir);
-        return File.ReadAllText(Path.Combine(dir!.FullName, "shahm", "Platform", "Persistence", "Migrations", "sql", name));
+        return dir!.FullName;
     }
 
     /// <summary>The seed statement as shipped in the reviewed SQL (extracted, so the test runs the real text).</summary>

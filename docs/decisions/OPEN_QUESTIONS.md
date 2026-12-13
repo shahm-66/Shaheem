@@ -1,6 +1,6 @@
 # Open questions (not to be settled silently)
 
-Each item blocks only the part named in "Impact". Everything independent of it was implemented (see [`IMPLEMENTATION_ALIGNMENT.md`](IMPLEMENTATION_ALIGNMENT.md)). IDs match the approvals register [`mobile_frontend/docs/decisions/ARCHITECTURAL_DECISIONS.md`](../../mobile_frontend/docs/decisions/ARCHITECTURAL_DECISIONS.md) (§1.6). Recorded 2026-12-02.
+Each item affects the part named in "Impact". IDs match the [approvals register](../../mobile_frontend/docs/decisions/ARCHITECTURAL_DECISIONS.md). Updated 2026-12-13: R7 and Slice C are implemented locally. D-P59 stays open for both who pays and who receives the delivery fee.
 
 | ID | Question | What is already decided | Impact on implementation | Current handling |
 |---|---|---|---|---|
@@ -15,15 +15,24 @@ Each item blocks only the part named in "Impact". Everything independent of it w
 | D-P51 | Admin account management: who creates/suspends Admins, admin levels | Shared identity; no separate Admin table | `auth.user_roles` policy | No SuperAdmin model invented |
 | D-P52 | Admin alerts detail and read state | — | Whether a notifications table is needed at all | Web keeps its demo alert list; no table proposed |
 | D-P54 | Deactivating a Captain with an active delivery: keep the refusal, or let Admin reassign/cancel first? (recorded 2026-12-02, task [areas-and-captains](../changes/2026-12-02-areas-and-captains.md)) | Account activity, availability and an active trip are separate (D-A87); the prototype refuses deactivation during an active delivery | Admin status command; reassignment/cancel flow | Refusal kept and explained in the status dialog; no automatic cancel/reassign. Backend R1 implements the same refusal (`409 account_has_active_delivery`) through the Orders port |
-| D-P53 | Unified password policy (web prototype accepts any non-empty value; Flutter enforces 8–128) | Passwords are hashed by Identity; never returned | Admin create/reset validation; backend policy | Each client keeps its current rule; prototype rule is not a production policy. Backend R1: sign-in checks only non-empty and ≤ 128 code points; Admin create/reset uses configured values (15–128 + local blocklist in `local-test` and prepared Staging; validator floor 8). The 15 vs 8 conflict remains open ([backend credential layers](../backend/AUTHORIZATION_AND_SESSIONS.md#3-credential-rules-by-layer)). Since D-A103 the Captain registration applies the same configured backend policy; the Flutter form checks only non-empty and shows the server's field code (`password_too_short`, …) inline |
+| D-P53 | **Resolved 2026-12-12, clarified 2026-12-13** — unified password policy | Identity hashes passwords and the API keeps passwords out of responses | Every create, registration, reset and bootstrap | The owner requires 8–128 characters with `A–Z`, `a–z`, `0–9` and ASCII underscore `_` (U+005F), the only allowed symbol. It replaced tatweel `ـ` (U+0640) on 2026-12-13 and is implemented, uncommitted ([record](../changes/2026-12-13-password-underscore-correction.md)). See the register §1.20. |
 | D-P55 | Quote lifetime and post-expiry behaviour (recorded 2026-12-06, task [merchant-slice-b](../changes/2026-12-06-merchant-slice-b.md)) | The fee shown is a server quote honored while it applies (D-A104) | `orders.delivery_quotes.expires_at`; `quote_expired` handling in clients | Provisional 15 min (`Orders:QuoteLifetimeMinutes`); web re-quotes and shows the review again |
 | D-P56 | Meaning of the Slice B brief's "decided at the time" note | — | Possibly commission snapshot timing (D-P47), scheduled timing (D-P49) or pickup-area deactivation (D-P57) | Not applied; immediate orders only |
 | D-P57 | Does a stopped pickup area block new orders for the branch? | Pickup must be valid and ≠ (0,0) (D-A94) | `EvaluateOrderingAsync` blockers | Only the pickup row's own flag blocks (`pickup_inactive`) |
-| D-P58 | External order field limits: address + building ≤ 500 and notes ≤ 1000 (Omar), or R4 `delivery_notes` 500? (recorded 2026-12-09, task [external-captain-request-design](../changes/2026-12-09-external-captain-request-design.md)) | D-A114 scope | Planned R7 checks and `AdminExternalOrderRules` | Design: notes 500 (R4), address + building ≤ 500; web preview caps notes at 1000 |
-| D-P59 | Money on external orders: commission as for Merchant orders? Who pays and collects the fee? Goods amount (D-A105)? | Fee from the server quote (D-A104); commission rule D-A84 | Commission snapshot/debit for `admin_external`; any goods field | Design: normal commission, no goods amount, nothing moves money at creation |
-| D-P60 | Does the Merchant see Admin-created orders and may it cancel them (D-A91)? | Orders belong to the branch (`merchant_id`) | `GET /merchant/orders` filter and DTO origin; merchant cancel | Design: visible with origin; D-A91 unchanged |
-| D-P61 | What does the Captain see of the exact customer point and address, and when? | D-A88 removed the customer pin from Merchant orders; D-A96 privacy | Captain order DTO destination fields; Flutter map/navigation | Design: assigned Captain only; moment and UI open |
-| D-P62 | Where is the origin shown besides Admin, and with which label? | Stored `origin` | DTOs, lists, reports | Admin label «طلب خارجي»; others undecided |
+
+| D-P59 | Who pays the delivery fee on an external order, and who receives or collects it? | D-A116 confirms the quoted fee, ordinary commission on delivery and an absent goods amount for the first version. | Operating policy before real external orders | Open at the owner's request on 2026-12-11. Local testing can use test orders. |
+| D-P63 | **Resolved 2026-12-13** — default order of the Captain and Merchant directories | Ten rows per page, filtered totals and a unique tie-break (D-A119) | Both directories, Captain wallets, branch pickers and the capped older lists | The owner approved name, then ID: Captain full name then user ID, Merchant store name then branch ID. Implemented, uncommitted ([record](../changes/2026-12-13-directory-name-order.md)). See the register §1.21. |
+| D-P64 | Should each Merchant branch have its own display number? If so: which prefix, when it is issued, in what order existing branches are numbered, and who sees it? | Captains have `KP-0001` (D-A120). That rule does not cover Merchants. | One column, sequence and migration; Admin Merchant list and search | Open. Nothing is built, and the page shows no placeholder. |
+
+## Resolved or partially resolved on 2026-12-11
+
+| ID | Resolution | Implementation status |
+|---|---|---|
+| D-P58 | D-A116. Delivery notes ≤500 characters. Address and building details ≤500 characters combined after trimming. | Implemented in R7, web and demo (2026-12-11, local/test). Counted in code points. |
+| D-P59 | D-A116. Use ordinary commission on delivery. Goods amount is absent on the first external order version. | Goods amount is absent in R7. Commission at completion is not built. The payer and recipient remain open above. D-P47 governs when the commission rate and amount are fixed. |
+| D-P60 | D-A116. Show external orders to the owning Merchant branch. Allow its D-A91 cancellation before first Captain arrival once C2 supports cancellation. | Implemented in R7 and C2, server and web (local/test). |
+| D-P61 | D-A116. The assigned Captain gets exact external point and address after pickup while the assignment is active. | Server stage gating implemented in R7. Flutter presentation pending. |
+| D-P62 | D-A116. Admin «طلب خارجي», Merchant «أنشأه فريق شهم». | Implemented on the web, live and demo. Flutter shows no origin label yet. |
 
 ## Register discrepancies (recorded, not decisions)
 

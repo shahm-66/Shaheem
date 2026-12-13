@@ -1,6 +1,7 @@
 // Captain administration (owner request 2026-12-02): profile edits never touch the password, the
 // reset is a separate audited action, and a notes-only edit leaves the rating metadata unchanged.
 import { describe, expect, it, vi } from 'vitest';
+import { FIXTURE_PASSWORD } from '@/application/demoCredentials';
 import { failureOf, newStore, valueOf } from './storeHarness';
 
 describe('updateCaptain (profile only)', () => {
@@ -8,7 +9,8 @@ describe('updateCaptain (profile only)', () => {
     const s = newStore();
     const c = s.state().captains.find((x) => x.id === 'c-omar')!;
     valueOf(s.state().updateCaptain(c.id, { fullName: 'عمر الزعبي الجديد', phone: c.phone, username: 'omar_new' }));
-    expect(s.state().captains.find((x) => x.id === c.id)).toMatchObject({ fullName: 'عمر الزعبي الجديد', username: 'omar_new', password: c.password });
+    expect(s.state().captains.find((x) => x.id === c.id)).toMatchObject({ fullName: 'عمر الزعبي الجديد', username: 'omar_new' });
+    expect(s.state().authenticate('omar_new', FIXTURE_PASSWORD).ok).toBe(true);
   });
 
   it('rejects an invalid or taken username', () => {
@@ -22,9 +24,11 @@ describe('updateCaptain (profile only)', () => {
 describe('explicit password reset', () => {
   it('sets the new password and audits the reset without it', () => {
     const s = newStore();
-    valueOf(s.state().resetAccountPassword({ role: 'captain', id: 'c-omar' }, 'NewPass123'));
-    expect(s.state().captains.find((x) => x.id === 'c-omar')?.password).toBe('NewPass123');
-    expect(JSON.stringify(s.state().adminAudit)).not.toContain('NewPass123');
+    valueOf(s.state().resetAccountPassword({ role: 'captain', id: 'c-omar' }, 'NewPass123_'));
+    const { username } = s.state().captains.find((x) => x.id === 'c-omar')!;
+    expect(s.state().authenticate(username, 'NewPass123_').ok).toBe(true);
+    expect(s.state().authenticate(username, FIXTURE_PASSWORD).ok).toBe(false);
+    expect(JSON.stringify(s.state().adminAudit)).not.toContain('NewPass123_');
   });
 });
 

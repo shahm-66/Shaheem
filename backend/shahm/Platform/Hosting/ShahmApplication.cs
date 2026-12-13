@@ -13,6 +13,9 @@ using Shahm.Modules.Accounts.Features.CreateCaptain;
 using Shahm.Modules.Accounts.Features.Merchants;
 using Shahm.Modules.Catalogue.Features;
 using Shahm.Modules.Catalogue.Infrastructure;
+using Shahm.Modules.Dispatch.Domain;
+using Shahm.Modules.Dispatch.Features;
+using Shahm.Modules.Dispatch.Infrastructure;
 using Shahm.Modules.Finance.Contracts;
 using Shahm.Modules.Finance.Features;
 using Shahm.Modules.Finance.Infrastructure;
@@ -28,6 +31,7 @@ using Shahm.Modules.Orders.Features;
 using Shahm.Modules.Orders.Infrastructure;
 using Shahm.Modules.Pricing.Features;
 using Shahm.Modules.Tracking.Contracts;
+using Shahm.Modules.Tracking.Features;
 using Shahm.Modules.Tracking.Infrastructure;
 using Shahm.Platform.Audit;
 using Shahm.Platform.Idempotency;
@@ -89,6 +93,9 @@ public static class ShahmApplication
         services.AddScoped<IMerchantOrderReader, MerchantOrderReader>();
         services.AddOptions<OrderOptions>().Bind(configuration.GetSection(OrderOptions.Section)).ValidateOnStart();
         services.AddSingleton<IValidateOptions<OrderOptions>, OrderOptionsValidator>();
+        services.AddOptions<DispatchOptions>().Bind(configuration.GetSection(DispatchOptions.Section)).ValidateOnStart();
+        services.AddSingleton<IValidateOptions<DispatchOptions>, DispatchOptionsValidator>();
+        services.AddScoped<CaptainDispatchEligibility>();
         services.AddScoped<AuditWriter>();
         services.AddScoped<AreaNames>();
         services.AddScoped<SessionStore>();
@@ -223,15 +230,22 @@ public static class ShahmApplication
         AdminMerchantEndpoints.Map(admin, authOptions.MerchantProvisioningEnabled);
         PricingEndpoints.MapAdmin(admin);
         AdminMerchantOrderEndpoints.Map(admin);
+        AdminDispatchEndpoints.Map(admin);
+        AdminCaptainEligibilityEndpoint.Map(admin);
+        AdminExternalOrderEndpoints.Map(admin);
 
         var merchant = api.MapGroup("/merchant").RequireAuthorization(ShahmRoles.Merchant);
         MerchantAccountEndpoint.Map(merchant);
         PricingEndpoints.MapMerchant(merchant);
         MerchantOrderEndpoints.Map(merchant);
+        OrderLifecycleEndpoints.MapMerchant(merchant);
 
         var captain = api.MapGroup("/captain").RequireAuthorization(ShahmRoles.Captain);
         CaptainProfileEndpoint.Map(captain);
         CaptainOrderEndpoints.Map(captain);
+        CaptainOfferEndpoints.Map(captain);
+        OrderLifecycleEndpoints.MapCaptain(captain);
+        CaptainTrackingEndpoints.Map(captain);
         return app;
     }
 

@@ -26,6 +26,20 @@ public sealed class SessionStore(ShahmDbContext db, TimeProvider clock)
         return rows.Count == 0 ? null : new LockedUser(rows[0].IsActive, rows[0].SecurityStamp);
     }
 
+    /// <summary>
+    /// Locks the account row with <c>FOR NO KEY UPDATE</c> and returns <c>is_active</c>, or null if missing.
+    /// For commands on the Captain's own work (availability, offer, acceptance): it conflicts with the
+    /// <c>FOR UPDATE</c> of <see cref="LockUserAsync"/> (suspension, password reset) and with itself, so
+    /// those serialize per account, but not with the key-share locks that foreign-key checks take on
+    /// the same row (for example the caller's own idempotency record), which would otherwise deadlock
+    /// concurrent commands of one Captain.
+    /// </summary>
+    public async Task<bool?> LockUserForWorkAsync(Guid userId, CancellationToken ct)
+    {
+        var rows = await db.Database.SqlQuery<bool>($"SELECT is_active AS \"Value\" FROM auth.users WHERE id = {userId} FOR NO KEY UPDATE").ToListAsync(ct);
+        return rows.Count == 0 ? null : rows[0];
+    }
+
     /// <summary>Locks a session row after its user row.</summary>
     public async Task<UserSession?> LockSessionAsync(Guid sessionId, CancellationToken ct) =>
         await db.Set<UserSession>().FromSql($"SELECT * FROM auth.user_sessions WHERE id = {sessionId} FOR UPDATE").SingleOrDefaultAsync(ct);

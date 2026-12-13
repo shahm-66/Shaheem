@@ -8,6 +8,12 @@ public sealed class Captain
 {
     public Guid UserId { get; set; }
 
+    /// <summary>
+    /// The permanent registration number (D-A120). Filled by the database sequence when the roster row is inserted and
+    /// never changed afterwards. Formatted only by <see cref="CaptainNumbers"/>.
+    /// </summary>
+    public long CaptainNumber { get; private set; }
+
     /// <summary>Exactly 10 Latin digits after normalization (Arabic-Indic digits converted).</summary>
     public string PhoneNumber { get; set; } = "";
 

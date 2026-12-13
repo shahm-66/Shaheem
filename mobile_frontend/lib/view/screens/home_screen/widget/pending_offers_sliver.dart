@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:mobile_frontend/helper/translation/l10n_extension.dart';
 import 'package:mobile_frontend/theme/app_color.dart';
+import 'package:mobile_frontend/view/navigation/new_offer_sheet_host.dart';
 import 'package:mobile_frontend/view/screens/home_screen/cubit/pending_offers_cubit.dart';
 import 'package:mobile_frontend/view/widget/buttons/app_text_button.dart';
 import 'package:mobile_frontend/view/widget/order/app_order_offer_card.dart';
@@ -37,19 +38,27 @@ class PendingOffersSliver extends StatelessWidget {
               pending.action == OfferAction.accept;
           // Another card's command, or a notice that needs a refresh,
           // keeps this card's actions off.
-          final enabled = pending == null && !(notice?.blocksActions ?? false);
+          // The acceptance rule (scheduled, missing earnings) is the same
+          // one the new-offer sheet applies, read from the Cubit.
+          final enabled =
+              pending == null &&
+              !(notice?.blocksActions ?? false) &&
+              cubit.acceptBlock(offer) == OfferAcceptBlock.none;
           return AppOrderOfferCard(
             key: ValueKey(offer.id),
             offer: offer,
             accepting: accepting,
             onAccept: enabled ? () => unawaited(cubit.accept(offer.id)) : null,
-            notice: switch (notice) {
-              OfferCardNotice.noLongerAvailable => l10n.offerNoLongerAvailable,
-              OfferCardNotice.refused => l10n.offerRefused,
-              OfferCardNotice.notConfigured => l10n.offerNotConfigured,
-              OfferCardNotice.unconfirmed => l10n.offerUnconfirmed,
-              null => null,
-            },
+            notice:
+                switch (notice) {
+                  OfferCardNotice.noLongerAvailable =>
+                    l10n.offerNoLongerAvailable,
+                  OfferCardNotice.refused => l10n.offerRefused,
+                  OfferCardNotice.notConfigured => l10n.offerNotConfigured,
+                  OfferCardNotice.unconfirmed => l10n.offerUnconfirmed,
+                  null => null,
+                } ??
+                offerAcceptNotice(l10n, cubit.acceptPolicy, offer),
           );
         },
       );

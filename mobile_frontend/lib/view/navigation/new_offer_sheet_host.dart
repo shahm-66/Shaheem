@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:mobile_frontend/domain/entities/offer_accept_policy.dart';
 import 'package:mobile_frontend/domain/entities/order_offer.dart';
 import 'package:mobile_frontend/helper/translation/generated/app_localizations.dart';
 import 'package:mobile_frontend/helper/translation/l10n_extension.dart';
@@ -13,30 +14,10 @@ import 'package:mobile_frontend/view/screens/current_order_screen/cubit/current_
 import 'package:mobile_frontend/view/screens/home_screen/cubit/pending_offers_cubit.dart';
 import 'package:mobile_frontend/view/widget/pop_up_screen/app_popup.dart';
 
-/// Why an offer cannot be accepted from the app even though it is shown.
-enum OfferAcceptBlock {
-  /// Nothing blocks an informed acceptance.
-  none,
-
-  /// A scheduled offer: the approved process is a direct Admin-confirmed
-  /// assignment with no in-app acceptance (D-A47 / D-A61). A different
-  /// process needs an owner decision and a server contract first.
-  scheduledAdminOnly,
-
-  /// The commission snapshot is missing or inconsistent, so the captain
-  /// could not see what they would earn.
-  earningsMissing,
-}
-
-/// Whether (and why not) [offer] may be accepted from the new-offer sheet.
-/// Declining is never blocked by these reasons.
-OfferAcceptBlock offerAcceptBlock(CaptainOrderOffer offer) {
-  if (offer.kind == OrderOfferKind.scheduled) {
-    return OfferAcceptBlock.scheduledAdminOnly;
-  }
-  if (!offer.hasEarningsDisclosure) return OfferAcceptBlock.earningsMissing;
-  return OfferAcceptBlock.none;
-}
+// The acceptance rule moved to the domain (shared with the Home card);
+// re-exported so existing imports keep working.
+export 'package:mobile_frontend/domain/entities/offer_accept_policy.dart'
+    show OfferAcceptBlock, OfferAcceptPolicy, offerAcceptBlock;
 
 /// The localized explanation for [block]; null for [OfferAcceptBlock.none].
 String? offerAcceptBlockText(AppLocalizations l10n, OfferAcceptBlock block) =>
@@ -45,6 +26,18 @@ String? offerAcceptBlockText(AppLocalizations l10n, OfferAcceptBlock block) =>
       OfferAcceptBlock.scheduledAdminOnly => l10n.offerScheduledAdminOnly,
       OfferAcceptBlock.earningsMissing => l10n.offerEarningsMissing,
     };
+
+/// The notice an offer card or sheet shows when nothing more specific
+/// applies: why Accept is off, or, when the local-test exception lets an
+/// offer without a commission snapshot be accepted, that its earnings are
+/// unavailable (never a zero). Shared by the sheet and the Home card.
+String? offerAcceptNotice(
+  AppLocalizations l10n,
+  OfferAcceptPolicy policy,
+  CaptainOrderOffer offer,
+) =>
+    offerAcceptBlockText(l10n, policy.blockFor(offer)) ??
+    (policy.acceptsWithoutEarnings(offer) ? l10n.offerEarningsLocalTest : null);
 
 /// Shows a [NewOrderOfferSheet] above whatever authenticated screen is open
 /// (any tab, or a page above the shell) when the server's offer list gains
@@ -376,7 +369,8 @@ class _LiveOfferSheet extends StatelessWidget {
             live != null &&
             pending == null &&
             !(cardNotice?.blocksActions ?? false);
-        final block = offerAcceptBlock(offer);
+        // The same rule as the Home card, through the shell's Cubit.
+        final block = cubit.acceptBlock(offer);
         final notice =
             switch (cardNotice) {
               OfferCardNotice.noLongerAvailable => l10n.offerNoLongerAvailable,
@@ -386,7 +380,7 @@ class _LiveOfferSheet extends StatelessWidget {
               null => null,
             } ??
             (gone ? l10n.offerNoLongerAvailable : null) ??
-            offerAcceptBlockText(l10n, block);
+            offerAcceptNotice(l10n, cubit.acceptPolicy, offer);
         return PopScope(
           canPop: pending == null,
           child: NewOrderOfferSheet(

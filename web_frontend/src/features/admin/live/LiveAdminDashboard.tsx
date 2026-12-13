@@ -7,9 +7,6 @@ import { DEMO_LOGIN, REAL_ADMIN } from '@/app/routes';
 import { Button, Card, CardHeader, PageHeader, StatCard } from '@/shared/components/ui';
 import { failureMessage } from '../captain-registrations/messages';
 
-/** The server returns at most this many pending rows (`MaxListRows` in the registration list endpoint). */
-export const PENDING_LIST_CAP = 200;
-
 /** Sections of the demo dashboard that have no SHAHM API yet. Named so the Admin knows they exist. */
 const NOT_CONNECTED = [
   'الطلبات ومركز التوزيع والخريطة الحية',
@@ -21,16 +18,16 @@ const NOT_CONNECTED = [
 type PendingState = { phase: 'loading' } | { phase: 'ok'; count: number } | { phase: 'error'; failure: ReviewFailure };
 
 /**
- * Pending Captain registrations from `GET /admin/captain-registration-requests?status=pending`, the only
- * dashboard figure the API provides today. A refused session ends the backend session, so the
+ * Pending Captain registrations, the only dashboard figure the API provides today. The server counts
+ * them; no registration row is read here. A refused session ends the backend session, so the
  * guard returns the Admin to `/login`.
  */
 function usePendingRegistrations(backend: BackendWiring) {
   const [state, setState] = useState<PendingState>({ phase: 'loading' });
   const load = useCallback(async () => {
     setState({ phase: 'loading' });
-    const out = await backend.registrations.listPending();
-    if (out.ok) return setState({ phase: 'ok', count: out.value.length });
+    const out = await backend.registrations.pendingCount();
+    if (out.ok) return setState({ phase: 'ok', count: out.value });
     if (out.failure.kind === 'session') return void backend.client.signOut();
     setState({ phase: 'error', failure: out.failure });
   }, [backend]);
@@ -56,7 +53,7 @@ function Dashboard({ backend }: { backend: BackendWiring }) {
   const registrationsPath = `${REAL_ADMIN}/captain-registrations`;
 
   const pendingValue =
-    state.phase === 'loading' ? '…' : state.phase === 'error' ? '—' : state.count >= PENDING_LIST_CAP ? `${PENDING_LIST_CAP}+` : state.count;
+    state.phase === 'loading' ? '…' : state.phase === 'error' ? '—' : state.count;
 
   return (
     <>

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Shahm.Modules.Accounts.Domain;
 using Shahm.Modules.Catalogue.Domain;
 using Shahm.Modules.Identity.Contracts;
@@ -9,6 +10,7 @@ using Shahm.Modules.Orders.Domain;
 using Shahm.Platform.Audit;
 using Shahm.Platform.Hosting;
 using Shahm.Platform.Idempotency;
+using Shahm.Platform.Paging;
 using Shahm.Platform.Persistence;
 using Shahm.Platform.Problems;
 
@@ -18,7 +20,11 @@ namespace Shahm.Modules.Accounts.Features.Merchants;
 public sealed record PickupInput(Guid? AreaId, double? Latitude, double? Longitude);
 
 /// <summary>Admin creates a Merchant branch with its single sign-in account and pickup point.</summary>
-public sealed record CreateMerchantRequest(string? StoreName, string? CategoryCode, string? PhoneNumber, string? Username, string? Password, PickupInput? Pickup);
+public sealed record CreateMerchantRequest(string? StoreName, string? CategoryCode, string? PhoneNumber, string? Username, string? Password, PickupInput? Pickup)
+{
+    /// <summary>Records print every property by default; a password must never reach a log that way.</summary>
+    public override string ToString() => nameof(CreateMerchantRequest);
+}
 
 /// <summary>
 /// Merchant profile edit: the full editable set. Activation here is commercial, not the sign-in status.
@@ -54,11 +60,11 @@ public sealed record AdminMerchantDto(
 /// <summary>
 /// One page of the Admin Merchant directory (2026-12-08). <see cref="Total"/> counts the rows matching
 /// the filters; <see cref="AllMerchants"/> counts every branch, so the screen can say «n من m».
+/// <see cref="ProvisioningEnabled"/> tells the screen whether this environment maps branch creation and
+/// username changes at all (never under Staging), so it can say so before the Admin tries.
 /// </summary>
-public sealed record AdminMerchantDirectory(IReadOnlyList<AdminMerchantDto> Items, int Total, int AllMerchants, int Page, int PageSize);
-
-/// <summary>The signed-in Merchant's own account. No Admin-only data and no credentials.</summary>
-public sealed record MerchantAccountDto(Guid MerchantId, string Username, string StoreName, string? CategoryCode, string StorePhoneNumber, bool MerchantActive, PickupDto? Pickup, string UserNumber);
+public sealed record AdminMerchantDirectory(IReadOnlyList<AdminMerchantDto> Items, int Total, int AllMerchants, int Page, int PageSize, int ReturnedCount,
+    bool ProvisioningEnabled);
 
 /// <summary>
 /// Merchant provisioning and administration (D-A53, D-A94). Creation is one transaction: identity,
@@ -78,10 +84,10 @@ public static class AdminMerchantEndpoints
     {
         var merchants = admin.MapGroup("/merchants").WithTags("Admin merchants");
         merchants.MapGet("", ListAsync).WithName("ListMerchants")
-            .WithSummary("Every Merchant branch as an array, ordered by store name (unpaged; kept for existing callers)")
+            .WithSummary("First ten Merchant branches as an array, by store name then branch ID")
             .Produces<AdminMerchantDto[]>().WithProblems(ReadProblems);
         merchants.MapGet("/directory", DirectoryAsync).WithName("ListMerchantDirectory")
-            .WithSummary("Searchable, filterable, paged Merchant directory, newest first (q, categoryCode, status, page, pageSize)")
+            .WithSummary("Searchable, filterable, paged Merchant directory, by store name then branch ID (q, categoryCode, status, page, pageSize)")
             .Produces<AdminMerchantDirectory>().WithProblems(ReadProblems);
         merchants.MapGet("/{merchantId}", GetAsync).WithName("GetMerchant")
             .WithSummary("One Merchant branch with labels, both statuses and order totals")
@@ -107,21 +113,21 @@ public static class AdminMerchantEndpoints
     }
 
     /// <summary>Largest directory page.</summary>
-    public const int MaxPageSize = 100;
+    public const int MaxPageSize = TablePaging.PageSize;
     /// <summary>Directory page size when none is given.</summary>
-    public const int DefaultPageSize = 25;
+    public const int DefaultPageSize = MaxPageSize;
     /// <summary>The <c>categoryCode</c> filter value for a null or non-selectable (legacy) category.</summary>
     public const string ReviewCategoryFilter = "review";
 
     private static async Task<IResult> ListAsync(ShahmDbContext db, IMerchantOrderReader orders, CancellationToken ct) =>
-        TypedResults.Ok(await MerchantViews.ListAsync(db, orders, db.Set<Merchant>().AsNoTracking(), ct));
+        TypedResults.Ok(await PageRowsAsync(db, orders, db.Set<Merchant>().AsNoTracking(), 1, DefaultPageSize, ct));
 
-    private static async Task<IResult> DirectoryAsync(HttpContext http, ShahmDbContext db, IMerchantOrderReader orders, CancellationToken ct,
+    private static async Task<IResult> DirectoryAsync(HttpContext http, ShahmDbContext db, IMerchantOrderReader orders, IOptions<AuthOptions> auth, CancellationToken ct,
         string? q = null, string? categoryCode = null, string? status = null, string? page = null, string? pageSize = null)
     {
         var errors = new Dictionary<string, string[]>();
-        var pageNumber = ParsePositive(page, 1, int.MaxValue / MaxPageSize, "page", errors);
-        var size = ParsePositive(pageSize, DefaultPageSize, MaxPageSize, "pageSize", errors);
+        var pageNumber = TablePaging.ParsePage(page, errors);
+        var size = TablePaging.ParsePositive(pageSize, DefaultPageSize, MaxPageSize, "pageSize", errors);
         var statusFilter = RequestHelpers.Clean(status);
         if (statusFilter is not null and not ("active" or "inactive")) errors["status"] = ["status_invalid"];
         var search = RequestHelpers.Clean(q);
@@ -139,8 +145,8 @@ public static class AdminMerchantEndpoints
             source = source.Where(m => m.CategoryCode == category);
         if (search is not null)
         {
-            var pattern = "%" + EscapeLike(search) + "%";
-            var digits = PhoneNumbers.Digits(search);
+            var pattern = TablePaging.Contains(search);
+            var digits = PhoneNumbers.SearchDigits(search);
             var areas = db.Set<Area>();
             // Name, phone (also typed with Arabic-Indic digits) or the pickup's area, parent area or governorate.
             source = source.Where(m =>
@@ -153,33 +159,21 @@ public static class AdminMerchantEndpoints
         }
 
         var total = await source.CountAsync(ct);
-        var allCount = await all.CountAsync(ct);
-        // Stable order: newest first, then the id, so pages never overlap or skip a row.
-        var ids = await source.OrderByDescending(m => m.CreatedAt).ThenBy(m => m.Id)
-            .Skip((pageNumber - 1) * size).Take(size).Select(m => m.Id).ToListAsync(ct);
-        var rows = await MerchantViews.ListAsync(db, orders, all.Where(m => ids.Contains(m.Id)), ct);
-        var ordered = ids.Select(id => rows.Single(r => r.MerchantId == id)).ToList();
-        return TypedResults.Ok(new AdminMerchantDirectory(ordered, total, allCount, pageNumber, size));
+        var allCount = statusFilter is null && category is null && search is null ? total : await all.CountAsync(ct);
+        var rows = await PageRowsAsync(db, orders, source, pageNumber, size, ct);
+        return TypedResults.Ok(new AdminMerchantDirectory(rows, total, allCount, pageNumber, size, rows.Count, auth.Value.MerchantProvisioningEnabled));
     }
 
-    private static int ParsePositive(string? raw, int fallback, int max, string field, Dictionary<string, string[]> errors)
+    private static async Task<IReadOnlyList<AdminMerchantDto>> PageRowsAsync(ShahmDbContext db, IMerchantOrderReader orders,
+        IQueryable<Merchant> source, int page, int size, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(raw)) return fallback;
-        if (!int.TryParse(raw, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var value) || value < 1)
-        {
-            errors[field] = [field + "_invalid"];
-            return fallback;
-        }
-        if (value > max)
-        {
-            errors[field] = [field + "_too_large"];
-            return fallback;
-        }
-        return value;
+        // Approved order (D-A119): store name, then the branch ID, which keeps equal names on stable pages.
+        var ids = await source.OrderBy(m => EF.Functions.Collate(m.StoreName, TablePaging.NameCollation)).ThenBy(m => m.Id)
+            .Skip((page - 1) * size).Take(size).Select(m => m.Id).ToListAsync(ct);
+        var rows = await MerchantViews.ListAsync(db, orders, db.Set<Merchant>().AsNoTracking().Where(m => ids.Contains(m.Id)), ct);
+        var byId = rows.ToDictionary(r => r.MerchantId);
+        return ids.Where(byId.ContainsKey).Select(id => byId[id]).ToList();
     }
-
-    /// <summary>Escapes LIKE wildcards so a search for «50%» or «a_b» matches those characters literally.</summary>
-    private static string EscapeLike(string value) => value.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
 
     private static async Task<IResult> GetAsync(string merchantId, HttpContext http, ShahmDbContext db, IMerchantOrderReader orders, CancellationToken ct)
     {
@@ -415,87 +409,5 @@ public static class AdminMerchantEndpoints
         if (area is null) return ApiFailure.Field(ApiProblems.ValidationFailed, "pickup.areaId", "area_not_found");
         if (!area.IsActive || !area.GovernorateActive || !area.ParentActive) return ApiFailure.Field(ApiProblems.ValidationFailed, "pickup.areaId", "area_inactive");
         return null;
-    }
-}
-
-/// <summary><c>GET /api/v1/merchant/account</c>: ownership comes only from the session's user id.</summary>
-public static class MerchantAccountEndpoint
-{
-    /// <summary>Maps the route on the Merchant group.</summary>
-    public static void Map(RouteGroupBuilder merchant) =>
-        merchant.MapGet("/account", GetAsync).WithTags("Merchant").WithName("GetOwnMerchantAccount").Produces<MerchantAccountDto>()
-            .WithProblems(ApiProblems.AuthenticationRequired, ApiProblems.InvalidSession, ApiProblems.Forbidden, ApiProblems.NotFound, ApiProblems.ServiceUnavailable);
-
-    private static async Task<IResult> GetAsync(HttpContext http, ShahmDbContext db, IMerchantOrderReader orders, CancellationToken ct)
-    {
-        var userId = http.Current().UserId;
-        var admin = await MerchantViews.SingleOrDefaultAsync(db, orders, db.Set<Merchant>().AsNoTracking().Where(m => m.UserId == userId), ct);
-        if (admin is null) return ApiProblems.Result(ApiProblems.NotFound, http);
-        // The user's own display number (Slice B §3); shown only in the own-account view.
-        var userNumber = await db.Users.Where(u => u.Id == userId).Select(u => u.UserNumber).SingleAsync(ct);
-        return TypedResults.Ok(new MerchantAccountDto(admin.MerchantId, admin.Username, admin.StoreName, admin.CategoryCode, admin.StorePhoneNumber,
-            admin.MerchantActive, admin.Pickup, OrderReferences.FormatUser(userNumber)));
-    }
-}
-
-/// <summary>
-/// Projection shared by the Admin and Merchant reads. The pickup point is read whole and split into
-/// latitude/longitude in memory, because PostGIS has no <c>ST_X</c>/<c>ST_Y</c> for geography. Labels
-/// come from the catalogue in the same query; order totals come from the Orders module in one grouped
-/// query for all rows (<see cref="IMerchantOrderReader"/>), never one query per branch.
-/// </summary>
-internal static class MerchantViews
-{
-    /// <summary>Raw row before the point is split into coordinates.</summary>
-    internal sealed record Row(
-        Guid MerchantId, Guid UserId, string Username, string StoreName, string? CategoryCode, bool CategorySelectable, string? CategoryLabel,
-        string StorePhoneNumber, bool MerchantActive, bool LoginActive, Guid? PickupAreaId, Guid? GovernorateId,
-        NetTopologySuite.Geometries.Point? Point, bool? PickupActive, DateTimeOffset? PickupUpdatedAt,
-        string? AreaName, string? ParentAreaName, string? GovernorateName, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
-
-    private static IQueryable<Row> Rows(ShahmDbContext db, IQueryable<Merchant> source) =>
-        from m in source
-        join u in db.Users on m.UserId equals u.Id
-        join p in db.Set<MerchantPickupLocation>() on m.Id equals p.MerchantId into pickups
-        from p in pickups.DefaultIfEmpty()
-        join a in db.Set<Area>() on p.AreaId equals a.Id into areas
-        from a in areas.DefaultIfEmpty()
-        join parent in db.Set<Area>() on a.ParentAreaId equals parent.Id into parents
-        from parent in parents.DefaultIfEmpty()
-        join g in db.Set<Governorate>() on a.GovernorateId equals g.Id into governorates
-        from g in governorates.DefaultIfEmpty()
-        select new Row(
-            m.Id, m.UserId, u.UserName!, m.StoreName, m.CategoryCode,
-            db.Set<MerchantCategory>().Any(c => c.Code == m.CategoryCode && c.IsSelectable),
-            db.Set<MerchantCategory>().Where(c => c.Code == m.CategoryCode).Select(c => c.NameAr).FirstOrDefault(),
-            m.StorePhoneNumber, m.IsActive, u.IsActive,
-            p == null ? null : p.AreaId, a == null ? null : a.GovernorateId,
-            p == null ? null : p.PickupPoint, p == null ? null : p.IsActive, p == null ? null : p.UpdatedAt,
-            a == null ? null : a.NameAr, parent == null ? null : parent.NameAr, g == null ? null : g.NameAr,
-            m.CreatedAt, m.UpdatedAt);
-
-    private static AdminMerchantDto ToDto(Row r, IReadOnlyDictionary<Guid, MerchantOrderCounts> counts)
-    {
-        var orders = counts.GetValueOrDefault(r.MerchantId) ?? MerchantOrderCounts.None;
-        var areaLabel = r.AreaName is null ? null : r.ParentAreaName is null ? r.AreaName : r.ParentAreaName + " › " + r.AreaName;
-        return new(
-            r.MerchantId, r.UserId, r.Username, r.StoreName, r.CategoryCode, r.CategorySelectable, r.StorePhoneNumber, r.MerchantActive, r.LoginActive,
-            r.Point is null ? null : new PickupDto(r.PickupAreaId!.Value, r.GovernorateId!.Value, r.Point.Y, r.Point.X, r.PickupActive!.Value, r.PickupUpdatedAt!.Value),
-            r.CreatedAt, r.UpdatedAt, r.CategoryLabel, r.Point is null ? null : areaLabel, r.Point is null ? null : r.GovernorateName, orders.Total, orders.Open);
-    }
-
-    /// <summary>All Merchants of <paramref name="source"/>, ordered by store name.</summary>
-    public static async Task<List<AdminMerchantDto>> ListAsync(ShahmDbContext db, IMerchantOrderReader orders, IQueryable<Merchant> source, CancellationToken ct)
-    {
-        var rows = await Rows(db, source).ToListAsync(ct);
-        var counts = await orders.CountsAsync([.. rows.Select(r => r.MerchantId)], ct);
-        return [.. rows.OrderBy(r => r.StoreName, StringComparer.Ordinal).Select(r => ToDto(r, counts))];
-    }
-
-    /// <summary>The single Merchant of <paramref name="source"/>, or null.</summary>
-    public static async Task<AdminMerchantDto?> SingleOrDefaultAsync(ShahmDbContext db, IMerchantOrderReader orders, IQueryable<Merchant> source, CancellationToken ct)
-    {
-        if (await Rows(db, source).SingleOrDefaultAsync(ct) is not { } row) return null;
-        return ToDto(row, await orders.CountsAsync([row.MerchantId], ct));
     }
 }

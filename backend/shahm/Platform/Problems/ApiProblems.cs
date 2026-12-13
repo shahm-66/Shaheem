@@ -53,6 +53,18 @@ public static class ApiProblems
     /// <summary>The delivery quote was already used by another order. Request a new quote for a new order.</summary>
     public static readonly ProblemKind QuoteAlreadyUsed = new("quote_already_used", 409, "The delivery quote was already used.");
     public static readonly ProblemKind ConcurrentUpdate = new("concurrent_update", 409, "The resource was changed concurrently. Retry the request.");
+    /// <summary>The offer is expired, withdrawn or already accepted (Slice C1); another Captain's offer is <c>not_found</c>.</summary>
+    public static readonly ProblemKind OfferUnavailable = new("offer_unavailable", 409, "The offer is no longer available.");
+    /// <summary>The Captain fails the dispatch eligibility rule; <c>errors.reasons</c> lists the computed reasons (D-A87).</summary>
+    public static readonly ProblemKind CaptainNotEligible = new("captain_not_eligible", 409, "The Captain is not eligible for new work.");
+    /// <summary>The order cannot be offered in its current state; <c>errors.status</c> carries the effective status.</summary>
+    public static readonly ProblemKind OrderNotDispatchable = new("order_not_dispatchable", 409, "The order cannot be offered in its current state.");
+    /// <summary>The Captain already arrived at the pickup, so the Merchant can no longer cancel (Slice C2, D-A91).</summary>
+    public static readonly ProblemKind CaptainArrived = new("captain_arrived", 409, "The Captain has already arrived at the pickup.");
+    /// <summary>The order was cancelled; nothing else can change it (Slice C2).</summary>
+    public static readonly ProblemKind OrderCancelled = new("order_cancelled", 409, "The order was cancelled.");
+    /// <summary>The order is picked up or finished and cannot be cancelled (Slice C2).</summary>
+    public static readonly ProblemKind OrderNotCancellable = new("order_not_cancellable", 409, "The order can no longer be cancelled.");
     public static readonly ProblemKind PayloadTooLarge = new("payload_too_large", 413, "The request body is too large.");
     public static readonly ProblemKind UnsupportedMediaType = new("unsupported_media_type", 415, "The request media type is not supported.");
     public static readonly ProblemKind PasswordPolicyViolation = new("password_policy_violation", 422, "The password does not meet the policy.");
@@ -65,7 +77,7 @@ public static class ApiProblems
     [
         InvalidRequest, ValidationFailed, InvalidIdempotencyKey, InvalidCredentials, AuthenticationRequired,
         InvalidSession, InvalidRefreshToken, InvalidRegistrationProof, Forbidden, CsrfFailed, TeamAccessDenied, AccountNotFound, NotFound, MethodNotAllowed,
-        UsernameUnavailable, IdempotencyConflict, AccountHasActiveDelivery, AreaNameConflict, PreviewOutdated, RegistrationAlreadyDecided, OrderingUnavailable, QuoteExpired, QuoteAlreadyUsed, ConcurrentUpdate, PayloadTooLarge,
+        UsernameUnavailable, IdempotencyConflict, AccountHasActiveDelivery, AreaNameConflict, PreviewOutdated, RegistrationAlreadyDecided, OrderingUnavailable, QuoteExpired, QuoteAlreadyUsed, ConcurrentUpdate, OfferUnavailable, CaptainNotEligible, OrderNotDispatchable, CaptainArrived, OrderCancelled, OrderNotCancellable, PayloadTooLarge,
         UnsupportedMediaType, PasswordPolicyViolation, RateLimited, InternalError,
         ServiceUnavailable,
     ];

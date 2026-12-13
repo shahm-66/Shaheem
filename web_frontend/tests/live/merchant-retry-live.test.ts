@@ -10,7 +10,7 @@
  * and the branch must hold exactly one order.
  *
  *   SHAHM_LIVE_API=http://localhost:5147 SHAHM_LIVE_ADMIN_USER=<admin> SHAHM_LIVE_ADMIN_PASSWORD_FILE=<file> \
- *   SHAHM_LIVE_MERCHANT_PASSWORD_FILE=<file with a ≥15-character synthetic password> npx vitest run tests/live
+ *   SHAHM_LIVE_MERCHANT_PASSWORD_FILE=<file with a synthetic password that meets D-P53> npx vitest run tests/live
  */
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -99,8 +99,8 @@ describe.skipIf(!API)('order retry fix against a local API (opt-in)', () => {
     expect(lossy.keys[1]).toBe(lossy.keys[0]);
     expect(lossy.bodies[1]).toBe(lossy.bodies[0]);
     // Exactly one stored order, and it is the one the retry returned.
-    const mine = await merchant.merchant.orders();
-    expect(mine.ok && mine.value.map((o) => o.orderNumber)).toEqual([created$[0].orderNumber]);
+    const mine = await merchant.merchant.orders({ page: 1 });
+    expect(mine.ok && mine.value.items.map((o) => o.orderNumber)).toEqual([created$[0].orderNumber]);
     expect(created$[0]).toMatchObject({ fee: 2500, goodsAmount: 12350 });
   });
 });

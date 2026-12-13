@@ -11,6 +11,7 @@ import { CancelOrderDialog } from '@/features/orders/CancelOrderDialog';
 import { formatMoney } from '@/domain/money';
 import { formatAmmanDateTime } from '@/domain/time';
 import { OrderStatusBadge } from '@/shared/components/StatusBadge';
+import { Badge } from '@/shared/components/ui';
 import { DeliveryProgress } from '@/shared/components/OrderTimeline';
 import { formatDateTime, formatRelative } from '@/shared/lib/format';
 import { MerchantOrderDetail } from './MerchantOrderDetail';
@@ -41,6 +42,7 @@ export function ActiveOrderItem({ order }: { order: DeliveryOrder }) {
     <li className="space-y-3 px-5 py-4">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-mono font-bold" dir="ltr">{order.reference}</span>
+        {order.origin === 'admin_external' && <Badge tone="info">أنشأه فريق شهم</Badge>}
         <OrderStatusBadge status={order.status} scheduled={order.requestType === 'scheduled'} audience="merchant" />
         <span className="ms-auto text-xs text-ink-muted">آخر تحديث {formatRelative(order.updatedAt, now)}</span>
       </div>
@@ -84,6 +86,7 @@ export function HistoryItem({ order }: { order: DeliveryOrder }) {
         className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-5 py-3 text-start text-sm transition-colors hover:bg-cream/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-secondary-300"
       >
       <span className="font-mono font-bold" dir="ltr">{order.reference}</span>
+      {order.origin === 'admin_external' && <Badge tone="info">أنشأه فريق شهم</Badge>}
       <span className="min-w-0 flex-1 truncate text-ink-soft">
         {destinationText(order)}
       </span>

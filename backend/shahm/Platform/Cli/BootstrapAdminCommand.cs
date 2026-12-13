@@ -18,6 +18,11 @@ public static class BootstrapAdminCommand
 {
     public const string Name = "bootstrap-admin";
 
+    /// <summary>The D-P53 rules, shown before the prompt and after a refusal. Never includes the entered value.</summary>
+    private const string PasswordRules =
+        "Password rules: 8-128 characters, with at least one A-Z, one a-z, one 0-9 and one underscore _ (U+005F). "
+        + "No spaces or other characters, no common password, and not containing the username.";
+
     public static async Task<int> RunAsync(string[] args)
     {
         var options = ParseArgs(args);
@@ -62,7 +67,7 @@ public static class BootstrapAdminCommand
         using var scope = host.Services.CreateScope();
         var service = scope.ServiceProvider.GetRequiredService<BootstrapAdminService>();
         var result = await service.RunAsync(options.Value.Username,
-            _ => Task.FromResult(options.Value.PasswordFromStdin ? Console.In.ReadLine() : PromptHidden()), CancellationToken.None);
+            _ => Task.FromResult(options.Value.PasswordFromStdin ? ReadStdin() : PromptHidden()), CancellationToken.None);
 
         switch (result.Status)
         {
@@ -77,7 +82,8 @@ public static class BootstrapAdminCommand
                 Console.Error.WriteLine($"Username rejected: {string.Join(", ", result.Errors ?? [])} (4–30 ASCII letters, digits, '_' or '.').");
                 return 5;
             case BootstrapStatus.PasswordRejected:
-                Console.Error.WriteLine($"Password rejected by policy: {string.Join(", ", result.Errors ?? [])}. Minimum {auth.Password.MinCodePoints} characters; avoid common passwords and the username.");
+                Console.Error.WriteLine($"Password rejected by policy: {string.Join(", ", result.Errors ?? [])}.");
+                Console.Error.WriteLine(PasswordRules);
                 return 6;
             case BootstrapStatus.PasswordMissing:
                 Console.Error.WriteLine("No password entered (or the two entries differed).");
@@ -111,10 +117,18 @@ public static class BootstrapAdminCommand
         return username is null || database is null ? null : (username, database, stdin);
     }
 
-    /// <summary>Reads the password twice without echoing it.</summary>
+    /// <summary>Reads one line as UTF-8 whatever the console code page is, so the policy checks what was sent.</summary>
+    private static string? ReadStdin()
+    {
+        using var reader = new StreamReader(Console.OpenStandardInput(), Encoding.UTF8);
+        return reader.ReadLine();
+    }
+
+    /// <summary>Shows the rules, then reads the password twice without echoing it.</summary>
     private static string? PromptHidden()
     {
         if (Console.IsInputRedirected) return null;
+        Console.WriteLine(PasswordRules);
         var first = ReadMasked("New Admin password: ");
         var second = ReadMasked("Repeat the password: ");
         return first == second ? first : null;

@@ -410,6 +410,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get orderDetailFeeUnavailable => 'Delivery fee not available';
 
   @override
+  String get orderDetailOrderNumber => 'Order number';
+
+  @override
+  String get orderDetailGoodsAmount => 'Order total';
+
+  @override
+  String get orderDetailGoodsAmountNotAdded => 'Not added';
+
+  @override
   String orderDetailSemantics(String label, String value) {
     return '$label: $value';
   }
@@ -584,7 +593,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get registrationPasswordHint =>
-      'Choose a long passphrase that is hard to guess and does not contain your username.';
+      'At least 8 characters: one capital letter (A–Z), one small letter (a–z), one number (0–9) and an underscore \"_\". Spaces, any other symbol and your username are not allowed.';
 
   @override
   String get registrationSubmit => 'Create new account';
@@ -602,11 +611,30 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get registrationPasswordTooShort =>
-      'The password is shorter than required.';
+      'The password is shorter than 8 characters.';
 
   @override
   String get registrationPasswordTooLong =>
-      'The password is longer than allowed.';
+      'The password is longer than 128 characters.';
+
+  @override
+  String get registrationPasswordMissingUppercase =>
+      'Add a capital letter (A–Z).';
+
+  @override
+  String get registrationPasswordMissingLowercase =>
+      'Add a small letter (a–z).';
+
+  @override
+  String get registrationPasswordMissingDigit => 'Add a number (0–9).';
+
+  @override
+  String get registrationPasswordMissingUnderscore =>
+      'Add an underscore \"_\".';
+
+  @override
+  String get registrationPasswordInvalidCharacter =>
+      'Remove spaces and any letter or symbol that is not allowed.';
 
   @override
   String get registrationPasswordTooCommon =>
@@ -1085,6 +1113,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get offerEarningsMissing =>
       'Commission details aren\'t available for this offer, so it can\'t be accepted here.';
+
+  @override
+  String get offerEarningsLocalTest =>
+      'Local test: the server sent no commission details, so no earnings are shown for this offer.';
 
   @override
   String get offerScheduledAdminOnly =>

@@ -115,6 +115,9 @@ GoRouter createAppRouter({
   required SubmitCaptainRegistration submitCaptainRegistration,
   required CheckCaptainRegistrationStatus checkCaptainRegistrationStatus,
   required ClearCaptainRegistration clearCaptainRegistration,
+  // The offer acceptance rule for the sheet and the Home card; the default
+  // has no local-test exception.
+  OfferAcceptPolicy offerAcceptPolicy = const OfferAcceptPolicy(),
   PickupMapBuilder? pickupMapBuilder,
   DebugShellPreview? debugShellPreview,
   // SHAHM_DEMO_START router-param
@@ -271,6 +274,7 @@ GoRouter createAppRouter({
                 getEligibleOffers,
                 acceptOrderOffer,
                 () => sessionCubit.state is SessionAuthenticated,
+                acceptPolicy: offerAcceptPolicy,
               ),
             ),
           ],

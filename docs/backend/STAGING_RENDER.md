@@ -51,7 +51,7 @@ The two authorizations below are **distinct**. Each needs its own explicit owner
 1. **Startup: `Auth__Approvals__StagingScopeAuthorization`** (required). The owner authorizes, for Staging only, the exact values in `appsettings.Staging.json`:
    - Session: fixed, 30 days.
    - Access token: 15 minutes (this value is already approved product-wide, D-A97).
-   - Password for Admin bootstrap/reset: 15–128 code points, with the local blocklist.
+   - Password for Admin bootstrap/reset: the approved D-P53 rules (8–128, character rules, local blocklist). Startup refuses any other bounds, so remove an `Auth__Password__*` override of 15 before deploying.
    - Lockout: 10 failures for 15 minutes.
    - Rate limits: login 30 per IP / 10 per username, refresh 60 per IP, per 60 s.
 
@@ -62,7 +62,7 @@ The two authorizations below are **distinct**. Each needs its own explicit owner
 3. Permission to **push a reviewed `staging` branch** to `origin`.
 4. Creation of the **Neon** project and the **Render** service in the owner's own accounts. Credentials are entered there by the owner.
 
-None of these records or satisfies D-P44, D-P45 or D-P53.
+None of these records or satisfies D-P44 or D-P45. D-P53 was approved separately on 2026-12-12, and its symbol changed to `_` on 2026-12-13.
 
 ## 1. Image (done locally; Render builds it from the branch)
 
@@ -89,6 +89,7 @@ stage_pg="host=<neon-direct-host> port=5432 dbname=shahm_staging user=<migration
 psql -X -W "$stage_pg" -v ON_ERROR_STOP=1 -c 'SELECT current_database(), current_user;'
 psql -X -W "$stage_pg" -v ON_ERROR_STOP=1 -f backend/shahm/Platform/Persistence/Migrations/sql/AuthIdentityR1.idempotent.sql
 psql -X -W "$stage_pg" -v ON_ERROR_STOP=1 -c "SELECT name, default_version FROM pg_available_extensions WHERE name = 'postgis';"   # R2 needs PostGIS
+psql -X -W "$stage_pg" -v ON_ERROR_STOP=1 -c "SELECT collname FROM pg_collation WHERE collname = 'ar-x-icu';"   # must return one row: Captain and Merchant lists sort with it (D-A119)
 psql -X -W "$stage_pg" -v ON_ERROR_STOP=1 -f backend/shahm/Platform/Persistence/Migrations/sql/CatalogueMerchantsPricingR2.idempotent.sql
 psql -X -W "$stage_pg" -v ON_ERROR_STOP=1 -c 'SELECT migration_id FROM system.__ef_migrations_history ORDER BY migration_id;'   # expect 20261204204606_AuthIdentityR1, 20261205130632_CatalogueMerchantsPricingR2
 psql -X -W "$stage_pg" -v ON_ERROR_STOP=1 -v runtime_role=<runtime-login> -f backend/deploy/staging/runtime-grants.sql
@@ -96,7 +97,9 @@ psql -X -W "$stage_pg" -v ON_ERROR_STOP=1 -v runtime_role=<runtime-login> -f bac
 
 Apply the two files in order, R1 then R2. Both are idempotent. R2 runs `CREATE EXTENSION IF NOT EXISTS postgis`, so the operator login must be allowed to create that extension. Neon lists PostGIS as a supported extension; if the check above returns no row, stop and do not apply R2. R2 has been verified only locally (PostgreSQL 18.6 + PostGIS 3.6.4); it has not been applied to any hosted database.
 
-`runtime-grants.sql` gives the runtime login only what R1 and R2 use: `SELECT`/`INSERT`/`UPDATE` on the written tables, `INSERT`-only on audit, read-only on the framework tables and on `reference.merchant_categories`. It grants no DDL and no access to the migration history. Its only `DELETE` is on `pricing.merchant_area_coverage`, because removing coverage deletes the coverage row, and it prints the resulting grants. Re-run it after every future migration and extend it in the same change. 2026-12-09 (R5): `UPDATE` on `finance.wallets` and `SELECT, INSERT` on `finance.wallet_recharges` / `finance.wallet_entries` were added; the R3/R4 tables still have no grants (gap reported to Codex). If `sslrootcert=system` is not supported by the local libpq, give a trusted CA file. Never weaken the TLS mode.
+**Grants now need the schema through R8.** `runtime-grants.sql` also gives `USAGE` on `auth.user_number_seq` and `accounts.captain_number_seq`, because both fill column defaults on insert. Tables added by R3, R4, C1, C2 and R7 are **not granted yet**, so Captain registration, orders and dispatch cannot run on Staging until that is reviewed.
+
+`runtime-grants.sql` gives the runtime login only what R1, R2 and the R5 Finance routes use: `SELECT`/`INSERT`/`UPDATE` on the written tables, `INSERT`-only on audit, read-only on the framework tables and on `reference.merchant_categories`. It grants no DDL and no access to the migration history. Its only `DELETE` is on `pricing.merchant_area_coverage`, because removing coverage deletes the coverage row, and it prints the resulting grants. Re-run it after every future migration and extend it in the same change. 2026-12-09 (R5): `UPDATE` on `finance.wallets` and `SELECT, INSERT` on `finance.wallet_recharges` / `finance.wallet_entries` were added; the R3/R4 tables still have no grants (gap reported to Codex). If `sslrootcert=system` is not supported by the local libpq, give a trusted CA file. Never weaken the TLS mode.
 
 4. **First Admin**, from the operator terminal. The password is typed into hidden prompts; nothing goes into shell history. JWT keys are not needed for this command.
 

@@ -130,7 +130,7 @@ describe('Captain rating (Admin-set, audited)', () => {
 describe('Captain creation', () => {
   it('a new Captain starts unavailable with a zero balance and no invented ledger entry', () => {
     const s = newStore();
-    const id = valueOf(s.state().createCaptain({ fullName: 'كابتن جديد', phone: '0791234567', username: 'new_captain', password: 'x' }));
+    const id = valueOf(s.state().createCaptain({ fullName: 'كابتن جديد', phone: '0791234567', username: 'new_captain', password: 'SilverLantern73_' }));
     expect(s.state().captains.find((c) => c.id === id)).toMatchObject({ status: 'active', availability: 'offline' });
     expect(s.state().walletTx.some((t) => t.captainId === id)).toBe(false);
   });

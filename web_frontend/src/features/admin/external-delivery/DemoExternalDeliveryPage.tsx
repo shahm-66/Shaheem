@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { useAppStore } from '@/app/state';
 import { DEMO_ADMIN } from '@/app/routes';
-import { DELIVERY_NOTES_MAX, DELIVERY_NOTES_TOO_LONG, externalDestinationError, type DestinationPoint, type ExternalDraftErrors } from '@/application/externalDelivery';
+import { DELIVERY_NOTES_TOO_LONG, deliveryNotesTooLong, externalDestinationError, type DestinationPoint, type ExternalDraftErrors } from '@/application/externalDelivery';
 import { merchantZoneOptions } from '@/application/queries';
 import { isValidLatLng } from '@/domain/geo';
 import { formatMoney } from '@/domain/money';
@@ -75,7 +75,7 @@ export function DemoExternalDeliveryPage() {
     if (!option) next.areaId = 'اختر منطقة مغطاة ومُسعّرة.';
     else if (!draft.zoneConfirmed) next.zoneConfirmed = 'أكّد مراجعتك للمنطقة.';
     if (!isValidOptionalPhone(draft.customerPhone)) next.customerPhone = CUSTOMER_PHONE_ERROR;
-    if (draft.notes.length > DELIVERY_NOTES_MAX) next.notes = DELIVERY_NOTES_TOO_LONG;
+    if (deliveryNotesTooLong(draft.notes)) next.notes = DELIVERY_NOTES_TOO_LONG;
     return next;
   };
 

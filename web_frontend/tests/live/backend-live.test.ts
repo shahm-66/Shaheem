@@ -29,7 +29,7 @@ async function submitRegistration(tag: string) {
       'Idempotency-Key': randomUUID(),
       'X-Shahm-Registration-Proof': randomBytes(32).toString('base64url'),
     },
-    body: JSON.stringify({ fullName: `كابتن ${tag}`, phoneNumber: phone, username, password: 'synthetic live pass 2026' }),
+    body: JSON.stringify({ fullName: `كابتن ${tag}`, phoneNumber: phone, username, password: 'SyntheticLive2026_' }),
   });
   expect(response.status).toBe(201);
   const body = (await response.json()) as { requestId: string };
@@ -56,9 +56,15 @@ describe.skipIf(!API)('React backend wiring against a local API (opt-in)', () =>
 
     const approveMe = await submitRegistration('approve');
     const rejectMe = await submitRegistration('reject');
-    const pending = await reloaded.registrations.listPending();
-    expect(pending.ok).toBe(true);
-    if (pending.ok) expect(pending.value.map((r) => r.requestId)).toEqual(expect.arrayContaining([approveMe.requestId, rejectMe.requestId]));
+    // The queue is paged (D-A119): walk every page, as other pending requests may be older.
+    const pendingIds: string[] = [];
+    for (let page = 1, last = 1; page <= last; page++) {
+      const pending = await reloaded.registrations.listPending(page);
+      if (!pending.ok) throw new Error('pending list failed');
+      pendingIds.push(...pending.value.items.map((r) => r.requestId));
+      last = Math.ceil(pending.value.total / pending.value.pageSize);
+    }
+    expect(pendingIds).toEqual(expect.arrayContaining([approveMe.requestId, rejectMe.requestId]));
 
     const key = randomUUID();
     const approved = await reloaded.registrations.decide(approveMe.requestId, 'approve', key);
@@ -66,6 +72,14 @@ describe.skipIf(!API)('React backend wiring against a local API (opt-in)', () =>
     // A retry after a lost answer: same key, same payload → the recorded result, not a new decision.
     const replay = await reloaded.registrations.decide(approveMe.requestId, 'approve', key);
     expect(replay).toMatchObject({ ok: true, value: { status: 'approved' } });
+
+    // D-A120: the approved Captain has one number, the same in the table, by exact code and in the details.
+    const found = await reloaded.adminCaptains.list({ q: approveMe.username, page: 1 });
+    if (!found.ok) throw new Error(JSON.stringify(found.failure));
+    const { userId, captainNumber } = found.value.items[0];
+    expect(captainNumber).toMatch(/^KP-\d{4,}$/);
+    expect(await reloaded.adminCaptains.list({ q: captainNumber.toLowerCase(), page: 1 })).toMatchObject({ ok: true, value: { total: 1, items: [{ userId, captainNumber }] } });
+    expect(await reloaded.adminCaptains.detail(userId)).toMatchObject({ ok: true, value: { captainNumber } });
 
     expect(await reloaded.registrations.decide(rejectMe.requestId, 'reject', randomUUID())).toMatchObject({ ok: true, value: { status: 'rejected' } });
     expect(await reloaded.registrations.decide(rejectMe.requestId, 'approve', randomUUID())).toEqual({

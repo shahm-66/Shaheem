@@ -203,4 +203,167 @@ void main() {
       expect(await session.hasStoredSession(), isFalse);
     },
   );
+
+  // Overlapping sign-in, refresh and sign-out (2026-12-13).
+  group('late answers', () {
+    /// One authorized read of [path].
+    Future<Map<String, dynamic>> read(String path) => session.authorized(
+      (t) async => (await server.transport().send(
+        'GET',
+        path,
+        headers: {'Authorization': 'Bearer $t'},
+      )).jsonObject(),
+    );
+
+    test('a refresh that finishes after sign-out restores nothing', () async {
+      final gate = Completer<http.Response>();
+      build(
+        (r) => r.url.path.endsWith('/auth/refresh')
+            ? gate.future
+            : jsonResponse(200, {}),
+        stored: 'refresh-0',
+      );
+      final late = expectLater(
+        session.refresh(),
+        throwsA(isA<ApiSessionSuperseded>()),
+      );
+      await pumpEventQueue();
+      await session.signOut();
+      gate.complete(tokens('access-1', 'refresh-1'));
+      await late;
+      await pumpEventQueue();
+      expect(store.value, isNull);
+      // The server session that answered late is revoked, not left open.
+      expect(
+        server.to('/auth/logout').single.headers['Authorization'],
+        'Bearer access-1',
+      );
+    });
+
+    test('a sign-in that finishes after sign-out is not kept', () async {
+      final gate = Completer<http.Response>();
+      build(
+        (r) => r.url.path.endsWith('/auth/login')
+            ? gate.future
+            : jsonResponse(200, {}),
+      );
+      final late = expectLater(
+        session.signIn(username: 'u', password: 'p'),
+        throwsA(isA<ApiSessionSuperseded>()),
+      );
+      await pumpEventQueue();
+      await session.signOut();
+      gate.complete(tokens('access-1', 'refresh-1'));
+      await late;
+      await pumpEventQueue();
+      expect(store.value, isNull);
+      expect(server.to('/auth/logout'), hasLength(1));
+    });
+
+    test(
+      "a late 401 or answer of the previous account never touches the new one",
+      () async {
+        final refused = Completer<http.Response>();
+        final answered = Completer<http.Response>();
+        var logins = 0;
+        build((r) {
+          final path = r.url.path;
+          if (path.endsWith('/auth/login')) {
+            logins++;
+            return tokens('access-$logins', 'refresh-$logins');
+          }
+          if (path.endsWith('/one')) return refused.future;
+          if (path.endsWith('/two')) return answered.future;
+          return jsonResponse(200, {});
+        });
+        await session.signIn(username: 'a', password: 'p');
+        final one = expectLater(
+          read('/one'),
+          throwsA(isA<ApiSessionSuperseded>()),
+        );
+        final two = expectLater(
+          read('/two'),
+          throwsA(isA<ApiSessionSuperseded>()),
+        );
+        await pumpEventQueue();
+        await session.signOut();
+        await session.signIn(username: 'b', password: 'p');
+        refused.complete(problemResponse(401, 'invalid_session'));
+        answered.complete(jsonResponse(200, {'of': 'a'}));
+        await Future.wait([one, two]);
+        expect(store.value, 'refresh-2');
+        expect(server.to('/one'), hasLength(1)); // never retried as b
+        expect(server.to('/auth/refresh'), isEmpty);
+      },
+    );
+
+    test(
+      'a 401 for a renewed token retries without a second refresh',
+      () async {
+        final slow = Completer<http.Response>();
+        var slowCalls = 0;
+        build((r) {
+          final path = r.url.path;
+          if (path.endsWith('/auth/login')) return tokens('old', 'refresh-1');
+          if (path.endsWith('/auth/refresh')) return tokens('new', 'refresh-2');
+          if (path.endsWith('/slow') && slowCalls++ == 0) return slow.future;
+          return r.headers['Authorization'] == 'Bearer new'
+              ? jsonResponse(200, {'ok': true})
+              : problemResponse(401, 'invalid_session');
+        });
+        await session.signIn(username: 'u', password: 'p');
+        final late = read('/slow');
+        expect(await read('/quick'), {'ok': true});
+        slow.complete(problemResponse(401, 'invalid_session'));
+        expect(await late, {'ok': true});
+        expect(server.to('/auth/refresh'), hasLength(1));
+      },
+    );
+
+    test('calls refused together share one refresh and one ending', () async {
+      build(
+        (r) => r.url.path.endsWith('/auth/login')
+            ? tokens('old', 'refresh-1')
+            : problemResponse(401, 'invalid_session'),
+      );
+      await session.signIn(username: 'u', password: 'p');
+      await Future.wait([
+        for (final path in ['/one', '/two', '/three'])
+          expectLater(read(path), throwsA(isA<ApiSessionExpired>())),
+      ]);
+      expect(server.to('/auth/refresh'), hasLength(1));
+      expect(store.value, isNull);
+    });
+
+    test('a slow save never lands after the clear of a sign-out', () async {
+      final slowStore = _SlowStore();
+      server = FakeServer((r) => tokens('access-1', 'refresh-1'));
+      session = CaptainApiSession(
+        authApi: AuthApi(server.transport()),
+        store: slowStore,
+      );
+      final late = expectLater(
+        session.signIn(username: 'u', password: 'p'),
+        throwsA(isA<ApiSessionSuperseded>()),
+      );
+      await slowStore.writing.future;
+      final out = session.signOut();
+      slowStore.release.complete();
+      await Future.wait([late, out]);
+      expect(slowStore.value, isNull);
+    });
+  });
+}
+
+/// A store whose write waits until the test releases it, like a slow keychain.
+class _SlowStore extends MemorySessionStore {
+  final writing = Completer<void>();
+  final release = Completer<void>();
+
+  @override
+  Future<void> writeRefreshToken(String v) async {
+    writing.complete();
+    await release.future;
+    await super.writeRefreshToken(v);
+  }
 }

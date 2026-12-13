@@ -10,8 +10,8 @@ import { reportResult } from '@/shared/components/toast';
 const EMPTY: CaptainProfileInput = { fullName: '', phone: '', username: '' };
 
 /**
- * Edit an existing Captain (no vehicle data): name, phone and username only. The stored password
- * is never loaded into form state, and resetting it is the separate «إعادة تعيين كلمة المرور»
+ * Edit an existing Captain (no vehicle data): name, phone and username only. No password
+ * is ever loaded into form state, and resetting it is the separate «إعادة تعيين كلمة المرور»
  * action (owner request 2026-12-02, D-A101). There is no create mode: new Captains register from
  * the app and become Captains only through Admin approval in «طلبات تسجيل الكباتن» (D-A103).
  */
@@ -29,7 +29,6 @@ export function CaptainFormDialog({ captain, onClose }: { captain: Captain | nul
   const set = (k: keyof CaptainProfileInput, v: string) => setForm((f) => ({ ...f, [k]: v }));
 
   useEffect(() => {
-    // Never copy captain.password into form state.
     setForm(captain ? { fullName: captain.fullName, phone: captain.phone, username: captain.username } : EMPTY);
     setErrors({});
   }, [captain]);
@@ -40,8 +39,7 @@ export function CaptainFormDialog({ captain, onClose }: { captain: Captain | nul
     if (!form.fullName.trim()) e.fullName = 'الاسم الكامل مطلوب';
     if (!form.phone.trim()) e.phone = 'رقم الهاتف مطلوب';
     else if (!isValidPhone(form.phone)) e.phone = PHONE_ERROR;
-    // The password is not edited here; a placeholder satisfies the shared credential check.
-    const creds = credentialFieldErrors({ username: form.username, password: 'unchanged' });
+    const creds = credentialFieldErrors({ username: form.username });
     if (creds.username) e.username = creds.username;
     setErrors(e);
     if (Object.keys(e).length) return setInvalidAttempt((n) => n + 1);

@@ -1,4 +1,4 @@
-import { ACCOUNT_PASSWORD_REQUIRED, isAccountPasswordAcceptable } from '@/domain/account';
+import { DEMO_PASSWORD_NOTE, newPasswordError, PASSWORD_HINT } from '@/domain/account';
 import { Field, FormRow, FormSection, Input, PasswordField } from '@/shared/components/ui';
 
 export interface CredentialErrors {
@@ -6,18 +6,18 @@ export interface CredentialErrors {
   password?: string;
 }
 
-/** Instant form checks (the store re-checks syntax and the global uniqueness). */
-export function credentialFieldErrors(creds: { username: string; password: string }): CredentialErrors {
+/** Instant form checks (the store re-checks everything). Omit `password` when the form does not set one. */
+export function credentialFieldErrors(creds: { username: string; password?: string }): CredentialErrors {
   return {
     username: creds.username.trim() ? undefined : 'اسم المستخدم مطلوب',
-    password: isAccountPasswordAcceptable(creds.password) ? undefined : ACCOUNT_PASSWORD_REQUIRED,
+    password: creds.password === undefined ? undefined : newPasswordError(creds.password, creds.username),
   };
 }
 
 /** Which credentials field a failed create/update belongs to, from its typed code. */
 export function credentialFieldOf(code: string | undefined): keyof CredentialErrors | null {
   if (code === 'username_taken' || code === 'username_invalid') return 'username';
-  if (code === 'password_required') return 'password';
+  if (code === 'password_required' || code === 'password_policy') return 'password';
   return null;
 }
 
@@ -48,8 +48,8 @@ export function AccountCredentialsFields({
           <Input id={`${idPrefix}-username`} value={username} onChange={(e) => onChange({ username: e.target.value })} dir="ltr" autoComplete="off" aria-invalid={!!errors.username} aria-describedby={`${idPrefix}-username-msg`} className="rtl:text-right" />
         </Field>
         {withPassword && (
-          <Field label="كلمة المرور" required htmlFor={`${idPrefix}-password`} error={errors.password}>
-            <PasswordField id={`${idPrefix}-password`} value={password} onChange={(e) => onChange({ password: e.target.value })} autoComplete="new-password" aria-invalid={!!errors.password} aria-describedby={errors.password ? `${idPrefix}-password-msg` : undefined} />
+          <Field label="كلمة المرور" required htmlFor={`${idPrefix}-password`} error={errors.password} hint={`${PASSWORD_HINT} لا تستخدم كلمة مرور حقيقية. ${DEMO_PASSWORD_NOTE}`}>
+            <PasswordField id={`${idPrefix}-password`} value={password} onChange={(e) => onChange({ password: e.target.value })} autoComplete="new-password" aria-invalid={!!errors.password} aria-describedby={`${idPrefix}-password-msg`} />
           </Field>
         )}
       </FormRow>

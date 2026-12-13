@@ -2,16 +2,26 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:responsive_framework/responsive_framework.dart';
 import 'package:mobile_frontend/data/repositories/active_order_repository_placeholder.dart';
 import 'package:mobile_frontend/data/api/api_config.dart';
+import 'package:mobile_frontend/domain/entities/offer_accept_policy.dart';
 import 'package:mobile_frontend/data/api/api_transport.dart';
 import 'package:mobile_frontend/data/api/captain_api_session.dart';
 import 'package:mobile_frontend/data/api/modules/auth/auth_api.dart';
+import 'package:mobile_frontend/data/api/modules/captain_orders/captain_orders_api.dart';
 import 'package:mobile_frontend/data/api/modules/captain_profile/captain_profile_api.dart';
+import 'package:mobile_frontend/data/api/modules/captain_tracking/captain_tracking_api.dart';
+import 'package:mobile_frontend/data/repositories/active_order_repository_api.dart';
+import 'package:mobile_frontend/data/repositories/captain_availability_repository_api.dart';
+import 'package:mobile_frontend/data/repositories/captain_location_reporter_api.dart';
+import 'package:mobile_frontend/data/repositories/foreground_location_gateway.dart';
+import 'package:mobile_frontend/data/repositories/order_offer_repository_api.dart';
+import 'package:mobile_frontend/data/repositories/order_workflow_repository_api.dart';
 import 'package:mobile_frontend/data/api/modules/captain_registration/captain_registration_api.dart';
 import 'package:mobile_frontend/data/repositories/auth_repository_api.dart';
 import 'package:mobile_frontend/data/repositories/captain_account_repository_api.dart';
@@ -109,6 +119,36 @@ void main() {
       captainAccountRepository:
           backend?.captainAccountRepository ??
           const CaptainAccountRepositoryPlaceholder(),
+      captainAvailabilityRepository:
+          backend?.captainAvailabilityRepository ??
+          const CaptainAvailabilityRepositoryPlaceholder(),
+      availabilityPermissions:
+          backend?.locationGateway ??
+          const AvailabilityPermissionGatewayPlaceholder(),
+      captainLocationRepository:
+          backend?.locationGateway ??
+          const CaptainLocationRepositoryPlaceholder(),
+      orderOfferRepository:
+          backend?.orderOfferRepository ??
+          const OrderOfferRepositoryPlaceholder(),
+      activeOrderRepository:
+          backend?.activeOrderRepository ??
+          const ActiveOrderRepositoryPlaceholder(),
+      orderWorkflowRepository:
+          backend?.orderWorkflowRepository ??
+          const OrderWorkflowRepositoryPlaceholder(),
+      // Offers without a commission snapshot (the C1 API sends none) can be
+      // accepted only in the approved local test flow: an explicit
+      // `--dart-define=SHAHM_LOCAL_TEST_ACCEPT_WITHOUT_EARNINGS=true`, a
+      // local API origin and a non-release build. Otherwise the safe
+      // default applies and such offers cannot be accepted anywhere.
+      offerAcceptPolicy: OfferAcceptPolicy.forBuild(
+        requested: const bool.fromEnvironment(
+          'SHAHM_LOCAL_TEST_ACCEPT_WITHOUT_EARNINGS',
+        ),
+        apiOrigin: ApiConfig.baseUri,
+        isRelease: kReleaseMode,
+      ),
     ),
   );
 }
@@ -116,12 +156,23 @@ void main() {
 /// The repositories that talk to the real SHAHM API, built over **one**
 /// transport and **one** Captain session from the single configuration
 /// source ([ApiConfig.baseUri]). Features without a server contract keep
-/// their placeholders (orders, wallet, availability, location…).
+/// their placeholders (wallet, history, pickup/delivery stages…).
+///
+/// Slice C1 (D-A117, local coordinated trial): availability, foreground
+/// location, private offers and active-order recovery use the real API.
+/// Location is read only while the app is in use and sent only while the
+/// server confirms Available; signing in or out stops it at once. Slice C2
+/// adds the first arrival at the pickup.
 class ConfiguredBackend {
   ConfiguredBackend._(
     this.authRepository,
     this.captainRegistrationRepository,
     this.captainAccountRepository,
+    this.captainAvailabilityRepository,
+    this.locationGateway,
+    this.orderOfferRepository,
+    this.activeOrderRepository,
+    this.orderWorkflowRepository,
   );
 
   /// Null when no (valid) API origin was configured at build time.
@@ -134,13 +185,27 @@ class ConfiguredBackend {
       authApi: authApi,
       store: SecureSessionCredentialStore(),
     );
+    final trackingApi = CaptainTrackingApi(transport, session);
+    final ordersApi = CaptainOrdersApi(transport, session);
+    final locationGateway = ForegroundLocationGateway(
+      PluginDeviceLocationPlatform(),
+    );
+    final reporter = CaptainLocationReporterApi(trackingApi, locationGateway);
     return ConfiguredBackend._(
-      AuthRepositoryApi(session: session, authApi: authApi),
+      LocationReportingAuthRepository(
+        AuthRepositoryApi(session: session, authApi: authApi),
+        reporter,
+      ),
       CaptainRegistrationRepositoryApi(
         api: CaptainRegistrationApi(transport),
         store: SecureRegistrationCredentialStore(),
       ),
       CaptainAccountRepositoryApi(CaptainProfileApi(transport, session)),
+      CaptainAvailabilityRepositoryApi(trackingApi, locationReporter: reporter),
+      locationGateway,
+      OrderOfferRepositoryApi(ordersApi),
+      ActiveOrderRepositoryApi(ordersApi),
+      OrderWorkflowRepositoryApi(ordersApi),
     );
   }
 
@@ -153,6 +218,22 @@ class ConfiguredBackend {
   /// The «حسابي» rating (`GET /captain/profile`); deletion stays "not
   /// configured" until a contract exists.
   final CaptainAccountRepository captainAccountRepository;
+
+  /// Availability for new offers (`GET|PUT /captain/availability`); every
+  /// confirmed answer starts or stops location reporting.
+  final CaptainAvailabilityRepository captainAvailabilityRepository;
+
+  /// Foreground-only permission checks and the current device location.
+  final ForegroundLocationGateway locationGateway;
+
+  /// Private offers (`GET /captain/offers`, accept).
+  final OrderOfferRepository orderOfferRepository;
+
+  /// Active-order recovery (`GET /captain/orders/active`, D-A73).
+  final ActiveOrderRepository activeOrderRepository;
+
+  /// «وصلت للمتجر» (Slice C2); the later stages stay "not configured".
+  final OrderWorkflowRepository orderWorkflowRepository;
 }
 
 /// Root widget. Creates the app-scoped cubits once, provides them above the
@@ -187,7 +268,14 @@ class MainApp extends StatefulWidget {
     // SHAHM_DEMO_END main-params
     this.pickupMapBuilder,
     this.debugShellPreview,
+    this.offerAcceptPolicy = const OfferAcceptPolicy(),
   });
+
+  /// The one acceptance rule for the new-offer sheet and the Home offer
+  /// card. Defaults to no exception: an offer without a complete earnings
+  /// disclosure cannot be accepted. `main()` builds it from the build
+  /// configuration ([OfferAcceptPolicy.forBuild]).
+  final OfferAcceptPolicy offerAcceptPolicy;
 
   final InternetConnectionService connectivityService;
   final AuthRepository authRepository;
@@ -370,6 +458,7 @@ class _MainAppState extends State<MainApp> {
         widget.captainRegistrationRepository,
       ),
       pickupMapBuilder: widget.pickupMapBuilder,
+      offerAcceptPolicy: widget.offerAcceptPolicy,
       // SHAHM_DEMO_START main-router
       demoShellBuilder: widget.demoShellBuilder,
       // SHAHM_DEMO_END main-router

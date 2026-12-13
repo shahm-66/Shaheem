@@ -18,6 +18,11 @@ public sealed class ShahmExceptionHandler(ILogger<ShahmExceptionHandler> logger)
         ["uq_users_normalized_username"] = ApiProblems.UsernameUnavailable,
         ["pk_username_reservations"] = ApiProblems.UsernameUnavailable,
         ["uq_idempotency_actor_command_key"] = ApiProblems.ConcurrentUpdate,
+        // Slice C1 backstops behind the order and account locks.
+        ["uq_order_offers_open_order"] = ApiProblems.ConcurrentUpdate,
+        ["uq_order_assignments_active_order"] = ApiProblems.OfferUnavailable,
+        ["uq_order_assignments_active_captain"] = ApiProblems.OfferUnavailable,
+        ["uq_order_assignments_offer"] = ApiProblems.OfferUnavailable,
         ["uq_captain_unrevoked_mobile_session"] = ApiProblems.ConcurrentUpdate,
         ["uq_areas_scoped_normalized_name"] = ApiProblems.AreaNameConflict,
         ["uq_merchants_user"] = ApiProblems.ConcurrentUpdate,

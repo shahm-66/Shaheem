@@ -1,6 +1,8 @@
 # SHAHM Flutter — Documentation Index
 
-**Latest owner revision: 2026-12-02 (D-A84–D-A99, decisions §1.6)** — project-wide alignment: no PIN, arrival step, no captain decline/cancel, scheduled start button, 3/10 km dispatch, net earnings, Admin rating. Repository-level docs (database, backend, web, changelog): [`../../docs/README.md`](../../docs/README.md). Implementation matrix: [`../../docs/decisions/IMPLEMENTATION_ALIGNMENT.md`](../../docs/decisions/IMPLEMENTATION_ALIGNMENT.md).
+**Current state: 2026-12-13.** Registration, sign-in, availability, private offers, the active order and arrival use the local API when an origin is set. Start with [integration status](../../docs/frontend/mobile/INTEGRATION_AND_STATUS.md) and the top of [`project/PROJECT_STATUS.md`](project/PROJECT_STATUS.md). The revision notes below are dated.
+
+**Owner revision: 2026-12-02 (D-A84–D-A99, decisions §1.6)** — project-wide alignment: no PIN, arrival step, no captain decline/cancel, scheduled start button, 3/10 km dispatch, net earnings, Admin rating. Repository-level docs (database, backend, web, changelog): [`../../docs/README.md`](../../docs/README.md). Implementation matrix: [`../../docs/decisions/IMPLEMENTATION_ALIGNMENT.md`](../../docs/decisions/IMPLEMENTATION_ALIGNMENT.md).
 
 **Earlier focused owner revision: 2026-11-24 (D-A82/D-A83).** Read
 `decisions/ARCHITECTURAL_DECISIONS.md` §1.5, the updated Product Overview,

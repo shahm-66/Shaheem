@@ -1,15 +1,41 @@
 {
-    // Use IntelliSense to learn about possible attributes.
-    // Hover to view descriptions of existing attributes.
-    // For more information, visit: https://go.microsoft.com/fwlink/?linkid=830387
     "version": "0.2.0",
     "configurations": [
         {
-            "type": "chrome",
+            "name": "Flutter: iOS Simulator (Local API)",
+            "type": "dart",
             "request": "launch",
-            "name": "Launch Chrome against localhost",
-            "url": "http://localhost:5173",
-            "webRoot": "${workspaceFolder}"
+            "cwd": "${workspaceFolder}/mobile_frontend",
+            "program": "lib/main.dart",
+            "flutterMode": "debug",
+            "toolArgs": [
+                "--dart-define=SHAHM_API_BASE_URL=http://localhost:5149"
+            ]
+        },
+        {
+            "name": "Flutter: Android Emulator (Local API)",
+            "type": "dart",
+            "request": "launch",
+            "cwd": "${workspaceFolder}/mobile_frontend",
+            "program": "lib/main.dart",
+            "flutterMode": "debug",
+            "toolArgs": [
+                "--dart-define=SHAHM_API_BASE_URL=http://10.0.2.2:5149"
+            ]
+        },
+        {
+            "name": "React: Web (Chrome)",
+            "type": "node-terminal",
+            "request": "launch",
+            "command": "bash backend/scripts/debug-web.sh",
+            "cwd": "${workspaceFolder}",
+            "serverReadyAction": {
+                "pattern": "Local:.*(https?://localhost:[0-9]+)",
+                "uriFormat": "%s",
+                "action": "debugWithChrome",
+                "webRoot": "${workspaceFolder}/web_frontend",
+                "killOnServerStop": true
+            }
         }
     ]
 }

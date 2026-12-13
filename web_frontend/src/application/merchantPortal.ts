@@ -7,6 +7,7 @@
  * No React, no browser APIs and no transport here: the HTTP adapter lives in
  * `infrastructure/data/repositories/merchantPortalRepository.ts`, wired in `app/backend.ts`.
  */
+import type { TablePage } from './tablePage';
 import type { ID, Money, OrderStatus, StoredMerchantCategory } from '@/domain/types';
 import { isLegacyMerchantCategory, isMerchantCategory } from '@/domain/types';
 
@@ -94,6 +95,14 @@ export interface MerchantOrderView {
   goodsAmount: Money | null;
   /** Epoch milliseconds. */
   createdAt: number;
+  /** The assigned Captain's first name only (D-A96); null when no Captain holds the order. */
+  captainFirstName: string | null;
+  /** Epoch milliseconds of the Captain's first arrival at the pickup; absent until then (Slice C2). */
+  pickupArrivedAt?: number;
+  /** Epoch milliseconds of the cancellation; absent unless cancelled (Slice C2). */
+  cancelledAt?: number;
+  /** R7: SHAHM's team created this order for the branch («أنشأه فريق شهم»); the branch can still cancel it before arrival. */
+  createdByShahmTeam: boolean;
 }
 
 /**
@@ -106,9 +115,16 @@ export type MerchantWriteFailure =
   | { kind: 'quote_expired' }
   | { kind: 'quote_used' }
   | { kind: 'ordering_unavailable'; blockers: OrderingBlocker[]; destination: boolean }
-  | { kind: 'invalid'; fields: Record<string, string> };
+  | { kind: 'invalid'; fields: Record<string, string> }
+  /** Cancellation refused (Slice C2): the Captain already arrived, it is already cancelled, or it is picked up or finished. */
+  | { kind: 'captain_arrived' }
+  | { kind: 'order_cancelled' }
+  | { kind: 'not_cancellable' };
 
 export type MerchantWriteOutcome<T> = { ok: true; value: T } | { ok: false; failure: MerchantWriteFailure };
+
+/** `waiting`: open orders without a Captain. `active`: a Captain is assigned and the order is not finished. */
+export type MerchantOrderGroup = 'waiting' | 'active';
 
 export interface MerchantPortalPort {
   account(): Promise<MerchantReadOutcome<MerchantAccountView>>;
@@ -116,7 +132,13 @@ export interface MerchantPortalPort {
   quote(areaId: ID): Promise<MerchantWriteOutcome<DeliveryQuoteView>>;
   /** Send the same `idempotencyKey` again to retry after a lost answer; the server replays the first result. */
   createOrder(draft: CreateOrderDraft, idempotencyKey: string): Promise<MerchantWriteOutcome<MerchantOrderView>>;
-  orders(): Promise<MerchantReadOutcome<MerchantOrderView[]>>;
+  /** One page (ten rows) of the branch's orders, newest first; `group` is applied by the server. */
+  orders(query: { group?: MerchantOrderGroup; page: number }, signal?: AbortSignal): Promise<MerchantReadOutcome<TablePage<MerchantOrderView>>>;
+  /**
+   * Cancel an own order before the Captain's first arrival (D-A91, Slice C2). Send the same
+   * `idempotencyKey` again to retry after a lost answer; the server replays the first result.
+   */
+  cancelOrder(orderId: string, idempotencyKey: string): Promise<MerchantWriteOutcome<MerchantOrderView>>;
 }
 
 const STATUSES: readonly OrderStatus[] = [

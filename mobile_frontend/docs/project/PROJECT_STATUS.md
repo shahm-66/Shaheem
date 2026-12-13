@@ -1,5 +1,23 @@
 # SHAHM Flutter — Project Status
 
+**2026-12-13 — Password symbol buttons removed (D-A122): implemented, uncommitted.** Sign-in and registration no longer have a button that inserts `_` or `ـ`. Sign-in now uses the normal text keyboard, because iOS offered only Latin letters with the old type. Older passwords still work. The Captain number (D-A120) is Admin only, so the app does not show it. `flutter analyze` clean; `flutter test` **1237 passed, 2 skipped**. Keyboard checked on an iOS simulator only. [Task](../../../docs/changes/2026-12-13-admin-merchant-captain-number-password-ui.md).
+
+**2026-12-13 — Captain and Merchant lists by name (D-A119): no Flutter code change.** The sorted routes are Admin only. [Task](../../../docs/changes/2026-12-13-directory-name-order.md).
+
+**2026-12-13 — Session fixes: implemented, uncommitted.** A late refresh or sign-in no longer restores a closed session, and a late answer never ends or reaches the next account. `flutter test`: **1235 passed, 2 skipped**. [Task](../../../docs/changes/2026-12-13-query-search-and-sessions.md).
+
+**2026-12-13 — Smaller Admin reads: no Flutter code change.** The changed routes are Admin only. [Task](../../../docs/changes/2026-12-13-api-efficiency-reads.md).
+
+**2026-12-13 — Server pagination for live tables (D-A119): no Flutter code change.** The app calls none of the paged or capped routes. [Task](../../../docs/changes/2026-12-13-server-table-pagination.md).
+
+**2026-12-13 — Live Admin Captain management (web): no Flutter code change.** An Admin can now edit a Captain, reset the password, set the rating and suspend or reactivate the account from the web. The app already handles the results: a reset or a suspension ends its session, and the rating comes from `GET /captain/profile`. [Task](../../../docs/changes/2026-12-13-admin-captain-management.md).
+
+**2026-12-13 — The password symbol is now `_` (D-P53): implemented, uncommitted.** Registration requires `_` and refuses `ـ`, with a button that inserts `_`. Sign-in accepts older passwords unchanged and keeps a labelled action that inserts `ـ`. Both actions were checked on an iOS simulator with the software keyboard, not on a physical phone or Android. **Both buttons were removed later that day (entry above).** `flutter analyze` clean; `flutter test` 1229 passed, 2 skipped. [Task record](../../../docs/changes/2026-12-13-password-underscore-correction.md).
+
+**2026-12-13 — Documentation reconciliation: no Flutter code change.** What works today is in the [integration status](../../../docs/frontend/mobile/INTEGRATION_AND_STATUS.md). The table in §0 and the sections below are dated; where they call sign-in, offers, the active order, arrival or availability a placeholder, the integration status wins. [Task](../../../docs/changes/2026-12-13-password-review-docs-and-diagrams.md).
+
+**2026-12-12 — Password policy and confidentiality (D-P53, D-A118): implemented, uncommitted.** Registration checks the owner's new-password rules and shows every broken one; sign-in does not apply them. Both forms have a «ـ» button and drop the password when it is no longer needed. The API origin must be `https` outside loopback and `10.0.2.2`. `flutter analyze` clean; `flutter test` 1226 passed, 2 skipped. The «ـ» input is not checked on a device. [Task record](../../../docs/changes/2026-12-12-password-policy-and-confidentiality.md).
+
 **2026-12-09 — Approved D-A109.** The Captain app will show authoritative signed balances and a server work blocker at or below −1,000 fils. The rule applies to new work. Mobile impact of the backend Finance slice (2026-12-09, local/test): none yet. Admin recharges/debits and the server rule exist; `GET /captain/wallet` and the eligibility read for the Captain are still proposed, so no Flutter change. [Decision record](../../../docs/changes/2026-12-09-captain-wallet-policy.md).
 
 ## 0. Current target and implementation summary (client revision, 2026-11-20)
@@ -37,8 +55,9 @@ debug demo (Task 37) installed.
 authentication R1, Admin account commands and, uncommitted, the R2 slice:
 Catalogue, Merchants, pricing and Captain administration. For the Captain app
 R2 adds only `GET /api/v1/captain/profile` (name, phone, availability flag,
-wallet balance, Admin rating 0–5 with `ratedAt`; no notes). No Flutter code
-calls the backend. The items below still do not exist — see
+wallet balance, Admin rating 0–5 with `ratedAt`; no notes). **Superseded:** the
+app has called the backend since 2026-12-06, and Slice C (2026-12-11) added
+availability, offers and the active order. The list below is as of 2026-12-05 — see
 [`../../../docs/backend/IMPLEMENTATION_STATUS.md`](../../../docs/backend/IMPLEMENTATION_STATUS.md)):** active-order read model/endpoint; offers list/accept/decline
 commands; wallet balance + commission-debit history; lifetime delivery
 statistics; rating read model; account-deletion command and session
@@ -113,9 +132,9 @@ Task record: [`../../../docs/changes/2026-12-06-merchant-slice-b.md`](../../../d
 
 Flutter tests were not rerun (no Flutter file changed).
 
-### 0.8 Admin external captain request — mobile impact (2026-12-09, D-A114) — design only, no Flutter change
+### 0.8 Admin external captain request — mobile impact (2026-12-09, D-A114) — server implemented 2026-12-11, Flutter display pending
 
-An Admin can create an order for a Merchant branch (planned server route). The Captain receives it as a normal offer through the normal dispatch. Destination coordinates and address in the assigned-order DTO and on the map wait for **D-P61**. The app has had no destination coordinates since D-A88. No Flutter change until that is decided. [Feature spec](../../../docs/project/features/ADMIN_EXTERNAL_CAPTAIN_REQUEST.md).
+An Admin can create an order for a Merchant branch (planned server route). The Captain receives it as a normal offer through the normal dispatch. Destination coordinates and address in the assigned-order DTO and on the map wait for **D-P61**. The app has had no destination coordinates since D-A88. **Update 2026-12-11:** D-A116 resolved this. The server sends the exact destination to the assigned Captain after pickup; Flutter does not show it yet. [Feature spec](../../../docs/project/features/ADMIN_EXTERNAL_CAPTAIN_REQUEST.md).
 
 ### 0.1 Audit remediation (2026-11-22, D-A80) — current
 
@@ -226,7 +245,7 @@ tests now use the owner's demo username from `auth.json`.
 | Validators | Required, phone and optional phone (10 digits), and the **D-A65 Login rules (Task 03, 2026-11-14)**: username outer-trimmed, a 10-digit Arabic-Indic/Extended/mixed phone converted to Latin digits (`normalizeLoginUsername`), `[A-Za-z0-9_.]` then 4–30 length; password 8–128, never trimmed, no weak-password check at sign-in. Localized messages. Login validates and submits the same normalized username | `lib/util/validators/` |
 | Assets | `assets/images/png/shahm_logo.png` (official transparent logo), registered in `pubspec.yaml` | `assets/` |
 
-**Not implemented:**
+**Not implemented (as of 2026-11; superseded by the integration status linked at the top):**
 - Any real backend call or credential storage. Login is fully built but
   can't succeed in a real run: the placeholder reports "backend not
   configured" (D-A35).
@@ -252,7 +271,31 @@ tests now use the owner's demo username from `auth.json`.
 - Route line, distance and duration for car deliveries (D-A52; provider
   implementation/configuration pending; Maps/Routes now approved D-A62).
 
-## 2. Planned (next likely steps; not started)
+### 1.x Slice C1/C2 and R7 — mobile impact (2026-12-11, local/test backend)
+
+Full details are in the [task record](../../../docs/changes/2026-12-11-slice-c-r7-implementation.md).
+- **C1 (implemented in Flutter):**
+  - availability, private offer and accept, and the active order now call the server through real adapters;
+  - foreground location reports every 30 s (`CaptainLocationReporterApi`), with no permission prompt from the reporter;
+  - `NSLocationWhenInUseUsageDescription` added on iOS;
+  - order details show the order number and goods total.
+- **C2 (implemented in Flutter):** «وصلت للمتجر» calls the server's first-arrival command. The Merchant can cancel only before arrival.
+- **R7 (server only):** `GET /captain/orders/…` now also returns `origin` (`merchant_portal` / `admin_external`) and `externalDestination` (latitude, longitude, address, building details).
+  - `externalDestination` is set only for `admin_external` orders in `picked_up` or `on_the_way` for the assigned Captain. Otherwise it is null.
+  - Both fields are additive, and the current Flutter parser ignores them.
+- **Pending in Flutter:** an origin label, and showing the exact destination after pickup. Flutter has no real pickup or on-the-way stage yet.
+- **Still open:** D-P59 (fee payer and recipient), and the source and retention policy for the provider-derived destination fields.
+- **Review fixes 2026-12-12 ([task record](../../../docs/changes/2026-12-12-slice-c-r7-review-fixes.md)):**
+  - One acceptance rule (`OfferAcceptPolicy`, domain) for the new-offer sheet, the Home card and `PendingOffersCubit`: scheduled → blocked; missing commission snapshot → blocked; zero commission never invented.
+  - Local-test exception, off by default: `--dart-define=SHAHM_LOCAL_TEST_ACCEPT_WITHOUT_EARNINGS=true`, honoured only in non-release builds against a local API origin; it shows «اختبار محلي: …» (`offerEarningsLocalTest`) and no earnings number.
+  - Server side affecting the app: acceptance is judged at the server time after all locks (an offer that expires while the request waits → `offer_unavailable`); accept and arrival replays after the assignment ends return a redacted order (no customer data). No Flutter change was needed for these.
+  - Results: `flutter analyze` clean; `flutter test` 1172 passed, 2 skipped.
+
+### 1.x API routes in `StringApi` (2026-12-12)
+
+All API paths, the `/api/v1` prefix and the `SHAHM_API_BASE_URL` value are defined once in `lib/data/api/string_api.dart`. Requests are unchanged. `flutter analyze` clean; `flutter test` 1216 passed, 2 skipped. [Task record](../../../docs/changes/2026-12-12-flutter-string-api.md).
+
+## 2. Planned (dated list; sign-in, registration and Slice C are implemented since)
 
 - **Backend direction (approved, D-A43, D-A53–D-A56):** ASP.NET Core Web API,
   ASP.NET Identity, PostgreSQL/EF Core, REST `/api/v1` with OpenAPI, the
@@ -304,7 +347,7 @@ business/architecture resolutions, except deferred D-P19. Consult
 |---|---|---|
 | 1 | ASP.NET Core Identity/PostgreSQL REST API, OpenAPI concrete DTOs and policies, JWT 15-min/rotating 90-day refresh/one-device/suspension, RFC 9457 errors | Approved architecture, **not implemented** |
 | 2 | Atomic dispatch + wallet (20%, nearest-fils, no holds, one completion debit, 5,000-fils balance ceiling, D-P41 floor point, post-pickup pending settlement, idempotency, outbox; D-A74/D-A75) | Approved business rules, **not implemented** |
-| 3 | Public broadcast 5 km/10 km/all city, global OFF withdrawal, 2-minute private offers, scheduled commitment separation and 30-minute cutoff | Approved, **not implemented** |
+| 3 | Public broadcast 5 km/10 km/all city, global OFF withdrawal, 2-minute private offers, scheduled commitment separation and 30-minute cutoff | Approved. **Partly implemented 2026-12-11:** private Admin offers (C1, local/test). Public broadcast, rounds and scheduled orders are not implemented |
 | 4 | Flutter `get_it` composition, secure storage, backend repositories, available/active-order flows, Notifications Cubit, Wallet tab and AppBar/profile/menu | Approved, **not implemented** |
 | 5 | GPS `location` + `permission_handler` 30s target/90s freshness, FCM/APNs, Google Maps + Routes API DRIVE, server geofence, external pickup navigation | Approved, **not implemented; device/config tests pending** |
 | 6 | Bundled IBM Plex Sans Arabic, Ink text default, central AppColor scales and web synchronization, app display names, login validators, verified code cleanup | Approved, **not implemented** |
@@ -319,7 +362,7 @@ in §5 remain historical.
 
 | Item | Detail |
 |---|---|
-| Password length unit (owner decision required) | Flutter `Validators.loginPassword` counts Unicode code points (`runes.length`); ASP.NET Core Identity's `PasswordValidator` counts UTF-16 code units (`password.Length`), has no maximum, and rejects whitespace-only passwords. The units differ only for supplementary characters (e.g. emoji) at the 8/128 boundaries. Not changed; the backend contract must state one unit (Task 04 review). **Backend R1 (2026-12-05):** counts Unicode code points for both the sign-in maximum and the create/reset policy, matching Flutter; Identity's own validator is not used for length ([`AUTHORIZATION_AND_SESSIONS.md`](../../../docs/backend/AUTHORIZATION_AND_SESSIONS.md#3-credential-rules-by-layer)) |
+| Password length unit (resolved 2026-12-12 by D-P53: the allowed characters make both units equal) | Flutter `Validators.loginPassword` counts Unicode code points (`runes.length`); ASP.NET Core Identity's `PasswordValidator` counts UTF-16 code units (`password.Length`), has no maximum, and rejects whitespace-only passwords. The units differ only for supplementary characters (e.g. emoji) at the 8/128 boundaries. Not changed; the backend contract must state one unit (Task 04 review). **Backend R1 (2026-12-05):** counts Unicode code points for both the sign-in maximum and the create/reset policy, matching Flutter; Identity's own validator is not used for length ([`AUTHORIZATION_AND_SESSIONS.md`](../../../docs/backend/AUTHORIZATION_AND_SESSIONS.md#3-credential-rules-by-layer)) |
 | Semantic status colors (owner decision required) | The `AppTextFormField` resting border now uses `AppColor.inputBorder` (`inkMuted`, 5.37:1 on white, 4.74:1 on cream; Task 10). Still open: the error color is Material's default `#B00020` (`AppTheme` sets no `error`) and the disabled border is the Material 3 fallback (`onSurface` alpha 97); exact semantic error/warning/success/disabled colors are **not approved**. Web token sources not synchronized |
 | Unused legacy `SplashBloc` | `lib/view/screens/splash_screen/bloc/` is not used. It is the only `flutter analyze` finding (info: `meta` not a declared dependency). Removal **approved** (D-A64); inspect usage before deleting, retain SplashCubit. Not yet done |
 | Fonts | **Resolved (Task 10, 2026-11-15):** IBM Plex Sans Arabic (official IBM release 1.1.0, SIL OFL 1.1) bundled in weights 300–700 and registered as `IBMPlexSansArabic`; theme, `TextThemeStyle`, text widgets and button labels use it. Not bundled: weights 100, 200 and 450 |
@@ -830,3 +873,4 @@ responsive test host) contain no tests.
 | 2026-11-11 | Center action corrected to Current Order (R9): map-pin icon and «الطلب الحالي», active-order lookup states and integration boundaries (no backend, map or location yet), bar spacing and text-scaling refinement, `AppStatusMessage`, first simulator run |
 | 2026-11-11 | Current Order review (R10): not-configured separated from outages in copy and actions; (0, 0) no longer rejected (D-P31 pending); an order without usable coordinates stays active with only the map off; `docs/` un-ignored |
 | 2026-11-12 | Product decision update: instant broadcast rounds, manual scheduled-order workflow, background GPS and offer-notification requirements, wallet commission/credit-limit/recharge rules, Wallet navigation target, and Admin-only post-pickup reassignment documented (D-A44–D-A52). Documentation only; Flutter implementation and verification not performed |
+| 2026-12-11 | **Slice C1/C2 and R7 (local/test backend):** C1 brings real availability, private offers and accept, the active order, and 30 s foreground location reports. C2 brings server-side arrival. R7 adds `origin` and `externalDestination` to the Captain order DTO; the Flutter display is pending. See the [task record](../../../docs/changes/2026-12-11-slice-c-r7-implementation.md) |

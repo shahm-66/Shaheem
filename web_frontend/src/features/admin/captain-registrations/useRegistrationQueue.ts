@@ -6,13 +6,15 @@ import {
   type RegistrationDecision,
   type ReviewFailure,
 } from '@/application/captainRegistrations';
+import type { TablePage } from '@/application/tablePage';
+import { usePageClamp } from '@/shared/hooks/usePageClamp';
 import { toast } from '@/shared/components/toast';
 import { decisionMessage, failureMessage } from './messages';
 
 /** The queue as the screen shows it: loading the first time, the server's rows, or a retryable failure. */
 export type QueueState =
   | { phase: 'loading' }
-  | { phase: 'ready'; rows: CaptainRegistrationRow[]; refreshing: boolean }
+  | { phase: 'ready'; data: TablePage<CaptainRegistrationRow>; refreshing: boolean }
   | { phase: 'error'; failure: ReviewFailure };
 
 /** Creates a fresh idempotency key (RFC 4122 v4) for one decision attempt. */
@@ -23,6 +25,7 @@ const newKey = () => crypto.randomUUID();
  *
  * - The rows are always the server's answer: after every decision (success or a competing
  *   reviewer) the queue is read again, so it matches the backend across Admin sessions.
+ * - The queue is read ten rows at a time (D-A119). When a decision empties the last page, the previous one opens.
  * - One decision at a time per row (`savingIds`); repeat clicks on a saving row are ignored.
  * - A decision keeps its `Idempotency-Key` while the failure is retryable (no answer, 5xx, busy,
  *   429), so pressing «تأكيد» again replays the same command and can never decide twice. Any
@@ -31,6 +34,7 @@ const newKey = () => crypto.randomUUID();
  */
 export function useRegistrationQueue(port: CaptainRegistrationReviewPort, onSessionLost: () => void) {
   const [state, setState] = useState<QueueState>({ phase: 'loading' });
+  const [page, setPage] = useState(1);
   const [savingIds, setSavingIds] = useState<ReadonlySet<string>>(new Set());
   const keys = useRef(new Map<string, string>());
   const saving = useRef(new Set<string>());
@@ -39,16 +43,21 @@ export function useRegistrationQueue(port: CaptainRegistrationReviewPort, onSess
   const reload = useCallback(async () => {
     const seq = ++loadSeq.current;
     setState((s) => (s.phase === 'ready' ? { ...s, refreshing: true } : { phase: 'loading' }));
-    const out = await port.listPending();
+    const out = await port.listPending(page);
     if (seq !== loadSeq.current) return; // a newer read superseded this one
-    if (out.ok) return setState({ phase: 'ready', rows: out.value, refreshing: false });
+    if (out.ok) return setState({ phase: 'ready', data: out.value, refreshing: false });
     if (out.failure.kind === 'session') onSessionLost();
     setState({ phase: 'error', failure: out.failure });
-  }, [port, onSessionLost]);
+  }, [port, onSessionLost, page]);
 
   useEffect(() => {
     void reload();
   }, [reload]);
+  usePageClamp(state.phase === 'ready' ? state.data : null, page, setPage);
+
+  // A decision answered after a page change re-reads the page on screen now.
+  const latestReload = useRef(reload);
+  latestReload.current = reload;
 
   /**
    * Sends one decision. Returns `false` only when the same decision should be retried (the
@@ -79,15 +88,15 @@ export function useRegistrationQueue(port: CaptainRegistrationReviewPort, onSess
         } else {
           toast.error(failureMessage(out.failure));
         }
-        await reload();
+        await latestReload.current();
         return true;
       } finally {
         saving.current.delete(row.requestId);
         setSavingIds(new Set(saving.current));
       }
     },
-    [port, reload, onSessionLost],
+    [port, onSessionLost],
   );
 
-  return { state, reload, decide, savingIds };
+  return { state, setPage, reload, decide, savingIds };
 }

@@ -30,12 +30,12 @@ describe('the live site starts with no fictional data (owner 2026-11-25)', () =>
     const store = createApplicationStore(createEmptyData, memoryRepository());
     const s = () => store.getState();
     const areaId = valueOf(s().createZone({ governorateId: 'amman', name: 'خلدا', aliases: [] }));
-    const merchantId = valueOf(s().createMerchant({ businessName: 'متجر', category: 'restaurant', phone: '0791112233', governorateId: 'amman', areaId, pickup: { lat: 31.99, lng: 35.83 }, username: 'shop1', password: 'x' }));
+    const merchantId = valueOf(s().createMerchant({ businessName: 'متجر', category: 'restaurant', phone: '0791112233', governorateId: 'amman', areaId, pickup: { lat: 31.99, lng: 35.83 }, username: 'shop1', password: 'SilverLantern73_' }));
     valueOf(s().setMerchantCoverage(merchantId, [areaId], true));
     valueOf(s().setMerchantAreaPrice(merchantId, areaId, 1_500));
-    valueOf(s().createCaptain({ fullName: 'كابتن', phone: '0795556677', username: 'cap1', password: 'y' }));
+    valueOf(s().createCaptain({ fullName: 'كابتن', phone: '0795556677', username: 'cap1', password: 'SilverLantern73_' }));
     const { reference } = valueOf(s().createOrder(merchantId, { areaId }));
     expect(reference).toBe('SH-10001');
-    expect(s().authenticate('shop1', 'x').ok && s().authenticate('cap1', 'y').ok).toBe(true);
+    expect(s().authenticate('shop1', 'SilverLantern73_').ok && s().authenticate('cap1', 'SilverLantern73_').ok).toBe(true);
   });
 });

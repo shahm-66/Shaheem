@@ -11,6 +11,7 @@ import { locationFreshness } from '@/domain/location';
 import { ORDER_TOTAL_ERROR } from '@/domain/orderTotal';
 import type { Captain, WalletTransaction } from '@/domain/types';
 import { createSeedData } from '@/infrastructure/seed';
+import { FIXTURE_PASSWORD } from '@/application/demoCredentials';
 import { browserRepository, migrateAppData, STORAGE_KEY } from '@/infrastructure/browserState';
 import { failureOf, memoryRepository, newStore, valueOf } from './storeHarness';
 
@@ -18,7 +19,7 @@ const PICKUP = { lat: 32.02, lng: 35.86 }; // m-sanabel
 const M_PER_DEG_LAT = 111_195;
 /** A Captain `km` north of the Merchant, eligible, with 5 JOD in the wallet. */
 const captainAt = (id: string, km: number): Captain => ({
-  id, fullName: id, phone: '0790000000', username: id, password: 'secret1', status: 'active', availability: 'available', gpsSignal: 'ok', createdAt: 0,
+  id, captainNumber: 1, fullName: id, phone: '0790000000', username: id, status: 'active', availability: 'available', gpsSignal: 'ok', createdAt: 0,
   lastLocation: { position: { lat: PICKUP.lat + (km * 1000) / M_PER_DEG_LAT, lng: PICKUP.lng }, recordedAt: Date.now(), source: 'demo_idle' },
 });
 
@@ -194,22 +195,23 @@ describe('8 · commission rate setting and password reset', () => {
   it('reset: new password works, old one stops, the audit never holds a password', () => {
     const { state } = newStore();
     const merchant = state().merchants[0];
-    const old = merchant.password;
-    expect(valueOf(state().resetAccountPassword({ role: 'merchant', id: merchant.id }, 'Tmp9xKq2Lm'))).toEqual({ name: merchant.businessName, username: merchant.username });
-    expect(state().authenticate(merchant.username, 'Tmp9xKq2Lm').ok).toBe(true);
+    const old = FIXTURE_PASSWORD;
+    expect(state().authenticate(merchant.username, old).ok).toBe(true);
+    expect(valueOf(state().resetAccountPassword({ role: 'merchant', id: merchant.id }, 'Tmp9xKq2Lm_'))).toEqual({ name: merchant.businessName, username: merchant.username });
+    expect(state().authenticate(merchant.username, 'Tmp9xKq2Lm_').ok).toBe(true);
     expect(state().authenticate(merchant.username, old).ok).toBe(false);
     const entry = state().adminAudit[0];
     expect(entry).toMatchObject({ kind: 'password_reset', targetRole: 'merchant', targetId: merchant.id });
-    expect(JSON.stringify(state().adminAudit)).not.toContain('Tmp9xKq2Lm');
+    expect(JSON.stringify(state().adminAudit)).not.toContain('Tmp9xKq2Lm_');
     expect(JSON.stringify(state().adminAudit)).not.toContain(old);
   });
 
   it('reset: captains too; unknown accounts and short passwords are refused', () => {
     const { state } = newStore();
     const captain = state().captains[0];
-    valueOf(state().resetAccountPassword({ role: 'captain', id: captain.id }, 'Abcdef2345'));
-    expect(state().authenticate(captain.username, 'Abcdef2345').ok).toBe(true);
-    expect(failureOf(state().resetAccountPassword({ role: 'captain', id: 'nobody' }, 'Abcdef2345'))).toBe('الحساب غير موجود');
+    valueOf(state().resetAccountPassword({ role: 'captain', id: captain.id }, 'Abcdef2345_'));
+    expect(state().authenticate(captain.username, 'Abcdef2345_').ok).toBe(true);
+    expect(failureOf(state().resetAccountPassword({ role: 'captain', id: 'nobody' }, 'Abcdef2345_'))).toBe('الحساب غير موجود');
     expect(state().resetAccountPassword({ role: 'merchant', id: state().merchants[0].id }, '123').ok).toBe(false);
   });
 });

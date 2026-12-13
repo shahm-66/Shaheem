@@ -2,6 +2,7 @@
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:mobile_frontend/domain/entities/offer_accept_policy.dart';
 import 'package:mobile_frontend/domain/entities/order_offer.dart';
 import 'package:mobile_frontend/domain/use_cases/order_offers.dart';
 
@@ -21,11 +22,27 @@ part 'pending_offers_state.dart';
 /// sign-out. It loads when Home opens, when Home is shown again after
 /// another tab, on resume and on an explicit refresh: never by polling. It
 /// asks for no device permission.
+///
+/// [acceptPolicy] is the single acceptance rule for the Home card and the
+/// new-offer sheet: both ask [acceptBlock], and [accept] refuses a blocked
+/// offer itself, so no surface can accept what another would refuse. The
+/// default policy has no local-test exception.
 class PendingOffersCubit extends Cubit<PendingOffersState> {
   /// A confirmed acceptance is observed by `NewOfferSheetHost` from this
   /// Cubit's state (D-A73).
-  PendingOffersCubit(this._getOffers, this._accept, this._hasSession)
-    : super(const PendingOffersState());
+  PendingOffersCubit(
+    this._getOffers,
+    this._accept,
+    this._hasSession, {
+    this.acceptPolicy = const OfferAcceptPolicy(),
+  }) : super(const PendingOffersState());
+
+  /// The acceptance rule shared by every offer surface.
+  final OfferAcceptPolicy acceptPolicy;
+
+  /// Whether, and why not, [offer] may be accepted from the app.
+  OfferAcceptBlock acceptBlock(CaptainOrderOffer offer) =>
+      acceptPolicy.blockFor(offer);
 
   final GetEligibleOffers _getOffers;
   final AcceptOrderOffer _accept;
@@ -78,10 +95,13 @@ class PendingOffersCubit extends Cubit<PendingOffersState> {
   Future<void> accept(String offerId) => _run(offerId, OfferAction.accept);
 
   Future<void> _run(String offerId, OfferAction action) async {
+    final offer = state.offers.where((o) => o.id == offerId).firstOrNull;
     if (state.isCommandPending ||
         state.status != PendingOffersStatus.loaded ||
         (state.notices[offerId]?.blocksActions ?? false) ||
-        !state.offers.any((o) => o.id == offerId)) {
+        offer == null ||
+        // The same rule the surfaces show; a blocked offer sends nothing.
+        acceptBlock(offer) != OfferAcceptBlock.none) {
       return;
     }
     if (!_requireSession()) return;

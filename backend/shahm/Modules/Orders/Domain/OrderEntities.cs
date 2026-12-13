@@ -76,12 +76,59 @@ public sealed class Order
     public DateTimeOffset CreatedAt { get; set; }
     /// <summary>Server time of the last change (UTC).</summary>
     public DateTimeOffset UpdatedAt { get; set; }
+
+    /// <summary>
+    /// Server time of the assigned Captain's first arrival at the pickup (Slice C2, D-A90). Set once
+    /// under the order lock; a repeat keeps the first value. After it the Merchant can no longer cancel.
+    /// </summary>
+    public DateTimeOffset? PickupArrivedAt { get; set; }
+
+    /// <summary>Server time of the Merchant's cancellation (Slice C2, D-A91); set together with the <c>cancelled</c> status.</summary>
+    public DateTimeOffset? CancelledAt { get; set; }
+
+    /// <summary>
+    /// Who created the order (R7, D-A114/D-A116); see <see cref="OrderOrigins"/>. An Admin external order is
+    /// created by an Admin on the branch's behalf; <see cref="CreatedByUserId"/> is then that Admin.
+    /// </summary>
+    public string Origin { get; set; } = OrderOrigins.MerchantPortal;
+
+    /// <summary>
+    /// The exact customer point of an Admin external order (X = longitude, Y = latitude), from a place search
+    /// result or a map tap; never guessed. Always null for Merchant orders, which stay area-only (D-A88).
+    /// Only the currently assigned Captain receives it, after pickup (D-A116).
+    /// </summary>
+    public Point? DestinationPoint { get; set; }
+
+    /// <summary>External order: the place-search or reverse-geocoded address, trimmed; display text only.</summary>
+    public string? DestinationAddressText { get; set; }
+
+    /// <summary>External order: building, floor or landmark, trimmed.</summary>
+    public string? DestinationBuildingDetails { get; set; }
+
+    /// <summary>External order: the optional provider place id (≤ 300 characters).</summary>
+    public string? DestinationPlaceId { get; set; }
+
+    /// <summary>External order: server time of the Admin's zone-review confirmation; the reviewer is <see cref="CreatedByUserId"/>.</summary>
+    public DateTimeOffset? ZoneReviewConfirmedAt { get; set; }
+}
+
+/// <summary>Order origins (R7, D-A114). Stored as text, like the kind and the status.</summary>
+public static class OrderOrigins
+{
+    /// <summary>The branch created the order in its own portal.</summary>
+    public const string MerchantPortal = "merchant_portal";
+    /// <summary>An Admin created the order on the branch's behalf («طلب خارجي»).</summary>
+    public const string AdminExternal = "admin_external";
+
+    /// <summary>Every origin, for the database check constraint.</summary>
+    public static readonly IReadOnlyList<string> All = [MerchantPortal, AdminExternal];
 }
 
 /// <summary>
 /// A Captain's responsibility for an order (<c>orders.order_assignments</c>). At most one assignment
-/// per order is active (<see cref="EndedAt"/> null). Slice B has no route that creates one: dispatch
-/// arrives later. It already decides who may read an order's Captain details.
+/// per order and one per Captain is active (<see cref="EndedAt"/> null). Slice C1 (D-A117) creates
+/// assignments only by accepting a private offer; the assignment decides who may read an order's
+/// Captain details.
 /// </summary>
 public sealed class OrderAssignment
 {
@@ -95,6 +142,62 @@ public sealed class OrderAssignment
     public DateTimeOffset AssignedAt { get; set; }
     /// <summary>Server time the assignment ended (UTC); null while it is active.</summary>
     public DateTimeOffset? EndedAt { get; set; }
+    /// <summary>The accepted offer that started the assignment (unique); null only for rows from before Slice C1.</summary>
+    public Guid? OfferId { get; set; }
+    /// <summary>Why the assignment started; see <see cref="AssignmentStartReasons"/>. Null only for rows from before Slice C1.</summary>
+    public string? StartReason { get; set; }
+    /// <summary>The user whose command created the assignment (the accepting Captain for a private offer).</summary>
+    public Guid? ActorUserId { get; set; }
+}
+
+/// <summary>How an assignment started. Public rounds and manual assignment add values later.</summary>
+public static class AssignmentStartReasons
+{
+    /// <summary>The Captain accepted an Admin's private offer (D-A60, D-A117).</summary>
+    public const string PrivateOffer = "private_offer";
+
+    /// <summary>Every reason, for the database check constraint.</summary>
+    public static readonly IReadOnlyList<string> All = [PrivateOffer];
+}
+
+/// <summary>
+/// One append-only entry of an order's history (<c>orders.order_events</c>). Rows are never updated
+/// or deleted. Slice C1 writes the offer lifecycle; C2 adds first arrival and cancellation.
+/// </summary>
+public sealed class OrderEvent
+{
+    /// <summary>Primary key.</summary>
+    public Guid Id { get; set; }
+    /// <summary>The order the event belongs to.</summary>
+    public Guid OrderId { get; set; }
+    /// <summary>What happened; see <see cref="OrderEventTypes"/>.</summary>
+    public string EventType { get; set; } = "";
+    /// <summary>The user whose command caused the event; null for an expiry recorded by the server.</summary>
+    public Guid? ActorUserId { get; set; }
+    /// <summary>The offer the event concerns, when any.</summary>
+    public Guid? OfferId { get; set; }
+    /// <summary>The assignment the event concerns, when any.</summary>
+    public Guid? AssignmentId { get; set; }
+    /// <summary>Server time the event took effect (UTC). An expiry uses the offer's expiry time.</summary>
+    public DateTimeOffset OccurredAt { get; set; }
+}
+
+/// <summary>Order history event types.</summary>
+public static class OrderEventTypes
+{
+    /// <summary>An Admin sent a private offer to one Captain.</summary>
+    public const string OfferedPrivately = "offered_privately";
+    /// <summary>A private offer reached its expiry without acceptance; the order is pending again.</summary>
+    public const string OfferExpired = "offer_expired";
+    /// <summary>The Captain accepted the offer and the assignment started.</summary>
+    public const string OfferAccepted = "offer_accepted";
+    /// <summary>The assigned Captain's first arrival at the pickup (Slice C2).</summary>
+    public const string PickupArrived = "pickup_arrived";
+    /// <summary>The Merchant cancelled before first arrival; carries the withdrawn offer and ended assignment, if any (Slice C2).</summary>
+    public const string OrderCancelled = "order_cancelled";
+
+    /// <summary>Every type, for the database check constraint.</summary>
+    public static readonly IReadOnlyList<string> All = [OfferedPrivately, OfferExpired, OfferAccepted, PickupArrived, OrderCancelled];
 }
 
 /// <summary>Order kinds. Scheduled orders keep their open rules (D-P49) and are not created in Slice B.</summary>
@@ -175,8 +278,25 @@ public static class OrderRules
     public const long MaxGoodsAmountFils = 99_999_999;
     /// <summary>Maximum customer name length.</summary>
     public const int CustomerNameMaxLength = 100;
-    /// <summary>Maximum delivery notes length.</summary>
+    /// <summary>Maximum delivery notes length, in characters (Unicode code points, as PostgreSQL counts them).</summary>
     public const int DeliveryNotesMaxLength = 500;
+    /// <summary>External order: maximum of address text plus building details together, in characters (D-A116).</summary>
+    public const int ExternalAddressMaxLength = 500;
+    /// <summary>External order: maximum provider place id length (D-A116).</summary>
+    public const int PlaceIdMaxLength = 300;
+
+    /// <summary>
+    /// The length of a stored text in characters as PostgreSQL's <c>char_length</c> counts it: Unicode code
+    /// points, so an emoji counts once (not as two UTF-16 units). Web, server and database share this count
+    /// (D-A116). Null counts as zero.
+    /// </summary>
+    public static int TextLength(string? value)
+    {
+        if (value is null) return 0;
+        var count = 0;
+        foreach (var _ in value.EnumerateRunes()) count++;
+        return count;
+    }
 
     /// <summary>Returns a field error code, or null when the goods amount is absent or within 0..max.</summary>
     public static string? ValidateGoodsAmount(long? fils) => fils switch

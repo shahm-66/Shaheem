@@ -1,8 +1,28 @@
-# Web implementation status (2026-12-09)
+# Web implementation status (2026-12-13)
 
-**Demo parity (D-A115, 2026-12-09).** Demo `/demo/admin/orders/external/new` creates demo external orders and dispatches them; demo `/demo/admin/captain-registrations` queue with a presenter registration tool; «طلبات تسجيل الكباتن» quick action on the live and demo dashboards. Live external request stays review only (D-A114 design, server not implemented).
+**Captain number, status order and Merchant alignment (D-A120–D-A122, 2026-12-13).** «رقم الكابتن» comes first in the live and demo lists and is searchable. Operational status comes before account status. Create and rename explain when they are unavailable. Password fields have no insertion button. `npm run coverage` → **1209 passed, 0 failed, 5 skipped** (the opt-in live tests). Needs an API with R8. [Task](../../changes/2026-12-13-admin-merchant-captain-number-password-ui.md).
 
-**«طلب كابتن خارجي» (2026-12-09).** The review-only `/admin/orders/external/new` is now in the live sidebar and the live dashboard button under that name. Omar's version never created an order, so there is no demo route. [Task](../../changes/2026-12-09-omar-remaining-features.md).
+**Captain and Merchant lists by name (D-A119, 2026-12-13).** The server sorts them; no Web behaviour changed. `npm run coverage` → **1200 passed**, 5 skipped. [Task](../../changes/2026-12-13-directory-name-order.md).
+
+**Economical search and session fixes (2026-12-13).** Search fields ask only when useful and cancel old requests. Late answers, two tabs and sign-out with an expired token are handled. `npm run coverage` → **1200 passed**, 5 skipped. [Task](../../changes/2026-12-13-query-search-and-sessions.md).
+
+**Smaller reads (2026-12-13).** The dashboard count, Merchant drawer, external order area list, copy review and offer candidates ask only for what they show. `npm run coverage` → **1174 passed**, 5 skipped. [Task](../../changes/2026-12-13-api-efficiency-reads.md).
+
+**Server pagination (D-A119, 2026-12-13).** Every live Admin and Merchant table shows numbered pages of ten from the server, with search and filters applied there. `npm run coverage` → **1161 passed**, 5 skipped. [Task](../../changes/2026-12-13-server-table-pagination.md).
+
+**Live Captain management (2026-12-13).** `/admin/captains`: details drawer, edit, password reset, rating, suspend and reactivate, on the local/test API. Recharge, live map and completed deliveries are placeholders. `npm test` → **1138 passed**, 5 skipped. [Task](../../changes/2026-12-13-admin-captain-management.md).
+
+**Password symbol (D-P53, 2026-12-13).** New passwords need `_` instead of `ـ`, live and demo. The «_» button appears only on new-password fields. Older passwords still sign in. [Task](../../changes/2026-12-13-password-underscore-correction.md).
+
+**Password review fixes (2026-12-13).** The demo no longer saves passwords, and old saved ones are removed at first load. Requests that carry a password refuse redirects. [Task](../../changes/2026-12-13-password-review-docs-and-diagrams.md).
+
+**Password policy (D-P53, D-A118, 2026-12-12).** One rule for every new password, live and demo. [Task](../../changes/2026-12-12-password-policy-and-confidentiality.md).
+
+**Slice C and R7 (2026-12-11, review fixes 2026-12-12).** Live «مركز التوزيع», external order creation, Merchant cancellation before arrival and origin labels, against the local/test API. [Task](../../changes/2026-12-11-slice-c-r7-implementation.md), [fixes](../../changes/2026-12-12-slice-c-r7-review-fixes.md).
+
+**Demo parity (D-A115, 2026-12-09).** Demo `/demo/admin/orders/external/new` creates demo external orders and dispatches them; demo `/demo/admin/captain-registrations` queue with a presenter registration tool; «طلبات تسجيل الكباتن» quick action on the live and demo dashboards. At that date the live external request was review only; it became live on 2026-12-11.
+
+**«طلب كابتن خارجي» (2026-12-09).** The review-only `/admin/orders/external/new` is now in the live sidebar and the live dashboard button under that name. Omar's version never created an order. (Superseded: live creation since 2026-12-11, demo route since D-A115.) [Task](../../changes/2026-12-09-omar-remaining-features.md).
 
 **D-A113 (2026-12-09).** From Omar's remaining items: `/demo/login` lists Admin and Merchant sign-ins only, with one presenter link «محاكي الكابتن (للعرض)» (simulator kept); the Merchant pickup point (live `/admin/merchants` and demo form) uses Google Maps + Places when a key is configured, else OSM + Photon (`PickupPointPicker`, `GooglePickupMap`); live map deferred (no `GET /admin/tracking`), demo money unchanged. `npm test` → **967 passed, 0 failed**, 5 skipped. [Task](../../changes/2026-12-09-omar-remaining-features.md).
 
@@ -118,6 +138,21 @@ Verification for live Admin Merchant management (2026-12-08): `npx tsc --noEmit`
   - Captains: edit without password, separate «إعادة تعيين كلمة المرور», rating 0 shown and settable, rating metadata only on value change, truthful status dialog (D-A101).
 - Merchant: optional name/notes; first-name-only Captain; no Captain phone; cancel before arrival; no customer pin (area only).
 - Tests: `decisions-2026-12-02.test.ts`, `area-bundle.test.ts`, `captain-admin-2026-12-02.test.ts`, `areas-captains-2026-12-02.test.tsx`; superseded assertions updated in place.
+
+## Admin Merchant management register
+
+Updated 2026-12-13. [How each action works](../../changes/2026-12-13-admin-merchant-captain-number-password-ui.md#3-admin-merchant-actions).
+
+**Verified (local/test):** list, search and filters; details; create; edit; pickup; order reception; sign-in access; username; password reset; prices, coverage and price copy; branch orders; external delivery.
+
+| Upcoming work | Needed first |
+|---|---|
+| Merchant branch display number | Owner decision D-P64, then a migration |
+| Create and rename on Staging | D-P45 and the Staging authorization |
+| Branch orders and external delivery on Staging | Reviewed grants on the R3–R7 tables |
+| Real external deliveries | D-P59: who pays and who receives the fee |
+| Admin order cancellation and financial corrections | D-P48, plus D-P59 for external orders |
+| Merchant rating, wallet or live tracking | Not approved. Needs an owner request first |
 
 ## Still prototype-only (needs the server)
 

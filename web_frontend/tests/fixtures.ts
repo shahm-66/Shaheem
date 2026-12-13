@@ -6,10 +6,10 @@ export const T0 = Date.UTC(2026, 10, 9, 9, 0); // 2026-11-09 12:00 Amman
 export function makeCaptain(over: Partial<Captain> = {}): Captain {
   return {
     id: 'c-test',
+    captainNumber: 1,
     fullName: 'كابتن تجريبي',
     phone: '0790000000',
     username: 'cap',
-    password: 'secret',
     status: 'active',
     availability: 'available',
     lastLocation: { position: { lat: 31.95, lng: 35.9 }, recordedAt: T0, source: 'demo_idle' },

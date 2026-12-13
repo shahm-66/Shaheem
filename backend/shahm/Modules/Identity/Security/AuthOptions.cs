@@ -99,12 +99,19 @@ public sealed class SessionPolicyOptions
     public int LifetimeDays { get; set; }
 }
 
+/// <summary>
+/// Length bounds of the one password policy (D-P53). Every profile states them explicitly and they must
+/// equal the owner's values, so no environment or flow can drift from the rules the clients show.
+/// </summary>
 public sealed class PasswordPolicyOptions
 {
-    /// <summary>Minimum Unicode code points for Admin-set passwords. Must be configured (no default).</summary>
+    public const int RequiredMinCodePoints = 8;
+    public const int RequiredMaxCodePoints = 128;
+
+    /// <summary>Minimum Unicode code points of a new password. Must be configured as 8.</summary>
     public int MinCodePoints { get; set; }
 
-    /// <summary>Maximum Unicode code points. Must be configured (no default).</summary>
+    /// <summary>Maximum Unicode code points. Must be configured as 128.</summary>
     public int MaxCodePoints { get; set; }
 }
 
@@ -243,9 +250,10 @@ public sealed class AuthOptionsValidator(IHostEnvironment environment) : IValida
             errors.Add("Auth:Session:Mode must be configured as 'fixed' (sliding sessions are not implemented; D-P44 open).");
         if (o.Session.LifetimeDays is < 1 or > 90) errors.Add("Auth:Session:LifetimeDays must be configured, 1–90.");
 
-        if (o.Password.MinCodePoints < 8) errors.Add("Auth:Password:MinCodePoints must be configured, at least 8 (D-A65 floor).");
-        if (o.Password.MaxCodePoints is < 64 or > 128) errors.Add("Auth:Password:MaxCodePoints must be configured, 64–128.");
-        if (o.Password.MinCodePoints > o.Password.MaxCodePoints) errors.Add("Auth:Password:MinCodePoints exceeds MaxCodePoints.");
+        if (o.Password.MinCodePoints != PasswordPolicyOptions.RequiredMinCodePoints)
+            errors.Add($"Auth:Password:MinCodePoints must be configured as {PasswordPolicyOptions.RequiredMinCodePoints} (D-P53).");
+        if (o.Password.MaxCodePoints != PasswordPolicyOptions.RequiredMaxCodePoints)
+            errors.Add($"Auth:Password:MaxCodePoints must be configured as {PasswordPolicyOptions.RequiredMaxCodePoints} (D-P53).");
         return errors;
     }
 

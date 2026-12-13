@@ -19,11 +19,11 @@ namespace Shahm.IntegrationTests;
 /// </summary>
 public sealed class WalletTests(ShahmApiFactory factory) : IClassFixture<ShahmApiFactory>
 {
-    private async Task<(SignedIn Admin, Guid CaptainId)> CaptainAsync(SignedIn? admin = null)
+    private async Task<(SignedIn Admin, Guid CaptainId)> CaptainAsync(SignedIn? admin = null, string usernamePrefix = "wal")
     {
         admin ??= await factory.AdminAsync();
         var created = await factory.CallAsync(HttpMethod.Post, "/api/v1/admin/captains", admin.AccessToken,
-            new { username = ApiClient.NewUsername("wal"), password = ApiClient.StrongPassword, fullName = "كابتن المحفظة", phoneNumber = "0791234567" });
+            new { username = ApiClient.NewUsername(usernamePrefix), password = ApiClient.StrongPassword, fullName = "كابتن المحفظة", phoneNumber = "0791234567" });
         Assert.Equal(HttpStatusCode.Created, created.Status);
         return (admin, created.Body.GetProperty("userId").GetGuid());
     }
@@ -75,8 +75,10 @@ public sealed class WalletTests(ShahmApiFactory factory) : IClassFixture<ShahmAp
 
     private async Task<JsonElement> ListedAsync(SignedIn admin, Guid captain)
     {
-        var list = await factory.CallAsync(HttpMethod.Get, "/api/v1/admin/captains", admin.AccessToken);
-        return list.Body.EnumerateArray().Single(c => c.GetProperty("userId").GetGuid() == captain);
+        var username = await factory.WithDbAsync(db => db.Users.Where(u => u.Id == captain).Select(u => u.UserName!).SingleAsync());
+        var list = await factory.CallAsync(HttpMethod.Get, $"/api/v1/admin/captains/directory?q={Uri.EscapeDataString(username)}", admin.AccessToken);
+        Assert.Equal(HttpStatusCode.OK, list.Status);
+        return list.Body.GetProperty("items").EnumerateArray().Single(c => c.GetProperty("userId").GetGuid() == captain);
     }
 
     private async Task<WalletWorkEligibility?> EligibilityAsync(Guid captain, bool lockWallet)
@@ -340,18 +342,21 @@ public sealed class WalletTests(ShahmApiFactory factory) : IClassFixture<ShahmAp
     public async Task Preserved_legacy_balances_outside_the_safe_range_stay_exact_in_reads_and_receipts_beside_ordinary_rows()
     {
         var admin = await factory.AdminAsync();
-        var (_, bigPositive) = await CaptainAsync(admin);
-        var (_, bigNegative) = await CaptainAsync(admin);
-        var (_, ordinary) = await CaptainAsync(admin);
-        var (_, extremes) = await CaptainAsync(admin);
+        var prefix = "wal" + Guid.NewGuid().ToString("N")[..5];
+        var (_, bigPositive) = await CaptainAsync(admin, prefix);
+        var (_, bigNegative) = await CaptainAsync(admin, prefix);
+        var (_, ordinary) = await CaptainAsync(admin, prefix);
+        var (_, extremes) = await CaptainAsync(admin, prefix);
         // Values written directly, as a pre-D-A109 database could hold them; R5 keeps them as stored.
         await SetStoredBalanceAsync(bigPositive, 9_007_199_254_741_000);
         await SetStoredBalanceAsync(bigNegative, long.MinValue);
         await SetStoredBalanceAsync(extremes, long.MaxValue);
         await SetBalanceAsync(admin, ordinary, -1500);
 
-        var list = await factory.CallAsync(HttpMethod.Get, "/api/v1/admin/captains", admin.AccessToken);
-        JsonElement Row(Guid id) => list.Body.EnumerateArray().Single(c => c.GetProperty("userId").GetGuid() == id);
+        var list = await factory.CallAsync(HttpMethod.Get, $"/api/v1/admin/captains/directory?q={prefix}", admin.AccessToken);
+        Assert.Equal(HttpStatusCode.OK, list.Status);
+        Assert.Equal(4, list.Body.GetProperty("returnedCount").GetInt32());
+        JsonElement Row(Guid id) => list.Body.GetProperty("items").EnumerateArray().Single(c => c.GetProperty("userId").GetGuid() == id);
         Assert.Equal(("9007199254741000", true), (Row(bigPositive).GetProperty("walletBalanceFilsExact").GetString(), Row(bigPositive).GetProperty("walletAllowsNewWork").GetBoolean()));
         Assert.Equal(("-9223372036854775808", false), (Row(bigNegative).GetProperty("walletBalanceFilsExact").GetString(), Row(bigNegative).GetProperty("walletAllowsNewWork").GetBoolean()));
         Assert.Equal("9223372036854775807", Row(extremes).GetProperty("walletBalanceFilsExact").GetString());

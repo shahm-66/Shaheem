@@ -11,9 +11,10 @@ public sealed record MerchantOrderCounts(int Total, int Open)
     public static readonly MerchantOrderCounts None = new(0, 0);
 }
 
-/// <summary>One persisted order as the Admin sees it in a branch's order list. No customer data.</summary>
+/// <summary>One persisted order as the Admin sees it in a branch's order list, with its origin (R7). No customer data.</summary>
 public sealed record MerchantOrderSummary(
-    Guid OrderId, long OrderNumber, string Status, string OrderKind, string DestinationLabel, long DeliveryFeeFils, DateTimeOffset CreatedAt);
+    Guid OrderId, long OrderNumber, string Status, string OrderKind, string DestinationLabel, long DeliveryFeeFils, DateTimeOffset CreatedAt,
+    string Origin);
 
 /// <summary>
 /// Orders-owned reads used by the Admin Merchant management screens (2026-12-08). Counts for many

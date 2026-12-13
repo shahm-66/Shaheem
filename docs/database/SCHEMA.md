@@ -1,6 +1,6 @@
-# Schema overview (proposed; R1–R6 subsets implemented)
+# Schema overview (design; R1–R8 subsets implemented, 32 tables)
 
-**D-A109 (2026-12-09) — Finance design.** The signed `finance.wallets.balance_fils` represents zero, positive and negative balances. Finance implements the approved threshold. Dispatch and assignment integration is planned. The target recharge and ledger tables were implemented in migration `FinanceWalletR5` (2026-12-09, local/test; section below). [Wallet task record](../changes/2026-12-09-captain-wallet-policy.md).
+**D-A109 (2026-12-09) — Finance design.** The signed `finance.wallets.balance_fils` represents zero, positive and negative balances. Finance implements the approved threshold, and since Slice C private offers and acceptance apply it. The target recharge and ledger tables were implemented in migration `FinanceWalletR5` (2026-12-09, local/test; section below). [Wallet task record](../changes/2026-12-09-captain-wallet-policy.md).
 
 **32 storage tables + 6 read models** — the R2 starting point, unchanged in count by the 2026-12-02 alignment (three columns were added, no table). The editable ERD R3 in [`erd/`](erd/README.md) shows the same 32 + 6 and 63 FKs. The number is not a target: add a table only for a proven need.
 
@@ -70,17 +70,39 @@ The fifth migration, `20261209122231_FinanceWalletR5`, adds **2 tables** in sche
 
 Details: [`DATA_DICTIONARY.md` → Implemented R5](DATA_DICTIONARY.md#implemented-r5-financewalletr5--wallet-recharges-and-ledger) and [`RELATIONSHIPS_AND_CONSTRAINTS.md` → Implemented R5](RELATIONSHIPS_AND_CONSTRAINTS.md#implemented-r5-financewalletr5).
 
+## Implemented subset — migrations `DispatchPrivateOfferC1`, `OrderArrivalCancellationC2`, `OrdersAdminExternalR7` (2026-12-11, local/test)
+
+These three migrations were applied only to disposable local databases. A database migrated from empty to R7 has **32 tables, 236 columns and 64 FKs**, all RESTRICT, plus 25 UNIQUE constraints and indexes and 67 CHECK constraints. Reviewed SQL: `backend/shahm/Platform/Persistence/Migrations/sql/DispatchPrivateOfferC1.idempotent.sql`, `OrderArrivalCancellationC2.idempotent.sql` and `OrdersAdminExternalR7.idempotent.sql`. [Task record](../changes/2026-12-11-slice-c-r7-implementation.md).
+
+| Migration | Change |
+|---|---|
+| `20261211224107_DispatchPrivateOfferC1` (D-A117) | **New schema `dispatch`.** **New tables** `dispatch.order_offers` (10 columns, 3 FKs, 5 checks, partial unique `uq_order_offers_open_order`), `orders.order_events` (7 columns, 4 FKs, type check; append-only by application code, no database trigger) and `tracking.captain_latest_locations` (6 columns, 2 FKs, accuracy check). **`orders.order_assignments`** + `offer_id` (unique), `start_reason` (check), `actor_user_id`, plus the partial unique index `uq_order_assignments_active_captain` |
+| `20261211230538_OrderArrivalCancellationC2` | `orders.orders` + `pickup_arrived_at`, `cancelled_at` and four checks: cancellation time if and only if cancelled, never both arrival and cancellation, and both times at or after creation. Backfill of `cancelled_at` for rows already cancelled. Down refuses while C2 history exists |
+| `20261211232742_OrdersAdminExternalR7` (D-A114/D-A116) | `orders.orders` + the six planned columns, `ck_orders_origin`, `ck_orders_admin_external_shape` (external: instant, point and review time, goods NULL, address and/or building ≤ 500 code points together), the two not-blank checks and `ix_orders_origin_created_at`. Existing rows get `merchant_portal`. Down refuses while an external order exists |
+
+ERD generated from the R7 catalog: [`erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-11_R7-dispatch-external.drawio`](erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-11_R7-dispatch-external.drawio).
+
+## Implemented subset — migration `CaptainNumberR8` (2026-12-13, local/test)
+
+`20261213111421_CaptainNumberR8` (D-A120) adds the sequence `accounts.captain_number_seq` and the column `accounts.captains.captain_number`. A database migrated from empty to R8 has **32 tables, 237 columns and 64 FKs**, with 26 UNIQUE constraints and indexes and 68 CHECK constraints. Reviewed SQL: `backend/shahm/Platform/Persistence/Migrations/sql/CaptainNumberR8.idempotent.sql`. Current ERD: [`erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-13_R8-captain-number.drawio`](erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-13_R8-captain-number.drawio). [Task record](../changes/2026-12-13-admin-merchant-captain-number-password-ui.md#5-captain-registration-number-d-a120).
+
 ## Planned R7 (`OrdersAdminExternalR7`) — Admin external captain request (D-A114)
 
-**Planned, not created** (design approved 2026-12-09; no migration, no model change). [Feature spec](../project/features/ADMIN_EXTERNAL_CAPTAIN_REQUEST.md) · [Task record](../changes/2026-12-09-external-captain-request-design.md).
+**Implemented locally on 2026-12-11** (see above). The planned text below is kept as history. **Planned** (D-A114, refined by D-A116 on 2026-12-11). [Feature spec](../project/features/ADMIN_EXTERNAL_CAPTAIN_REQUEST.md) · [Task record](../changes/2026-12-09-external-captain-request-design.md).
 
 | Group | Table | Planned change |
 |---|---|---|
-| **Changed (planned)** | `orders.orders` | + `origin` (`merchant_portal` default / `admin_external`), + `destination_point`, `destination_address_text`, `destination_building_details`, `destination_place_id`, `zone_review_confirmed_at` (all NULL for Merchant orders), + check `ck_orders_admin_external_shape`, + index `ix_orders_origin_created_at` |
-| **Reused unchanged** | `orders.delivery_quotes` | An Admin may now be `created_by_user_id` (quote for the chosen branch) |
+| **Changed (planned)** | `orders.orders` | + `origin` (`merchant_portal` default / `admin_external`), + `destination_point`, `destination_address_text`, `destination_building_details`, `destination_place_id`, `zone_review_confirmed_at` (all NULL for Merchant orders), + checks `ck_orders_origin` and `ck_orders_admin_external_shape`, + index `ix_orders_origin_created_at` |
+| **Reused unchanged** | `orders.delivery_quotes` | The issuer is stored in `created_by_user_id`. Both create paths enforce that issuer along with channel, branch and area. |
 | **Reused unchanged** | `system.idempotency_records`, `system.audit_events` | Command scope `admin.order.external.create`; audit `order.created` with origin, no customer data |
 
-No new table and no new FK: the Admin is the existing `created_by_user_id` → `auth.users`. After R7: still 29 tables, 208 columns, 53 FKs. Details: [`DATA_DICTIONARY.md` → Planned R7](DATA_DICTIONARY.md#planned-r7-ordersadminexternalr7--admin-external-captain-request-d-a114). Field limits are open (D-P58).
+No new table and no new FK: the Admin is the existing `created_by_user_id` → `auth.users`. The planned "after R7" counts (29 tables, 208 columns, 53 FKs) left out Slice C. The implemented catalogue after C1, C2 and R7 has 32 tables, 236 columns and 64 FKs. Details: [`DATA_DICTIONARY.md` → Planned R7](DATA_DICTIONARY.md#planned-r7-ordersadminexternalr7--admin-external-captain-request-d-a114). D-A116 fixes field limits. D-P59 remains open for the delivery-fee payer and recipient.
+
+## Approved local Slice C design (D-A117)
+
+**Implemented locally on 2026-12-11** as `DispatchPrivateOfferC1` and `OrderArrivalCancellationC2` (see above).
+
+C1 plans `dispatch.order_offers`, `orders.order_events` and `tracking.captain_latest_locations`, plus an offer link, assignment metadata and the one-active-per-Captain partial unique index on `orders.order_assignments`. C2 adds the first-arrival and cancellation timestamps to `orders.orders` and reuses the history. The [Slice C plan](../changes/2026-12-07-slice-c-plan.md) describes the locks and constraints. This paragraph is the original plan.
 
 ## Storage tables (design)
 

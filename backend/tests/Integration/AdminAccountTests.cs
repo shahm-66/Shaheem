@@ -63,7 +63,7 @@ public sealed class AdminAccountTests(ShahmApiFactory factory) : IClassFixture<S
             Assert.True(await db.Set<UsernameReservation>().AnyAsync(r => r.UserId == id && r.NormalizedUsername == username.ToLowerInvariant()));
             Assert.True(await db.Set<AuditEvent>().AnyAsync(e => e.SubjectUserId == id && e.EventType == "account.created" && e.ActorUserId == admin.UserId));
             var stored = await db.Set<IdempotencyRecord>().Where(r => r.ActorUserId == admin.UserId).Select(r => r.ResponsePayload).SingleAsync();
-            Assert.DoesNotContain(ApiClient.StrongPassword, stored);
+            ApiClient.AssertNoPassword(stored);
             return 0;
         });
 
@@ -90,7 +90,7 @@ public sealed class AdminAccountTests(ShahmApiFactory factory) : IClassFixture<S
             System.Text.Json.Nodes.JsonNode.Parse(await replay.Content.ReadAsStringAsync())));
         Assert.Equal(first.Headers.Location, replay.Headers.Location);
 
-        using var changed = await CreateCaptainAsync(admin.AccessToken, CaptainBody(username, "a different strong passphrase"), key);
+        using var changed = await CreateCaptainAsync(admin.AccessToken, CaptainBody(username, "DifferentStrong42_"), key);
         await changed.AssertProblemAsync(HttpStatusCode.Conflict, "idempotency_conflict");
 
         using var client = factory.Client();
@@ -152,9 +152,9 @@ public sealed class AdminAccountTests(ShahmApiFactory factory) : IClassFixture<S
     }
 
     [Theory]
-    [InlineData("short pass", "password_too_short")]
-    [InlineData("passwordpasswordpassword", "password_too_common")]
-    [InlineData("aaaaaaaaaaaaaaaaaaaa", "password_too_common")]
+    [InlineData("A_1bcde", "password_too_short")]
+    [InlineData("Password123_", "password_too_common")]
+    [InlineData("_PasswordPassword", "password_too_common")]
     public async Task Password_policy_is_enforced_on_create(string password, string code)
     {
         var admin = await AdminAsync();
@@ -168,7 +168,7 @@ public sealed class AdminAccountTests(ShahmApiFactory factory) : IClassFixture<S
     {
         var admin = await AdminAsync();
         var username = ApiClient.NewUsername("nm");
-        using var contains = await CreateCaptainAsync(admin.AccessToken, CaptainBody(username, "my " + username + " passphrase"));
+        using var contains = await CreateCaptainAsync(admin.AccessToken, CaptainBody(username, "My1_" + username));
         var problem = await contains.AssertProblemAsync(HttpStatusCode.UnprocessableEntity, "password_policy_violation");
         Assert.Contains("password_contains_username", problem.GetProperty("errors").GetProperty("password").EnumerateArray().Select(e => e.GetString()));
 
@@ -210,13 +210,13 @@ public sealed class AdminAccountTests(ShahmApiFactory factory) : IClassFixture<S
         var target = await factory.SeedAccountAsync(ShahmRoles.Captain, username);
         using var client = factory.Client();
         var captain = await client.LoginAsync(username, ApiClient.StrongPassword, ClientTypes.CaptainMobile);
-        const string newPassword = "brand new river passphrase 2026";
+        const string newPassword = "BrandNewRiver2026_";
 
         using var reset = await client.SendAsync(ApiClient.Authorized(HttpMethod.Post, $"/api/v1/admin/accounts/{target}/password-reset", admin.AccessToken, new { newPassword }, Guid.NewGuid().ToString()));
         Assert.Equal(HttpStatusCode.OK, reset.StatusCode);
         var receipt = JsonDocument.Parse(await reset.Content.ReadAsStringAsync()).RootElement;
         Assert.Equal(1, receipt.GetProperty("revokedSessions").GetInt32());
-        Assert.DoesNotContain(newPassword, receipt.GetRawText());
+        ApiClient.AssertNoPassword(receipt.GetRawText(), newPassword);
 
         using var oldAccess = await client.SendAsync(ApiClient.Authorized(HttpMethod.Get, "/api/v1/auth/me", captain.AccessToken));
         await oldAccess.AssertProblemAsync(HttpStatusCode.Unauthorized, "invalid_session");
@@ -229,9 +229,9 @@ public sealed class AdminAccountTests(ShahmApiFactory factory) : IClassFixture<S
         // Load the row first: concatenating a jsonb column in SQL would coerce '' to json and fail.
         var audit = await factory.WithDbAsync(db => db.Set<AuditEvent>().Where(e => e.SubjectUserId == target && e.EventType == "account.password_reset").Select(e => new { e.Changes, e.Reason }).SingleAsync());
         var auditText = audit.Changes + audit.Reason;
-        Assert.DoesNotContain(newPassword, auditText ?? "");
+        ApiClient.AssertNoPassword(auditText ?? "", newPassword);
         var stored = await factory.WithDbAsync(db => db.Set<IdempotencyRecord>().Where(r => r.CommandType == "admin.account.password_reset" && r.ActorUserId == admin.UserId).SingleAsync());
-        Assert.DoesNotContain(newPassword, stored.ResponsePayload!);
+        ApiClient.AssertNoPassword(stored.ResponsePayload!, newPassword);
         Assert.Equal(64, stored.RequestFingerprint.Length);
     }
 
@@ -241,7 +241,7 @@ public sealed class AdminAccountTests(ShahmApiFactory factory) : IClassFixture<S
         var admin = await AdminAsync();
         var otherAdmin = await factory.SeedAccountAsync(ShahmRoles.Admin, ApiClient.NewUsername("adm2"));
         using var client = factory.Client();
-        var body = new { newPassword = "another strong passphrase" };
+        var body = new { newPassword = "AnotherStrong42_" };
 
         using var adminTarget = await client.SendAsync(ApiClient.Authorized(HttpMethod.Post, $"/api/v1/admin/accounts/{otherAdmin}/password-reset", admin.AccessToken, body, Guid.NewGuid().ToString()));
         await adminTarget.AssertProblemAsync(HttpStatusCode.NotFound, "account_not_found");

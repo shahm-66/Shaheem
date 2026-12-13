@@ -297,7 +297,7 @@ Conventions: money = `bigint` fils; time = `timestamptz` (UTC, displayed in Asia
 | `id` | `uuid` | لا | PK | معرف الجهة التجارية، مختلف عن معرف المستخدم الذي يديرها. |
 | `user_id` | `uuid` | لا | UNIQUE؛ FK -> auth.users.id | حساب Merchant الوحيد لهذا الفرع؛ غير مشترك مع فرع آخر. |
 | `store_name` | `text` | لا | غير فارغ | اسم المتجر الكامل. |
-| `category_id` | `uuid` | لا | FK -> reference.merchant_categories.id | تصنيف المتجر المطلوب. |
+| `category_code` **[R2 as implemented]** | `varchar(40)` | نعم | FK -> reference.merchant_categories.code | تصنيف المتجر؛ NULL يعني «يحتاج تصنيف». استُبدل به `category_id` في التصميم. |
 | `store_phone_number` | `varchar(10)` | لا | نص أرقام محلية موحدة وفق القاعدة السابقة | هاتف المتجر، وليس هاتف الكابتن أو هاتف مستخدم المتجر الشخصي. |
 | `is_active` | `boolean` | لا | قيمة إدارة | تفعيل المتجر تجارياً؛ مستقل عن وجود حساب الدخول وعن auth.users.is_active. |
 | `created_at` | `timestamptz` | لا | وقت السيرفر | وقت تسجيل المتجر. |
@@ -355,6 +355,7 @@ Conventions: money = `bigint` fils; time = `timestamptz` (UTC, displayed in Asia
 | `rated_by_user_id` | `uuid` | نعم | FK -> auth.users.id؛ Admin فقط | الأدمن صاحب آخر تقييم حالي. |
 | `rated_at` | `timestamptz` | نعم | وقت السيرفر؛ مقترن بحقول التقييم | وقت آخر اعتماد لقيمة التقييم. |
 | `admin_notes` **[+2026-12-02]** | `text` | نعم | Admin-only; never in Captain/Merchant DTOs or audit `changes` | ملاحظات الأدمن الداخلية الظاهرة في واجهة الكباتن الحالية. |
+| `captain_number` **[+R8, 2026-12-13]** | `bigint` | لا | UNIQUE؛ CHECK > 0؛ DEFAULT nextval(accounts.captain_number_seq) | رقم تسجيل الكابتن الدائم (D-A120)، يظهر للأدمن بصيغة `KP-0001`. |
 
 <details><summary>R2 notes</summary>
 
@@ -1181,11 +1182,66 @@ Designed columns **not yet created** (they need dispatch, transitions or open de
 | `assigned_at` | `timestamptz` | لا | — | Design name `started_at` |
 | `ended_at` | `timestamptz` | نعم | `ck_order_assignments_ended_after_assigned` | NULL while active |
 
-Not created yet: `start_reason`, `end_reason`, `actor_user_id`. No API writes assignments yet (dispatch is not built); the integration tests insert them. The one-active-delivery-per-Captain rule is not yet a constraint; the suspension guard reads unended assignments on non-terminal orders.
+Not created in R4: `start_reason`, `end_reason`, `actor_user_id`. C1 (2026-12-11) adds `start_reason`, `actor_user_id` and `offer_id`, and accepting a private offer writes the assignment (see the C1/C2/R7 section). `end_reason` is still missing. The one-active-delivery-per-Captain rule is not yet a constraint; the suspension guard reads unended assignments on non-terminal orders.
+
+## Implemented C1/C2/R7 (`DispatchPrivateOfferC1`, `OrderArrivalCancellationC2`, `OrdersAdminExternalR7`) — 2026-12-11, local/test
+
+Read from the SQL generated for each migration and checked against the catalogue of a scratch database migrated to R7 (32 tables, 236 columns, 64 FKs, all RESTRICT). [Task record](../changes/2026-12-11-slice-c-r7-implementation.md).
+
+**`dispatch.order_offers`** (C1, D-A117): one row for each private Admin offer.
+
+| Column | Type | Null | Keys / constraints | Meaning |
+|---|---|---|---|---|
+| `id` | `uuid` | لا | PK `pk_order_offers` | Offer id |
+| `order_id` | `uuid` | لا | FK → `orders.orders` RESTRICT; partial unique `uq_order_offers_open_order` WHERE `status = 'open'`; index (`order_id`, `created_at`) | At most one open offer per order |
+| `captain_user_id` | `uuid` | لا | FK → `accounts.captains` RESTRICT; index (`captain_user_id`, `status`) | The Captain the offer is for |
+| `offer_mode` | `varchar(20)` | لا | `ck_order_offers_mode` ∈ `admin_private` | Only private Admin offers exist so far |
+| `status` | `varchar(20)` | لا | `ck_order_offers_status` ∈ `open`, `accepted`, `expired`, `withdrawn` | An open row past `expires_at` is treated as expired when read |
+| `created_by_user_id` | `uuid` | لا | FK → `auth.users` RESTRICT | The Admin who sent the offer |
+| `created_at` / `expires_at` | `timestamptz` | لا | `ck_order_offers_expiry` (`expires_at > created_at`) | Server times |
+| `responded_at` | `timestamptz` | نعم | `ck_order_offers_responded`: set exactly when the status is `accepted` or `expired` | |
+| `withdrawn_at` | `timestamptz` | نعم | `ck_order_offers_withdrawn`: set exactly when the status is `withdrawn` | |
+
+**`orders.order_events`** (C1, widened in C2): order history. Rows are only inserted, never updated or deleted (application rule).
+
+| Column | Type | Null | Keys / constraints | Meaning |
+|---|---|---|---|---|
+| `id` | `uuid` | لا | PK | |
+| `order_id` | `uuid` | لا | FK → `orders.orders` RESTRICT; index (`order_id`, `occurred_at`) | |
+| `event_type` | `varchar(40)` | لا | `ck_order_events_type` ∈ `offered_privately`, `offer_expired`, `offer_accepted`, `pickup_arrived`, `order_cancelled` (the last two added by C2) | |
+| `actor_user_id` | `uuid` | نعم | FK → `auth.users` RESTRICT | NULL for system events, such as expiry |
+| `offer_id` | `uuid` | نعم | FK → `dispatch.order_offers` RESTRICT | |
+| `assignment_id` | `uuid` | نعم | FK → `orders.order_assignments` RESTRICT | |
+| `occurred_at` | `timestamptz` | لا | — | Server time |
+
+**`tracking.captain_latest_locations`** (C1): the last accepted location for each Captain, used for eligibility.
+
+| Column | Type | Null | Keys / constraints | Meaning |
+|---|---|---|---|---|
+| `captain_user_id` | `uuid` | لا | PK; FK → `accounts.captains` RESTRICT | |
+| `session_id` | `uuid` | لا | FK → `auth.user_sessions` RESTRICT | The session that sent the report |
+| `point` | `geography(Point,4326)` | لا | — | |
+| `accuracy_m` | `double precision` | لا | `ck_captain_latest_locations_accuracy` (> 0) | |
+| `captured_at` / `received_at` | `timestamptz` | لا | — | Device time and server time |
+
+**`orders.order_assignments`** (C1): adds `offer_id` (`uuid`, nullable; FK → `dispatch.order_offers`; unique `uq_order_assignments_offer`), `start_reason` (`varchar`, nullable; `ck_order_assignments_start_reason` ∈ `private_offer`) and `actor_user_id` (`uuid`, nullable; FK → `auth.users`). The partial unique index `uq_order_assignments_active_captain` (`captain_user_id`) WHERE `ended_at IS NULL` now enforces one active delivery per Captain. `end_reason` is still not created.
+
+**`orders.orders`**:
+- C2 adds `pickup_arrived_at` and `cancelled_at` (`timestamptz`, nullable), with these checks:
+  - `ck_orders_cancelled_at`: the status is `cancelled` if and only if `cancelled_at` is set;
+  - `ck_orders_cancel_before_arrival`: arrival and cancellation are never both set;
+  - `ck_orders_arrival_after_created` and `ck_orders_cancelled_after_created`.
+- R7 adds the six columns in the planned table below, exactly as planned. `ck_orders_admin_external_shape` counts characters with `char_length` (code points), and the server counts the same way.
+
+## Implemented R8 (`CaptainNumberR8`) — 2026-12-13, local/test
+
+| Column | Type | Null | Keys / constraints | Meaning |
+|---|---|---|---|---|
+| `accounts.captains.captain_number` | `bigint` | NO | UNIQUE `uq_captains_captain_number`; CHECK `ck_captains_captain_number_positive`; default from sequence `accounts.captain_number_seq` | Permanent Captain registration number (D-A120). The database keeps the plain number; the API formats it as `KP-0001`. Issued on insert, never updated. Separate from `auth.users.user_number` |
 
 ## Planned R7 (`OrdersAdminExternalR7`) — Admin external captain request (D-A114)
 
-**Planned, not created.** New columns on the implemented R4 `orders.orders`. Existing rows get `origin = 'merchant_portal'` and NULLs, so no backfill is needed. [Feature spec](../project/features/ADMIN_EXTERNAL_CAPTAIN_REQUEST.md).
+**Implemented locally on 2026-12-11** (see above); the text below is kept as the plan. **Planned under D-A116.** New columns on the implemented R4 `orders.orders`. Existing rows get `origin = 'merchant_portal'` and NULLs, so no separate backfill is needed. [Feature spec](../project/features/ADMIN_EXTERNAL_CAPTAIN_REQUEST.md).
 
 | Column | Type | Null | Keys / constraints | Meaning |
 |---|---|---|---|---|
@@ -1196,9 +1252,9 @@ Not created yet: `start_reason`, `end_reason`, `actor_user_id`. No API writes as
 | `destination_place_id` | `varchar(300)` | نعم | — | Optional Google Place ID |
 | `zone_review_confirmed_at` | `timestamptz` | نعم | required when `origin = 'admin_external'` | Server time of the Admin's zone-review confirmation; the reviewer is `created_by_user_id` |
 
-**Check `ck_orders_admin_external_shape`:** either `origin = 'merchant_portal'` and all five destination/review columns are NULL, or `origin = 'admin_external'`, `destination_point` and `zone_review_confirmed_at` are NOT NULL, at least one of address/building is present, and `char_length(coalesce(address,'')) + char_length(coalesce(building,'')) <= 500` (D-P58).
+**Check `ck_orders_admin_external_shape`:** either `origin = 'merchant_portal'` and all five destination/review columns are NULL, or `origin = 'admin_external'`, `destination_point` and `zone_review_confirmed_at` are NOT NULL, at least one of address/building is present, and `char_length(coalesce(address,'')) + char_length(coalesce(building,'')) <= 500` after normalization (D-A116). External orders are immediate. Count the stored fields consistently across web, server and PostgreSQL.
 
-**Reused columns:** `merchant_id`, `created_by_user_id` (the Admin), `pickup_location_id`, `pickup_point_snapshot`, `merchant_name_snapshot`, `destination_area_id`, `destination_label_snapshot`, `quote_id` (the Admin's quote), `customer_phone`, `delivery_notes` (500, D-P58), `delivery_fee_fils` (= quote fee), `order_number`, `order_kind = 'instant'`, `status = 'pending_dispatch'`. `customer_name` and `goods_amount_fils` stay NULL from this route until D-P59.
+**Reused columns:** `merchant_id`, `created_by_user_id` (the Admin), `pickup_location_id`, `pickup_point_snapshot`, `merchant_name_snapshot`, `destination_area_id`, `destination_label_snapshot`, `quote_id` (same issuer and authorized channel, branch and area), `customer_phone`, `delivery_notes` (500, D-A116), `delivery_fee_fils` (= quote fee), `order_number`, `order_kind = 'instant'`, `status = 'pending_dispatch'`. `customer_name` and `goods_amount_fils` stay NULL from this route in the initial version. D-P59 remains open for who pays and who receives the delivery fee. The exact destination and address can be returned to the currently assigned Captain after pickup. Document the source and retention of provider-derived destination fields before storing them with real orders.
 
 ## Implemented R5 (`FinanceWalletR5`) — wallet recharges and ledger
 

@@ -17,6 +17,13 @@ import 'package:phosphor_icons/phosphor_icons.dart';
 /// | Destination area | required | «منطقة التسليم غير متوفرة» |
 /// | Delivery notes | optional | row omitted |
 /// | Full delivery fee | required | «أجرة التوصيل غير متوفرة» (never 0) |
+/// | Order number | optional | row omitted |
+/// | Goods total «مجموع الطلب» | optional, only with [showGoodsAmount] | «غير مضاف» |
+///
+/// The goods total (D-A105) is what the captain collects from the customer;
+/// it is a separate row from the delivery fee and never added to it. A
+/// completed order's page has no goods total, so it leaves
+/// [showGoodsAmount] off and the row is omitted there.
 ///
 /// Optional texts that are null, empty or whitespace-only are treated as
 /// absent. An explicit fee of 0 is shown as 0. The phone and the amount are
@@ -35,6 +42,9 @@ class OrderDeliveryDetails extends StatelessWidget {
     this.customerName,
     this.customerPhone,
     this.deliveryNotes,
+    this.orderNumber,
+    this.goodsAmountFils,
+    this.showGoodsAmount = false,
   });
 
   /// Required by the business; null/blank shows the unavailable text.
@@ -46,6 +56,16 @@ class OrderDeliveryDetails extends StatelessWidget {
   final String? customerName;
   final String? customerPhone;
   final String? deliveryNotes;
+
+  /// Display order number; null/blank omits the row.
+  final String? orderNumber;
+
+  /// Goods total in integer fils; null shows «غير مضاف» when
+  /// [showGoodsAmount] is on.
+  final int? goodsAmountFils;
+
+  /// Whether the goods-total row is shown at all (the active order only).
+  final bool showGoodsAmount;
 
   /// Key of the section, for tests.
   static const Key sectionKey = Key('order-delivery-details');
@@ -59,8 +79,18 @@ class OrderDeliveryDetails extends StatelessWidget {
     final area = presentText(deliveryAreaName);
     final notes = presentText(deliveryNotes);
     final fee = deliveryFeeFils;
+    final number = presentText(orderNumber);
+    final goods = goodsAmountFils;
 
     final rows = <Widget>[
+      if (number != null)
+        _DetailRow(
+          icon: PhosphorIconsRegular.hash,
+          label: l10n.orderDetailOrderNumber,
+          value: number,
+          ltr: true,
+          selectable: true,
+        ),
       if (name != null)
         _DetailRow(
           icon: PhosphorIconsRegular.user,
@@ -96,6 +126,15 @@ class OrderDeliveryDetails extends StatelessWidget {
             : '${ltrIsolate(formatJodFils(fee))} ${l10n.walletCurrencySymbol}',
         unavailable: fee == null,
       ),
+      if (showGoodsAmount)
+        _DetailRow(
+          icon: PhosphorIconsRegular.receipt,
+          label: l10n.orderDetailGoodsAmount,
+          value: goods == null
+              ? l10n.orderDetailGoodsAmountNotAdded
+              : '${ltrIsolate(formatJodFils(goods))} ${l10n.walletCurrencySymbol}',
+          unavailable: goods == null,
+        ),
     ];
 
     return DecoratedBox(

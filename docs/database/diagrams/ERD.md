@@ -93,7 +93,7 @@ erDiagram
     uuid id PK
     uuid user_id FK
     text store_name
-    uuid category_id FK
+    varchar_40 category_code FK
     varchar_10 store_phone_number
     boolean is_active
     timestamptz created_at
@@ -120,6 +120,7 @@ erDiagram
     uuid rated_by_user_id FK
     timestamptz rated_at
     text admin_notes
+    bigint captain_number "R8"
   }
   tracking__captain_availability {
     uuid captain_user_id PK
@@ -334,7 +335,7 @@ erDiagram
   reference__areas ||--o{ pricing__merchant_area_coverage : "area_id"
   auth__users ||--o{ pricing__merchant_area_coverage : "enabled_by_user_id"
   auth__users ||--|o accounts__merchants : "user_id"
-  reference__merchant_categories ||--o{ accounts__merchants : "category_id"
+  reference__merchant_categories ||--o{ accounts__merchants : "category_code"
   auth__users ||--o{ accounts__merchants : "created_by_user_id"
   accounts__merchants ||--|o accounts__merchant_pickup_locations : "merchant_id"
   reference__areas ||--o{ accounts__merchant_pickup_locations : "area_id"
@@ -384,9 +385,9 @@ erDiagram
 ```
 
 
-## Planned R7 — Admin external captain request (D-A114, design only)
+## Implemented R7 — Admin external captain request (D-A114)
 
-The implemented R4 `orders.orders` with the **planned** R7 columns (marked `planned`). Nothing here exists in a migration yet. [Feature spec](../../project/features/ADMIN_EXTERNAL_CAPTAIN_REQUEST.md).
+`orders.orders` with the six R7 columns (marked `R7`), created by migration `OrdersAdminExternalR7` (2026-12-11, local/test). Slice C also added `cancelled_at`, `pickup_arrived_at`, `dispatch.order_offers`, `orders.order_events` and `tracking.captain_latest_locations`; see the [current physical diagram](../erd/README.md). [Feature spec](../../project/features/ADMIN_EXTERNAL_CAPTAIN_REQUEST.md).
 
 ```mermaid
 erDiagram
@@ -398,12 +399,12 @@ erDiagram
     uuid pickup_location_id FK
     uuid destination_area_id FK
     uuid quote_id FK
-    varchar_20 origin "planned: merchant_portal | admin_external"
-    geography_Point_4326 destination_point "planned"
-    varchar_500 destination_address_text "planned"
-    varchar_500 destination_building_details "planned"
-    varchar_300 destination_place_id "planned"
-    timestamptz zone_review_confirmed_at "planned"
+    varchar_20 origin "R7: merchant_portal | admin_external"
+    geography_Point_4326 destination_point "R7"
+    varchar_500 destination_address_text "R7"
+    varchar_500 destination_building_details "R7"
+    varchar_300 destination_place_id "R7"
+    timestamptz zone_review_confirmed_at "R7"
     varchar_10 customer_phone
     varchar_500 delivery_notes
     bigint delivery_fee_fils

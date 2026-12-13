@@ -6,6 +6,7 @@ import { createCaptainRegistrationReviewRepository } from '@/infrastructure/data
 import { problemOf } from '@/infrastructure/data/api/errors';
 import { json, problem } from '../api/support';
 
+const page = (items: unknown[]) => ({ items, page: 1, pageSize: 10, returnedCount: items.length, total: items.length });
 const row = { requestId: 'r-1', fullName: 'كابتن', phoneNumber: '0791234567', username: 'cap.one', status: 'pending', submittedAt: '2026-12-06T09:00:00Z', decidedAt: null };
 
 /** A fake session whose `request` answers with the given responses (or transport failures). */
@@ -21,16 +22,25 @@ function repository(...answers: Array<Response | ApiResult>) {
 
 describe('captain registration review repository', () => {
   it('lists the pending queue and keeps only review fields', async () => {
-    const { request, repo } = repository(json(200, [{ ...row, passwordHash: 'x', proofDigest: 'y' }]));
-    const out = await repo.listPending();
-    expect(request).toHaveBeenCalledWith('/admin/captain-registration-requests', { query: { status: 'pending' } });
-    expect(out).toEqual({ ok: true, value: [row] });
+    const { request, repo } = repository(json(200, page([{ ...row, passwordHash: 'x', proofDigest: 'y' }])));
+    const out = await repo.listPending(1);
+    expect(request).toHaveBeenCalledWith('/admin/captain-registration-requests/directory', { query: { status: 'pending', page: '1' } });
+    expect(out).toEqual({ ok: true, value: page([row]) });
     expect(JSON.stringify(out)).not.toMatch(/passwordHash|proofDigest/);
   });
 
+  it('counts the pending requests without reading a row; a bad count is a failure, never zero', async () => {
+    const { request, repo } = repository(json(200, { pending: 14 }));
+    expect(await repo.pendingCount()).toEqual({ ok: true, value: 14 });
+    expect(request).toHaveBeenCalledWith('/admin/captain-registration-requests/summary');
+    for (const bad of [{}, { pending: -1 }, { pending: '3' }, { pending: 1.5 }])
+      expect(await repository(json(200, bad)).repo.pendingCount()).toEqual({ ok: false, failure: { kind: 'unexpected' } });
+    expect(await repository(problem(403, 'forbidden')).repo.pendingCount()).toEqual({ ok: false, failure: { kind: 'forbidden' } });
+  });
+
   it('a malformed list is unexpected, never an empty queue', async () => {
-    expect(await repository(json(200, { items: [] })).repo.listPending()).toEqual({ ok: false, failure: { kind: 'unexpected' } });
-    expect(await repository(json(200, [{ requestId: 1 }])).repo.listPending()).toEqual({ ok: false, failure: { kind: 'unexpected' } });
+    expect(await repository(json(200, { items: [] })).repo.listPending(1)).toEqual({ ok: false, failure: { kind: 'unexpected' } });
+    expect(await repository(json(200, page([{ requestId: 1 }]))).repo.listPending(1)).toEqual({ ok: false, failure: { kind: 'unexpected' } });
   });
 
   it('decides with POST, the encoded id and the Idempotency-Key header', async () => {

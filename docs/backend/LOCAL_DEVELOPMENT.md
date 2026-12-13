@@ -1,7 +1,48 @@
-# Local development runbook (backend R1 + R2)
+# Local development runbook (backend R1–R8 and Slice C)
 
 - Everything here is local and disposable. Production deployment, production migration and production secrets need separate instructions.
 - Checked against `backend/scripts/local-postgres.sh`, `backend/shahm/Properties/launchSettings.json`, `appsettings.Development.json` and the test factory on 2026-12-05.
+
+## VS Code web Debug (current backend)
+
+Choose **React: Web (Chrome)** in Run and Debug, then press **F5**. The same setup is available from the repository root with `bash backend/scripts/debug-web.sh`. It needs Docker, Node and npm. The first Docker build and web dependency install may take a few minutes.
+
+The launcher builds the current API, starts the local PostGIS container if needed and applies the repository's reviewed migrations in order to `shahm_debug_r7`. It then starts the API at `http://localhost:5149`, waits for database readiness and opens the web app at `http://localhost:5173/login`. The launcher passes the API URL to Vite, taking precedence over `web_frontend/.env.local`. The older standalone API on port 5147 does not participate in this workflow.
+
+The launcher reuses `shahm_debug_r7` across runs and stores its local API keys under the ignored `backend/.local/web-debug/` directory. It leaves the local API and database available when the browser debug session ends. If the database is new, the terminal prints the command to create its first local Admin interactively. Keep this local database for development data only.
+
+## Flutter Debug launchers
+
+| Launch configuration | API origin |
+|---|---|
+| **Flutter: iOS Simulator (Local API)** | `http://localhost:5149` |
+| **Flutter: Android Emulator (Local API)** | `http://10.0.2.2:5149` (the emulator's name for this computer) |
+
+- **They do not build or start the API.** Run the web target, or `bash backend/scripts/debug-web.sh`, first.
+- **After Backend changes, rebuild the API** by stopping the web target and running it again. It rebuilds the image from your checkout, applies any new reviewed migration and replaces the container. The database is kept.
+- **A changed `--dart-define` needs a full restart of the app.** Hot reload keeps the old value.
+- **Port 5149 is the Debug API. Port 5147 is the standalone API** started with `dotnet run`. They use different databases, so an account created in one does not exist in the other.
+- **A physical phone** cannot use either origin: `localhost` is the phone itself, and the app refuses plain `http` to any other host. It needs an `https` origin.
+
+### What the app shows when something is missing
+
+| Message | Meaning | Fix |
+|---|---|---|
+| «التسجيل غير متاح في هذه النسخة من التطبيق.» | The build has no `SHAHM_API_BASE_URL`, or its value is not a valid origin | Start from one of the two launch configurations |
+| «خدمة تسجيل الدخول غير متاحة بعد. يرجى المحاولة لاحقاً.» | The same, on sign-in | Same |
+| «الخدمة غير متاحة حالياً. حاول مرة أخرى بعد قليل.» | The origin is set, but the API is stopped or returned an error | Check `http://localhost:5149/health/ready`, then start the web target |
+| A password that meets the shown rules is refused | The running API is older than the checkout | Rebuild the API as above |
+
+### Maps
+
+| Client | Needs | Without it |
+|---|---|---|
+| Web | `VITE_GOOGLE_MAPS_API_KEY` in `web_frontend/.env.local`, restricted to your site and to Maps JavaScript, Places (New) and Geocoding | «طلب كابتن خارجي» cannot choose a customer point. The Merchant pickup map falls back to OpenStreetMap |
+| Flutter | A native key `SHAHM_GOOGLE_MAPS_API_KEY` (Gradle property or iOS build setting, never committed) and `--dart-define=SHAHM_GOOGLE_MAPS=true` | The map area says it is unavailable |
+
+The Debug launchers set no map key. There is no Routes integration. **Before real orders:** the source, usage rights and retention period of stored Google addresses and points must be documented (D-A116). They are not yet.
+
+The sections below cover the standalone API, the legacy Homebrew PostgreSQL cluster and disposable test databases.
 
 ## Prerequisites
 
@@ -72,7 +113,7 @@ ASPNETCORE_ENVIRONMENT=Development dotnet run --project backend/shahm/shahm.cspr
 - `--password-stdin` reads one line from standard input, for unattended use. Pipe it from a secret store, never from a literal in shell history.
 - A password is never accepted as an argument; unknown flags are refused.
 
-**Policy:** in Development the `local-test` policy applies: 15–128 code points plus the local blocklist (a D-P53 proposal).
+**Policy:** one policy for every role and every way of setting a password ([D-P53](../../mobile_frontend/docs/decisions/ARCHITECTURAL_DECISIONS.md)): 8–128 characters with at least one `A–Z`, one `a–z`, one `0–9` and one underscore `_` (U+005F), and no other character. The command prints the rules. With `--password-stdin`, send the line as UTF-8. Existing accounts keep their passwords.
 
 **Repeating it:**
 - Repeating the command for the same username changes nothing and never changes the password.
@@ -125,13 +166,13 @@ In `local-test` the registration and review routes are always mapped ([contract]
   # from web_frontend/
   SHAHM_LIVE_API=http://localhost:5147 SHAHM_LIVE_ADMIN_USER=<local admin> \
     SHAHM_LIVE_ADMIN_PASSWORD_FILE=<file with that password> \
-    SHAHM_LIVE_MERCHANT_PASSWORD_FILE=<file with a synthetic Merchant password, ≥ 15 characters> npx vitest run tests/live
+    SHAHM_LIVE_MERCHANT_PASSWORD_FILE=<file with a synthetic Merchant password that meets D-P53> npx vitest run tests/live
   ```
-  `tests/live/merchant-live.test.ts` (Slice A) also provisions a governorate, two areas, two Merchant branches, coverage and a price through the Admin routes, and then deactivates one branch. Use a scratch database only. The page origin it sends is `http://localhost:5173`, which must be in `Auth:Browser:AllowedOrigins`.
+  Add `--no-file-parallelism`: the files share one Admin, and two sign-ins to the same account at the same moment can answer `409 concurrent_update` (seen 2026-12-13). `tests/live/merchant-live.test.ts` (Slice A) also provisions a governorate, two areas, two Merchant branches, coverage and a price through the Admin routes, and then deactivates one branch. Use a scratch database only. The page origin it sends is `http://localhost:5173`, which must be in `Auth:Browser:AllowedOrigins`.
 - **React Merchant (live, Slice A):** with the same `.env.local`, open `http://localhost:5173/merchant/connect` and sign in with a Merchant created by an Admin (`POST /admin/merchants`). Prices need coverage **and** a price in steps of 500 fils.
-- **Merchant orders (Slice B, R4):** apply migration `OrdersR4` first. In `/merchant/live`, choosing an area requests a quote; confirming creates an immediate order that stays `pending_dispatch` (dispatch is not built). The quote lifetime is `Orders:QuoteLifetimeMinutes` (default 15, 1–1440; set it in user secrets or `appsettings.Development.json` to test expiry). The Slice B block of `tests/live/merchant-live.test.ts` also changes a price after quoting and checks the honored fee; use a scratch database. The dated run (API on port 5149 against scratch database `shahm_slice_b`) is in [`../quality/VERIFICATION.md`](../quality/VERIFICATION.md).
+- **Merchant orders (Slice B, R4):** apply migration `OrdersR4` first. In `/merchant/live`, choosing an area requests a quote; confirming creates an immediate order that waits in the Admin queue at `/admin/dispatch` (C1). The quote lifetime is `Orders:QuoteLifetimeMinutes` (default 15, 1–1440; set it in user secrets or `appsettings.Development.json` to test expiry). The Slice B block of `tests/live/merchant-live.test.ts` also changes a price after quoting and checks the honored fee; use a scratch database. The dated run (API on port 5149 against scratch database `shahm_slice_b`) is in [`../quality/VERIFICATION.md`](../quality/VERIFICATION.md).
 - **Retry check (2026-12-07):** `tests/live/merchant-retry-live.test.ts` runs with the same variables; it provisions its own branch, drops the first order answer after the server has saved it, and checks that the retry returns the same order. Scratch database only.
-- **Captain order read:** `GET /captain/orders/{orderRef}` answers only for an active assignment, and no route creates one yet; only the integration tests insert assignments.
+- **Captain order read:** `GET /captain/orders/{orderRef}` answers only for an active assignment. Since C1, accepting a private offer creates one.
 
 ## Integration tests (safe target)
 
@@ -140,7 +181,9 @@ eval "$(backend/scripts/local-postgres.sh test-env)"   # SHAHM_TEST_POSTGRES →
 cd backend && dotnet test --project tests/Integration/Shahm.IntegrationTests.csproj
 ```
 
+- **If the build stops on `NU1902` or `NU1903`:** NuGet reports known vulnerabilities in three packages, and warnings are errors here (seen 2026-12-13). Updating them is a separate decision. To run the tests meanwhile: `dotnet build tests/Integration '-p:WarningsNotAsErrors="NU1902;NU1903"'`, then `dotnet test` with `--no-build`.
 - **What the tests need:** `SHAHM_TEST_POSTGRES` must be an **admin connection to a disposable instance**.
+- **An instance with a password works too:** put `Password=…` in `SHAHM_TEST_POSTGRES` (checked 2026-12-13).
 - **What they do:** each test class creates `shahm_it_<random>`, migrates it and drops it with `FORCE` afterwards. `shahm_local` is not touched. Never point the variable at a server holding data you care about.
 - **Debugging:** set `SHAHM_TEST_DUMP_ERRORS=1` to print server-side errors.
 - **Since R2 the migrations need PostGIS.** The Homebrew cluster from `local-postgres.sh` has no PostGIS, so R2 migrations and the tests fail there (`extension "postgis" is not available`). Use the Docker target below.
@@ -160,7 +203,7 @@ export SHAHM_TEST_POSTGRES="Host=127.0.0.1;Port=55433;Username=shahm_test;Databa
 cd backend && dotnet test --project tests/Integration/Shahm.IntegrationTests.csproj
 ```
 
-Remove it when done: `docker rm -f shahm-pg-postgis-test`. To run the API locally against PostGIS, point `ConnectionStrings:Shahm` at a database in this container (for example `Host=127.0.0.1;Port=55433;Database=shahm_local;Username=shahm_test`) and apply the migrations with `dotnet ef database update` as before.
+**Do not remove this container if you use the Debug launchers:** it also holds the Debug database `shahm_debug_r7`. If you created it only for tests, remove it with `docker rm -f shahm-pg-postgis-test`. To run the API locally against PostGIS, point `ConnectionStrings:Shahm` at a database in this container (for example `Host=127.0.0.1;Port=55433;Database=shahm_local;Username=shahm_test`) and apply the migrations with `dotnet ef database update` as before.
 
 ## Reverse proxies (`Network:TrustedProxies`)
 

@@ -1,5 +1,8 @@
+import { CAPTAIN_NUMBER_PATTERN } from '@/domain/captainNumber';
 import { EXACT_FILS_PATTERN } from '@/domain/money';
+import type { TablePage } from '@/application/tablePage';
 import type { BackendSession } from '../../session';
+import { parseTablePage } from '../../tablePage';
 import type { ApiResult } from '../../transport';
 
 /**
@@ -50,6 +53,46 @@ export function parseAdminCaptain(v: unknown): AdminCaptainDto | null {
   };
 }
 
+/** A row of the live Captain table: the wallet row plus the registration number and the current rating (null = not rated). */
+export interface AdminCaptainRowDto extends AdminCaptainDto {
+  captainNumber: string;
+  rating: number | null;
+}
+
+/** `GET /admin/captains/{captainId}`, also the answer of the profile and rating writes. */
+export interface AdminCaptainDetailDto extends AdminCaptainRowDto {
+  ratedAt: string | null;
+  adminNotes: string | null;
+  createdAt: string;
+}
+
+export interface CaptainEligibilityDto { eligible: boolean; reasons: string[]; checkedAt: string }
+
+const instant = (v: unknown): v is string => str(v) && !Number.isNaN(Date.parse(v));
+const ratingValue = (v: unknown): v is number | null => v === null || (typeof v === 'number' && v >= 0 && v <= 5);
+
+export function parseAdminCaptainRow(v: unknown): AdminCaptainRowDto | null {
+  const base = parseAdminCaptain(v);
+  if (!base) return null;
+  const { rating, captainNumber } = v as Record<string, unknown>;
+  return ratingValue(rating) && str(captainNumber) && CAPTAIN_NUMBER_PATTERN.test(captainNumber) ? { ...base, captainNumber, rating } : null;
+}
+
+export function parseAdminCaptainDetail(v: unknown): AdminCaptainDetailDto | null {
+  const row = parseAdminCaptainRow(v);
+  const r = v as Record<string, unknown>;
+  if (!row || !instant(r.createdAt) || !(r.ratedAt === null || instant(r.ratedAt)) || !(r.adminNotes === null || str(r.adminNotes))) return null;
+  return { ...row, ratedAt: r.ratedAt, adminNotes: r.adminNotes, createdAt: r.createdAt };
+}
+
+/** Only the scope this client understands is read; an answer about something else is off-contract. */
+export function parseCaptainEligibility(v: unknown): CaptainEligibilityDto | null {
+  const r = v as Record<string, unknown> | null;
+  if (!r || r.scope !== 'private_offer' || !bool(r.eligible) || !instant(r.checkedAt)) return null;
+  if (!Array.isArray(r.reasons) || !r.reasons.every(str) || r.eligible !== (r.reasons.length === 0)) return null;
+  return { eligible: r.eligible, reasons: r.reasons, checkedAt: r.checkedAt };
+}
+
 /** R5 wallet operation receipt, reduced to the fields the screen uses. */
 export interface WalletReceiptDto {
   entryId: string;
@@ -77,24 +120,37 @@ export function parseWalletReceipt(v: unknown): WalletReceiptDto | null {
   };
 }
 
-function receipt(result: ApiResult): ApiResult<WalletReceiptDto> {
+function typed<T>(result: ApiResult, parse: (body: unknown) => T | null): ApiResult<T> {
   if (!result.ok) return result;
-  const value = parseWalletReceipt(result.body);
+  const value = parse(result.body);
   return value === null ? { ok: false, failure: { kind: 'malformed', status: result.status } } : { ...result, body: value };
 }
+
+const receipt = (result: ApiResult) => typed(result, parseWalletReceipt);
+
+export const parseCaptainDirectory = (v: unknown): TablePage<AdminCaptainRowDto> | null => parseTablePage(v, parseAdminCaptainRow);
 
 export function createAdminCaptainsApi(session: Pick<BackendSession, 'request'>) {
   const write = (key: string) => ({ 'Idempotency-Key': key });
   const path = (captainUserId: string, op: 'recharges' | 'debits') => `/admin/captains/${encodeURIComponent(captainUserId)}/${op}`;
+  const captain = (captainId: string) => `/admin/captains/${encodeURIComponent(captainId)}`;
   return {
-    async list(): Promise<ApiResult<AdminCaptainDto[]>> {
-      const result = await session.request('/admin/captains');
-      if (!result.ok) return result;
-      const body: unknown = result.body;
-      const rows = Array.isArray(body) ? body.map(parseAdminCaptain) : null;
-      return rows && rows.every((r): r is AdminCaptainDto => r !== null)
-        ? { ...result, body: rows }
-        : { ok: false, failure: { kind: 'malformed', status: result.status } };
+    async directory(query: Record<string, string>, signal?: AbortSignal): Promise<ApiResult<TablePage<AdminCaptainRowDto>>> {
+      return typed(await session.request('/admin/captains/directory', { query, signal }), parseCaptainDirectory);
+    },
+    async detail(captainId: string): Promise<ApiResult<AdminCaptainDetailDto>> {
+      return typed(await session.request(captain(captainId)), parseAdminCaptainDetail);
+    },
+    async eligibility(captainId: string): Promise<ApiResult<CaptainEligibilityDto>> {
+      return typed(await session.request(`${captain(captainId)}/offer-eligibility`), parseCaptainEligibility);
+    },
+    /** Name, username and phone only (D-A101); the server has no password field here. */
+    async updateProfile(captainId: string, body: { username: string; fullName: string; phoneNumber: string }, key: string): Promise<ApiResult<AdminCaptainDetailDto>> {
+      return typed(await session.request(captain(captainId), { method: 'PATCH', body, headers: write(key) }), parseAdminCaptainDetail);
+    },
+    /** Both fields are always sent: the server sets exactly what it receives. */
+    async setRating(captainId: string, body: { rating: number | null; adminNotes: string | null }, key: string): Promise<ApiResult<AdminCaptainDetailDto>> {
+      return typed(await session.request(`${captain(captainId)}/rating`, { method: 'PUT', body, headers: write(key) }), parseAdminCaptainDetail);
     },
     async recharge(captainUserId: string, body: { amountFils: number }, key: string): Promise<ApiResult<WalletReceiptDto>> {
       return receipt(await session.request(path(captainUserId, 'recharges'), { method: 'POST', body, headers: write(key) }));

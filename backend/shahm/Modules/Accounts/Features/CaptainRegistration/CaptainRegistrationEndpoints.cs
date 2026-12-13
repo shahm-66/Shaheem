@@ -16,7 +16,11 @@ namespace Shahm.Modules.Accounts.Features.CaptainRegistration;
 /// flags, reviewer…) are refused with <c>400 invalid_request</c> instead of being silently ignored.
 /// </summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record CaptainRegistrationSubmission(string? FullName, string? PhoneNumber, string? Username, string? Password);
+public sealed record CaptainRegistrationSubmission(string? FullName, string? PhoneNumber, string? Username, string? Password)
+{
+    /// <summary>Records print every property by default; a password must never reach a log that way.</summary>
+    public override string ToString() => nameof(CaptainRegistrationSubmission);
+}
 
 /// <summary>
 /// Submission receipt. Carries no secret: the applicant already holds its proof. <see cref="StatusPath"/>

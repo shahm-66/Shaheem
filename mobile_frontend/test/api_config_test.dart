@@ -27,6 +27,10 @@ void main() {
         'https://api.example.com#frag',
         'https://user:pw@api.example.com',
         'ftp://api.example.com',
+        // Passwords travel in requests: plain http only on this machine.
+        'http://api.example.com',
+        'http://192.168.1.10:5147',
+        'http://localhost.example.com',
         'api.example.com',
       ]) {
         expect(ApiConfig.parseBaseUri(raw), isNull, reason: raw);
@@ -60,13 +64,15 @@ void main() {
       expect(() => ApiConfig.endpoint(base, 'auth/login'), throwsArgumentError);
     });
 
-    test('segments are encoded by the caller', () {
+    test('query values are encoded and already-encoded segments kept', () {
       expect(
         ApiConfig.endpoint(
           base,
-          '/captain/registration-requests/${ApiConfig.encodeSegment('a/b c')}/status',
-        ).path,
-        '/api/v1/captain/registration-requests/a%2Fb%20c/status',
+          '/captain/registration-requests/a%2Fb%20c/status',
+          query: {'q': 'أ&b=c d'},
+        ).toString(),
+        'https://shahm-api.onrender.com/api/v1/captain/registration-requests'
+        '/a%2Fb%20c/status?q=%D8%A3%26b%3Dc+d',
       );
     });
   });

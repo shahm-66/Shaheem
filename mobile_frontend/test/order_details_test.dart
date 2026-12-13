@@ -136,6 +136,60 @@ void main() {
       );
     }
 
+    // Slice C1 (D-A105): the goods total is a separate row from the fee;
+    // null is «غير مضاف», 0 is a real 0, and the row exists only when the
+    // caller (the active order) asks for it.
+    testWidgets('goods total row: separate from the fee, null = not added, '
+        '0 shown as 0, omitted unless requested', (tester) async {
+      await pump(
+        tester,
+        const OrderDeliveryDetails(
+          deliveryAreaName: 'عبدون',
+          deliveryFeeFils: 1500,
+          orderNumber: 'SHM-000042',
+          goodsAmountFils: 12500,
+          showGoodsAmount: true,
+        ),
+      );
+      expect(find.text(l10n.orderDetailGoodsAmount), findsOneWidget);
+      expect(find.text(money(12500)), findsOneWidget);
+      expect(find.text(money(1500)), findsOneWidget);
+      expect(find.text(l10n.orderDetailOrderNumber), findsOneWidget);
+      expect(find.text(ltrIsolate('SHM-000042')), findsOneWidget);
+
+      await pump(
+        tester,
+        const OrderDeliveryDetails(
+          deliveryAreaName: 'عبدون',
+          deliveryFeeFils: 1500,
+          showGoodsAmount: true,
+        ),
+      );
+      expect(find.text(l10n.orderDetailGoodsAmountNotAdded), findsOneWidget);
+      expect(find.text(l10n.orderDetailOrderNumber), findsNothing);
+
+      await pump(
+        tester,
+        const OrderDeliveryDetails(
+          deliveryAreaName: 'عبدون',
+          deliveryFeeFils: 1500,
+          goodsAmountFils: 0,
+          showGoodsAmount: true,
+        ),
+      );
+      expect(find.text(money(0)), findsOneWidget);
+
+      await pump(
+        tester,
+        const OrderDeliveryDetails(
+          deliveryAreaName: 'عبدون',
+          deliveryFeeFils: 1500,
+          goodsAmountFils: 12500,
+        ),
+      );
+      expect(find.text(l10n.orderDetailGoodsAmount), findsNothing);
+    });
+
     testWidgets('missing required values are explicitly unavailable, never '
         'invented; an explicit 0 fee is shown as 0', (tester) async {
       await pump(

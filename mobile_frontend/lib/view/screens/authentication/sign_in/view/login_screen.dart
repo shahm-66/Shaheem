@@ -129,11 +129,16 @@ class LoginScreen extends StatelessWidget {
                       const SizedBox(height: 32),
                       const LoginForm(),
                       const SizedBox(height: 16),
-                      // Pushed, so Back from the form returns to Login.
+                      // Pushed, so Back from the form returns to Login. Login
+                      // stays alive underneath, so a typed password is
+                      // dropped first.
                       Center(
                         child: AppTextButton(
                           label: l10n.noAccountAction,
-                          onPressed: () => context.push(RoutesString.register),
+                          onPressed: () {
+                            context.read<LoginCubit>().clearPassword();
+                            context.push(RoutesString.register);
+                          },
                         ),
                       ),
                       Container(

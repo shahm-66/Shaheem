@@ -56,12 +56,22 @@ export function blockerMessage(blocker: OrderingBlocker): string {
 }
 
 /**
- * Orders are stored on the server (Slice B), but dispatch to Captains is not connected yet: a new
- * order waits for distribution, and no Captain is assigned automatically. Never implies acceptance.
+ * Orders are stored on the server and the SHAHM team offers each one to a Captain (Slice C1: one
+ * private offer at a time, D-A117). Nothing is assigned automatically and nothing implies acceptance.
  */
-export const DISPATCH_NOT_CONNECTED = 'يُحفظ الطلب في خادم شهم ويبقى «بانتظار التوزيع». توزيع الطلبات على الكباتن غير متصل بعد، ولن يُسند أي كابتن تلقائياً.';
-/** Active deliveries need an assigned Captain; dispatch is not connected, so there are none to show. */
-export const NO_ACTIVE_DELIVERIES = 'لا توجد توصيلات نشطة. توزيع الطلبات على الكباتن غير متصل بعد.';
+export const DISPATCH_BY_SHAHM_TEAM = 'يُحفظ الطلب في خادم شهم ويبقى «بانتظار التوزيع» حتى يعرضه فريق شهم على كابتن. لا يُسند أي كابتن تلقائياً.';
+/** Active deliveries are orders a Captain accepted; none right now. */
+export const NO_ACTIVE_DELIVERIES = 'لا توجد توصيلات نشطة حالياً.';
+
+/** Cancellation refusals (Slice C2, D-A91): the server decided under the order lock. */
+export const CANCEL_CAPTAIN_ARRIVED = 'وصل الكابتن إلى المتجر، فلم يعد إلغاء الطلب متاحاً. تواصل مع فريق شهم عند الحاجة.';
+export const CANCEL_ALREADY_CANCELLED = 'هذا الطلب ملغى بالفعل.';
+export const CANCEL_NOT_POSSIBLE = 'لم يعد إلغاء هذا الطلب متاحاً.';
+/**
+ * The cancellation was sent but its answer was lost, so it may already be applied. Retrying sends the
+ * same request again (same key) and returns the stored result.
+ */
+export const CANCEL_OUTCOME_UNKNOWN = 'تعذّر التأكد من إلغاء الطلب؛ قد يكون قد أُلغي. اضغط «تأكيد الإلغاء» مرة أخرى للتحقق: يُرسل الطلب نفسه ولن يتكرر شيء.';
 
 /**
  * The order was sent but its answer was lost (connection, outage or an unreadable reply), so it may
@@ -92,6 +102,12 @@ export function merchantWriteMessage(failure: MerchantWriteFailure): string {
     case 'ordering_unavailable':
       if (failure.destination) return 'منطقة التوصيل المختارة لم تعد متاحة لحسابك. اختر منطقة أخرى.';
       return failure.blockers.length ? failure.blockers.map(blockerMessage).join(' ') : blockerMessage('unknown');
+    case 'captain_arrived':
+      return CANCEL_CAPTAIN_ARRIVED;
+    case 'order_cancelled':
+      return CANCEL_ALREADY_CANCELLED;
+    case 'not_cancellable':
+      return CANCEL_NOT_POSSIBLE;
     case 'invalid': {
       const known = Object.values(failure.fields).map((code) => FIELD_MESSAGE[code]).filter(Boolean);
       return known.length ? known.join(' ') : 'بعض بيانات الطلب غير صالحة. راجعها ثم أعد المحاولة.';

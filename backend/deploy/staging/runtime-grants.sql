@@ -3,7 +3,7 @@
 -- Run as the migration/operator login (schema owner) AFTER each migration, against the staging database:
 --   psql -X -W "$stage_pg" -v ON_ERROR_STOP=1 -v runtime_role=<runtime-login> -f backend/deploy/staging/runtime-grants.sql
 -- The runtime login must already exist (create it in the Neon console or with CREATE ROLE ... LOGIN).
--- Re-runnable. Grants only what the implemented R1, R2 and R5 Finance routes use (R3/R4 tables: not yet granted): no DDL, no TRUNCATE, no ownership, and DELETE
+-- Re-runnable. Needs the schema through R8. Grants only what the implemented R1, R2 and R5 Finance routes use (R3, R4, C1, C2 and R7 tables: not yet granted): no DDL, no TRUNCATE, no ownership, and DELETE
 -- only on pricing.merchant_area_coverage (a coverage row's existence is the coverage; removing coverage deletes it).
 -- Review and extend this file in the same change as any migration that adds tables or new write paths.
 
@@ -15,6 +15,7 @@ REVOKE CREATE ON SCHEMA public FROM :"runtime_role";
 REVOKE ALL ON SCHEMA auth, accounts, finance, tracking, system, reference, pricing FROM :"runtime_role";
 GRANT USAGE ON SCHEMA auth, accounts, finance, tracking, system, reference, pricing TO :"runtime_role";
 REVOKE ALL ON ALL TABLES IN SCHEMA auth, accounts, finance, tracking, system, reference, pricing FROM :"runtime_role";
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA auth, accounts FROM :"runtime_role";
 
 -- Identity: sign-in, sessions, refresh rotation, Admin reset/suspend (SELECT ... FOR UPDATE needs UPDATE).
 GRANT SELECT, INSERT, UPDATE ON auth.users          TO :"runtime_role";
@@ -29,6 +30,9 @@ GRANT SELECT ON auth.user_claims, auth.user_logins, auth.user_tokens, auth.role_
 -- Accounts, wallet and availability rows written by Admin "create Captain".
 GRANT SELECT, INSERT, UPDATE ON accounts.user_profiles TO :"runtime_role";
 GRANT SELECT, INSERT, UPDATE ON accounts.captains      TO :"runtime_role";
+-- Display numbers issued by column defaults on insert: U-… (R4, D-A106) and KP-… (R8, D-A120). USAGE allows nextval only,
+-- so the runtime login can never reset a sequence (setval needs UPDATE).
+GRANT USAGE ON SEQUENCE auth.user_number_seq, accounts.captain_number_seq TO :"runtime_role";
 -- D-A109: Admin recharges and debits lock and update the wallet row (FOR UPDATE needs UPDATE).
 GRANT SELECT, INSERT, UPDATE ON finance.wallets        TO :"runtime_role";
 GRANT SELECT, INSERT         ON tracking.captain_availability TO :"runtime_role";

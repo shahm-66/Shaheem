@@ -46,7 +46,7 @@ Status legend: **Implemented** (code + tests in this task) · **Already aligned*
 | 36 | Merchant sees first name only; no phone/ids; location only pre-pickup (§3.7) | Web Merchant portal | Full name + «اتصال» phone link | `merchantCaptainView` projection; first name only; no phone; no Captain map exists in the portal | `domain/merchantPrivacy.ts`, `features/merchant/orders/*` | Implemented (prototype); DTO/SignalR/cache rules = contract | `decisions-2026-12-02.test.ts` |
 | 37 | Captain app: pickup map kept, customer leg no map (§3.7) | Flutter; web sim | Flutter already. Web sim showed a customer map | Web sim customer-leg map removed | `ActiveDeliveryTab.tsx` | Implemented | review |
 | 38 | Shared identity; usernames never reused (mechanism open); hashed passwords (§3.8) | Web prototype | One global namespace (case-insensitive), plain-text demo passwords (prototype only) | Documented; no production auth claimed | — | Already aligned (prototype rule); production Blocked — D-P45 | existing tests |
-| 39 | Password policy conflict web vs Flutter (§3.8) | Web vs Flutter | Web any non-empty; Flutter 8–128 | Recorded, not unified | — | Blocked — D-P53 | — |
+| 39 | Password policy conflict web vs Flutter (§3.8) | Web, Flutter, Backend | Web any non-empty; Flutter 8–128 | One policy everywhere (D-P53, 2026-12-12) | See the [task record](../changes/2026-12-12-password-policy-and-confidentiality.md) | Resolved | — |
 | 40 | Access 15 min; session "one month", fixed vs sliding open (§3.8) | Docs | 90-day inactivity in older docs | Superseded wording marked; open item | `mobile_frontend/docs/**` | Blocked — D-P44 | — |
 | 41 | Flutter four tabs, no notifications feed, Home rules, Current Order recovery (§3.9) | Flutter | Implemented earlier | — | — | Already aligned | Flutter tests (1,070 passing) |
 | 42 | Out of V1: cash/CliQ, merchant wallet, payments (§3.10) | Web/schema | Optional «مجموع الطلب» exists (information only) | Kept, documented as non-financial | — | Already aligned | existing tests |
@@ -68,6 +68,20 @@ Status legend: **Implemented** (code + tests in this task) · **Already aligned*
 | F-4 | **Done 2026-12-02 (`d905f2a`)** — Web geography: drop mandatory City (Governorate → Area → Subdivision), migrate `cityId` deterministically | Touches areas, merchants, import, filters and saved data; needs its own task and migration review |
 | F-5 | **Done 2026-12-02 (runtime, `11e8ec8`)** — Re-verify select-all scope text, counters and copy-pricing wording against §3.6.8–13 | Out of time in this task; behaviour is covered by existing tests |
 | F-6 | Governorates as an Admin-managed list (R2 `reference.governorates`) | Prototype uses Jordan's 12 fixed codes; changing needs F-4 first |
+
+## 2026-12-11 — D-A116 (R7) and D-A117 (Slice C1/C2), local/test
+
+| Rule | Current implementation | Remaining |
+|---|---|---|
+| Private Admin offer, one open offer per order, one active delivery per Captain (C1) | Server: `dispatch.order_offers`, partial unique indexes and an order lock; Admin web queue and private offer; Flutter offer card and accept | Public broadcast and rounds (not part of C1) |
+| First arrival and Merchant cancellation before arrival (C2) | Server: `pickup_arrived_at` and `cancelled_at` with checks; Captain arrival in Flutter; Merchant cancellation on the live web | Admin cancellation, and its financial treatment (D-P48) |
+| External orders use the same queue; quote issuer bound on both create paths (R7) | `POST /admin/merchants/{id}/delivery-quotes`, `POST /admin/orders/external`; `DeliveryQuoteIssuer` checks issuer, branch, area, expiry and single use | — |
+| Limits: address and building ≤ 500 together, notes ≤ 500, counted in code points | Server `OrderRules.TextLength`, DB `char_length`, web `domain/textLength.ts` | — |
+| Origin labels: «طلب خارجي» for Admin, «أنشأه فريق شهم» for the Merchant | Live and demo web | Flutter label (the field is already in the DTO) |
+| Exact destination only for the assigned Captain after pickup | `CaptainOrderDto.externalDestination` only at `picked_up` and `on_the_way` | Flutter presentation; provider data source and retention policy |
+| Fee payer and recipient (D-P59) | Kept open; the web shows «لم يُحدَّد بعد» | Owner decision |
+
+[Task record](../changes/2026-12-11-slice-c-r7-implementation.md).
 
 ## 2026-12-09 — D-A109
 

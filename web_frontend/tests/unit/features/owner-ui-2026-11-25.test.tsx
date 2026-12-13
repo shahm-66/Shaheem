@@ -155,7 +155,7 @@ describe('8 · commission rate and password reset in settings', () => {
     await userEvent.click(within(screen.getByRole('dialog', { name: 'إعادة تعيين كلمة المرور؟' })).getByRole('button', { name: 'إعادة التعيين' }));
     const handoff = screen.getByRole('dialog', { name: 'كلمة المرور المؤقتة' });
     const temp = handoff.querySelector('code')!.textContent!;
-    expect(temp).toMatch(/^[A-Za-z2-9]{10}$/);
+    expect(temp).toMatch(/^[A-Za-z2-9_]{12}$/);
     expect(handoff.textContent).not.toContain('demo1234');
     expect(S().authenticate(merchant.username, temp).ok).toBe(true);
   });
@@ -207,18 +207,21 @@ describe('A1/A3 · locations are chosen by map tap or search — no draggable pi
   });
 });
 
-describe('Create Merchant form: any non-empty password', () => {
-  it('no «6 أحرف» hint; empty is required; a one-letter password is accepted as typed', async () => {
+describe('Create Merchant form: the new-password rules (D-P53)', () => {
+  it('shows the rules with the exact underscore; names each broken one; keeps the value as typed', async () => {
     const { MerchantFormDialog } = await import('@/features/admin/merchants/MerchantFormDialog');
     inRouter(<MerchantFormDialog merchant="new" onClose={() => {}} />);
     const dialog = screen.getByRole('dialog');
-    expect(dialog.textContent).not.toContain('6 أحرف');
+    expect(dialog.textContent).toContain('8 أحرف على الأقل');
+    expect(dialog.textContent).toContain('والشرطة السفلية «_»');
     await userEvent.click(within(dialog).getByRole('button', { name: 'إنشاء التاجر' }));
     expect(within(dialog).getByText('كلمة المرور مطلوبة')).toBeInTheDocument();
     const password = within(dialog).getByLabelText(/^كلمة المرور/, { selector: 'input' });
     await userEvent.type(password, ' أ ');
     expect(password).toHaveValue(' أ ');
     expect(within(dialog).queryByText('كلمة المرور مطلوبة')).not.toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'إنشاء التاجر' }));
+    expect(within(dialog).getByText(/أقصر من 8 أحرف.*أضف الشرطة السفلية «_».*غير مسموح/)).toBeInTheDocument();
   });
 });
 
@@ -231,7 +234,7 @@ describe('shared credentials: captain password like merchant, global unique user
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).queryByLabelText(/^كلمة المرور/, { selector: 'input' })).not.toBeInTheDocument();
     expect(within(dialog).queryByRole('button', { name: 'إنشاء الكابتن' })).not.toBeInTheDocument();
-    if (captain.password) expect(dialog.innerHTML).not.toContain(captain.password);
+    expect(dialog.innerHTML).not.toContain('demo1234');
     const name = within(dialog).getByLabelText(/الاسم الكامل/);
     await userEvent.clear(name);
     await userEvent.type(name, 'أحمد المعدّل');

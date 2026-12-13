@@ -67,8 +67,8 @@ function MerchantSignInCard() {
     setFailure(null);
     const out = await backend.client.signIn(username.trim(), password, 'merchant');
     setBusy(false);
-    if (out.ok) return; // the page moves to the portal through the session listener
     setPassword('');
+    if (out.ok) return; // the page moves to the portal through the session listener
     setFailure(merchantSignInMessage(out.failure));
     passwordRef.current?.focus();
   };

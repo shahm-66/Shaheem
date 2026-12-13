@@ -370,10 +370,10 @@ specification work.
   Backend, maximum three errors then Admin. The captain must separately tap
   **Start Delivery** after `picked_up` to move to `on_the_way`.
 
-**Production boundary:** `ActiveOrderRepository`, `OrderWorkflowRepository`
-and `PickupRouteRepository` are placeholders ("not configured"), so
-production finds no real order, sends no command and computes no route;
-the workflow is demonstrated with test repositories and the debug demo.
+**Boundary (2026-12-11):** with an API origin, `ActiveOrderRepository` and the
+arrival command are real. The server has no pickup, start or completion
+route yet, and `PickupRouteRepository` stays a placeholder. Without an
+origin, all report "not configured".
 The Google map is built only with `--dart-define=SHAHM_GOOGLE_MAPS=true`
 plus provisioned native keys; no live map, route or backend was exercised.
 

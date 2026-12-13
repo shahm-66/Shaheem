@@ -1,5 +1,7 @@
+import { createCredentialLock, type CredentialLock } from './credentialLock';
 import { isTeamAccessDenied, type ApiFailure } from './errors';
 import type { AuthApi, BrowserClientType, BrowserTokensDto } from './modules/auth/authApi';
+import { createReadCoalescer } from './readCoalescer';
 import type { ApiRequest, ApiResult, ApiTransport } from './transport';
 
 /**
@@ -13,7 +15,12 @@ import type { ApiRequest, ApiResult, ApiTransport } from './transport';
  * - the access token lives **in memory only** — never localStorage, sessionStorage, URLs or logs;
  *   a page reload restores it with one cookie refresh (`restore`), whose outcome is typed: restored,
  *   absent (no usable session) or unavailable (the server could not answer: try again);
- * - simultaneous refreshes share one request (each refresh credential is single-use);
+ * - simultaneous refreshes share one request (each refresh credential is single-use), and sign-in,
+ *   refresh and sign-out run one at a time across tabs (`credentialLock.ts`);
+ * - a `401` for a token that has already been replaced is retried with the new one, without a refresh;
+ * - an answer belongs to the session that asked for it. After a sign-out or another sign-in, late
+ *   answers come back as `aborted`, a late refresh is dropped, and no request is retried as another user;
+ * - identical reads in flight at the same moment share one request (`readCoalescer.ts`; nothing is cached);
  * - an authorized call answered `401` refreshes once and retries once with the **same** request,
  *   so an `Idempotency-Key` and payload are preserved; a refused refresh (`400`/`401`, or
  *   `403 csrf_failed`) ends the session;
@@ -98,91 +105,149 @@ export function signInFailureOf(failure: ApiFailure): SignInFailure {
 const endsSession = (f: ApiFailure) =>
   f.kind === 'malformed' || (f.kind === 'problem' && !isTeamAccessDenied(f) && (f.status === 400 || f.status === 401 || f.status === 403));
 
-export function createBackendSession(transport: ApiTransport, auth: AuthApi): BackendSession {
+const ABORTED: { ok: false; failure: ApiFailure } = { ok: false, failure: { kind: 'aborted' } };
+const INVALID_SESSION: ApiFailure = { kind: 'problem', status: 401, code: 'invalid_session', fieldErrors: {}, traceId: null, retryAfterSeconds: null };
+
+export function createBackendSession(transport: ApiTransport, auth: AuthApi, lock: CredentialLock = createCredentialLock()): BackendSession {
   let accessToken: string | null = null;
   let user: BackendUser | null = null;
-  /** The in-flight refresh: resolves to `null` on success, else the failure. */
+  /** Identity of the current session: renewed by a sign-in and by the end of a session, never by a refresh. */
+  let epoch = 0;
+  /** The in-flight refresh: resolves to `null` on success, else the failure (`aborted` when the session ended meanwhile). */
   let refreshing: Promise<ApiFailure | null> | null = null;
+  const reads = createReadCoalescer();
   const listeners = new Set<(u: BackendUser | null) => void>();
 
-  const setSession = (token: string | null, next: BackendUser | null) => {
+  /** Starts or ends a session. Everything still on its way for the previous one is now stale. */
+  const replaceSession = (token: string | null, next: BackendUser | null) => {
+    epoch += 1;
+    refreshing = null;
+    reads.forget();
     accessToken = token;
     user = next;
     listeners.forEach((l) => l(next));
   };
+  const endSession = () => replaceSession(null, null);
 
-  /**
-   * Accepts a token answer for a browser role (`expected` when signing in; any browser role on a
-   * cookie refresh, whose client type the server binds to the session). Anything else is not kept.
-   */
-  const adopt = (tokens: BrowserTokensDto, expected?: BackendRole): BackendUser | null => {
+  /** The user of a token answer, or `null` for a role this client never keeps. */
+  const userOf = (tokens: BrowserTokensDto): BackendUser | null => {
     const role = roleOf(tokens.user.role);
-    if (!role || (expected && role !== expected)) return null;
-    const next = { userId: tokens.user.userId, username: tokens.user.username, fullName: tokens.user.fullName ?? tokens.user.username, role };
-    setSession(tokens.accessToken, next);
-    return next;
+    return role && { userId: tokens.user.userId, username: tokens.user.username, fullName: tokens.user.fullName ?? tokens.user.username, role };
   };
 
-  const refresh = () =>
-    (refreshing ??= (async (): Promise<ApiFailure | null> => {
-      try {
-        const result = await auth.refresh();
-        if (result.ok) {
-          if (adopt(result.body)) return null;
-          // A token for another role is never kept by this client.
-          setSession(null, null);
-          return { kind: 'problem', status: 401, code: 'invalid_session', fieldErrors: {}, traceId: null, retryAfterSeconds: null };
-        }
-        if (endsSession(result.failure)) setSession(null, null);
-        return result.failure;
-      } finally {
-        refreshing = null;
-      }
-    })());
+  const refreshNow = async (started: number): Promise<ApiFailure | null> => {
+    if (epoch !== started) return ABORTED.failure; // ended while waiting for another tab
+    const result = await auth.refresh();
+    if (epoch !== started) return ABORTED.failure; // signed out or signed in again meanwhile: never bring it back
+    if (!result.ok) {
+      if (endsSession(result.failure)) endSession();
+      return result.failure;
+    }
+    const next = userOf(result.body);
+    // Another role is never kept. Another account means another tab signed in: this tab's session is
+    // over, and its screens must not continue as that account.
+    if (!next || (user && next.userId !== user.userId)) {
+      endSession();
+      return INVALID_SESSION;
+    }
+    accessToken = result.body.accessToken;
+    const same = user && user.username === next.username && user.fullName === next.fullName && user.role === next.role;
+    if (!same) {
+      user = next;
+      listeners.forEach((l) => l(next));
+    }
+    return null;
+  };
 
-  const withToken = (request: ApiRequest): ApiRequest => ({
-    ...request,
-    headers: { ...request.headers, ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}) },
-  });
+  const refresh = (): Promise<ApiFailure | null> => {
+    if (refreshing) return refreshing;
+    const started = epoch;
+    const run = lock(() => refreshNow(started)).finally(() => {
+      if (refreshing === run) refreshing = null;
+    });
+    refreshing = run;
+    return run;
+  };
+
+  const sendWith = (token: string | null, operationPath: string, request: ApiRequest) =>
+    transport.send(operationPath, { ...request, headers: { ...request.headers, ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
+
+  /** One authorized call: at most one refresh and one retry, always as the session that started it. */
+  const authorized = async (operationPath: string, request: ApiRequest): Promise<ApiResult> => {
+    const started = epoch;
+    const used = accessToken;
+    const first = await sendWith(used, operationPath, request);
+    const refused = !first.ok && isProblem(first.failure, 401);
+    // With nobody signed in, a 401 stays a 401 (ask for sign-in). Any other late answer is dropped.
+    if (epoch !== started) return refused && !user ? first : ABORTED;
+    if (!refused) return first;
+    if (accessToken === used) {
+      const failure = await refresh();
+      if (failure) {
+        // A refused credential has ended the session: report the original 401. An outage
+        // (network, timeout, 5xx, the team gate) keeps it: report that instead, so the screen
+        // offers a retry rather than a sign-in.
+        if (endsSession(failure)) return user ? ABORTED : first;
+        return { ok: false, failure };
+      }
+      if (epoch !== started) return ABORTED;
+    }
+    if (request.signal?.aborted) return ABORTED;
+    const renewed = accessToken;
+    const retry = await sendWith(renewed, operationPath, request);
+    const refusedAgain = !retry.ok && isProblem(retry.failure, 401);
+    if (epoch !== started) return refusedAgain && !user ? retry : ABORTED;
+    if (refusedAgain && accessToken === renewed) endSession();
+    return retry;
+  };
 
   return {
-    async signIn(username, password, role = 'admin') {
-      const result = await auth.login(username, password, CLIENT_TYPE[role]);
-      if (!result.ok) return { ok: false, failure: signInFailureOf(result.failure) };
-      const next = adopt(result.body, role);
-      if (next) return { ok: true, user: next };
-      // The server issued a session for another role: revoke it rather than keep or leave it.
-      await auth.logout(result.body.accessToken);
-      return { ok: false, failure: 'invalid_credentials' };
-    },
+    signIn: (username, password, role = 'admin') =>
+      lock(async () => {
+        const result = await auth.login(username, password, CLIENT_TYPE[role]);
+        if (!result.ok) return { ok: false, failure: signInFailureOf(result.failure) };
+        const next = userOf(result.body);
+        if (next?.role === role) {
+          replaceSession(result.body.accessToken, next);
+          return { ok: true, user: next };
+        }
+        // The server issued a session for another role: revoke it rather than keep or leave it.
+        await auth.logout(result.body.accessToken);
+        return { ok: false, failure: 'invalid_credentials' };
+      }),
 
     async restore(): Promise<RestoreOutcome> {
       if (user) return { status: 'restored', user };
       const failure = await refresh();
-      if (failure === null) return user ? { status: 'restored', user } : { status: 'absent' };
+      if (user) return { status: 'restored', user };
       // `refresh` has already cleared the session for a refusal; an outage leaves it untouched.
-      return endsSession(failure) ? { status: 'absent' } : { status: 'unavailable' };
+      return failure === null || failure.kind === 'aborted' || endsSession(failure) ? { status: 'absent' } : { status: 'unavailable' };
     },
 
     async signOut() {
       const token = accessToken;
-      setSession(null, null);
-      if (token) await auth.logout(token); // the result is ignored: local sign-out already happened
+      const leaving = user;
+      if (!token) return;
+      endSession(); // locally first: the server result never keeps the screens open
+      await lock(async () => {
+        const out = await auth.logout(token);
+        if (out.ok || !isProblem(out.failure, 401)) return;
+        // The access token had expired, so the server session and its cookie are still there and a
+        // reload would sign back in. Renew once, only to revoke; the new token is never kept.
+        const renewed = await auth.refresh();
+        if (renewed.ok && renewed.body.user.userId === leaving?.userId) await auth.logout(renewed.body.accessToken);
+      });
     },
 
-    async request(operationPath, request = {}) {
-      const first = await transport.send(operationPath, withToken(request));
-      if (first.ok || !isProblem(first.failure, 401)) return first;
-      const refreshFailure = await refresh();
-      if (refreshFailure) {
-        // A refused credential has ended the session: report the original 401. An outage
-        // (network, timeout, 5xx, the team gate) keeps it: report that instead, so the screen
-        // offers a retry rather than a sign-in.
-        return endsSession(refreshFailure) ? first : { ok: false, failure: refreshFailure };
+    request(operationPath, request = {}) {
+      if ((request.method ?? 'GET') !== 'GET') {
+        // A read started before a write may hold the old state, so nothing after the write joins it.
+        reads.forget();
+        return authorized(operationPath, request).finally(() => reads.forget());
       }
-      const retry = await transport.send(operationPath, withToken(request));
-      if (!retry.ok && isProblem(retry.failure, 401)) setSession(null, null);
-      return retry;
+      if (request.headers) return authorized(operationPath, request);
+      const query = Object.entries(request.query ?? {}).sort(([a], [b]) => (a < b ? -1 : 1));
+      return reads.read(JSON.stringify([epoch, operationPath, query]), request.signal, (signal) => authorized(operationPath, { ...request, signal }));
     },
 
     currentUser: () => user,

@@ -1,6 +1,7 @@
 // The Login form: username, password, forgot-password and the submit button.
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:mobile_frontend/helper/translation/l10n_extension.dart';
 import 'package:mobile_frontend/util/validators/validation_error.dart';
@@ -18,7 +19,10 @@ import 'package:mobile_frontend/view/widget/text_field/app_text_form_field.dart'
 /// Owns only UI resources (text controllers and focus nodes). All values,
 /// validation and submission go through the Cubit:
 /// - Username "Next" moves focus to the password; password "Done" submits.
-/// - Fields stay filled and read-only while a submission runs.
+/// - Fields stay filled and read-only while a submission runs. The password
+///   field empties once the Cubit drops the value and when the form goes away.
+/// - No password rule or character filter applies at sign-in (D-P53). An
+///   older password may hold «ـ», so it keeps an insert action here.
 /// - Field errors come from the Cubit and clear as soon as the field is
 ///   edited.
 /// - Both fields use the shared `AppTextFieldStyle` defaults (no per-call
@@ -37,6 +41,7 @@ class _LoginFormState extends State<LoginForm> {
 
   @override
   void dispose() {
+    _passwordController.clear();
     _usernameController.dispose();
     _passwordController.dispose();
     _passwordFocus.dispose();
@@ -49,13 +54,24 @@ class _LoginFormState extends State<LoginForm> {
     context.read<LoginCubit>().submit();
   }
 
+  /// Empties the field when the Cubit drops the password. A
+  /// successful sign-in first ends the autofill session, so the platform
+  /// password manager can still offer to save it.
+  void _onPasswordDropped(BuildContext context, LoginState state) {
+    if (state.status == LoginStatus.success) TextInput.finishAutofillContext();
+    _passwordController.clear();
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     String? message(ValidationError? error) =>
         error == null ? null : validationMessage(l10n, error);
 
-    return BlocBuilder<LoginCubit, LoginState>(
+    return BlocConsumer<LoginCubit, LoginState>(
+      listenWhen: (previous, current) =>
+          previous.passwordClearCount != current.passwordClearCount,
+      listener: _onPasswordDropped,
       builder: (context, state) {
         final cubit = context.read<LoginCubit>();
         final busy = state.isSubmitting || state.status == LoginStatus.success;
@@ -90,7 +106,12 @@ class _LoginFormState extends State<LoginForm> {
                 label: l10n.passwordLabel,
                 errorText: message(state.passwordError),
                 obscureText: true,
-                keyboardType: TextInputType.visiblePassword,
+                // Not `visiblePassword`: on iOS that type allows Latin
+                // keyboards only, with no key to switch. A password set on
+                // 2026-12-12 or 13 can hold the Arabic «ـ», so the keyboard
+                // must stay switchable to type it. The field itself turns
+                // correction and suggestions off.
+                keyboardType: TextInputType.text,
                 textInputAction: TextInputAction.done,
                 autofillHints: const [AutofillHints.password],
                 readOnly: busy,
@@ -98,7 +119,7 @@ class _LoginFormState extends State<LoginForm> {
                 onChanged: cubit.passwordChanged,
                 onFieldSubmitted: (_) => _submit(context),
               ),
-              // Start-aligned (right in Arabic), under the field's label.
+              // At the start (right in Arabic), under the field's label.
               Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: AppTextButton(
