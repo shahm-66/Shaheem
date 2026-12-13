@@ -1,6 +1,29 @@
 # Realtime and background jobs
 
-**Implementation status: nothing in this file is implemented.** R1 has no SignalR hub, push adapter, outbox table, worker, dispatch, offer or location storage. The rules below are **approved product behaviour** (decision IDs) or **R4.1 design** (linked), and they are labelled as such. The proposed hub and event contract: [R4.1 API catalog → SignalR](../../backend/shahm/docs/reference/API_CATALOG.md#signalr-contract).
+**Status on 2026-12-14, checked in the source.** Private dispatch, availability and foreground location work over REST. There is no realtime transport, push or background worker.
+
+| Capability | Status |
+|---|---|
+| Captain reported availability | **Implemented** (R1, C1): `GET`/`PUT /captain/availability` |
+| Foreground location, latest valid fix stored | **Implemented** (C1): `PUT /captain/location`, every 30 s while the app is open → `tracking.captain_latest_locations` |
+| Shared Admin dispatch queue | **Implemented** (C1): `GET /admin/orders/directory` |
+| Two-minute private offers, eligibility, acceptance, active assignment | **Implemented** (C1, D-A117) |
+| First arrival and the Merchant cancellation cutoff | **Implemented** (C2). Arrival is not pickup; pickup is not built |
+| Public dispatch rounds, batches and broadcast | Not implemented (D-A93 approved, D-P46 open) |
+| Background dispatch or expiry worker | Not implemented |
+| Transactional outbox and its delivery worker | Not implemented |
+| SignalR hub and transport | Not implemented |
+| FCM/APNs push | Not implemented |
+| Background GPS on the phone | Not implemented |
+| Admin and Merchant live tracking | Deferred, no read exists |
+
+Three things are easy to misread:
+
+- **Private dispatch is plain REST.** The Captain app reads offers when Home opens, when the app returns to the foreground, and on refresh. Nothing is pushed to it.
+- **Storing the latest location is not live tracking.** It serves offer eligibility. No route returns a Captain's point to an Admin or a Merchant.
+- **Offers expire without a worker.** Reads treat an offer past its time as expired. The stored status changes only when a later command locks the order.
+
+**The sections below hold approved rules (decision IDs) and R4.1 design (linked).** A rule here is not proof of code; use the table above. Historical: at R1 (2026-12-04) none of this existed. The proposed hub and event contract: [R4.1 API catalog → SignalR](../../backend/shahm/docs/reference/API_CATALOG.md#signalr-contract).
 
 ## Authority and hints (approved: D-A55, D-A72, D-A73, D-A68/D-P30)
 
@@ -21,7 +44,7 @@
   - Removed: the in-app feed, history and unread count.
   - Admin operational alerts are separate. Their detail and read state are open (**D-P52**).
 
-## Transactional outbox and delivery (approved direction D-A55; mechanics are R4.1 design)
+## Transactional outbox and delivery (not implemented; approved direction D-A55, mechanics are R4.1 design)
 
 - **Writing:** outbox rows are written **in the same transaction** as the business change. That covers assignment/acceptance, arrival, pickup, start delivery, delivery with its commission debit, cancellation, commitment confirmation/start, recharge and Admin changes. GPS samples never go through the outbox (D-A55).
 - **Delivery (design):** after commit, a worker claims events through a **token-fenced lease** (`IOutboxStore` → `OutboxLease`).
@@ -37,6 +60,8 @@
 
 ## Dispatch worker and offers
 
+Private offers are implemented. Rounds, the broadcast switch, the worker and scheduled starts are not.
+
 **Approved:**
 - **Rounds** (D-A93): start at **3 km**, never beyond **10 km**, small bounded batches, then hand off to the Admin queue. Never broadcast to every Captain in the city.
   - Batch size and count, intermediate radii, windows, whether earlier offers expire, and policy history are open (**D-P46**). The web simulation values are labels, not policy.
@@ -44,8 +69,8 @@
 - **Broadcast switch** (D-A60 retained):
   - **OFF** withdraws open public offers and stops further batches without touching accepted work.
   - **ON** does not automatically re-broadcast the Admin backlog.
-- **Offer expiry** uses server time. Closing or expiring an offer is an operational event, never a cancellation or a debit (D-A91). Acceptance re-validates even if the expiry worker is behind.
-- **Private one-Captain offers** last two minutes in D-A60's retained text. The handoff warns not to settle conflicting durations silently; check before implementing.
+- **Offer expiry** uses server time. Closing or expiring an offer is an operational event, never a cancellation or a debit (D-A91). Acceptance always re-validates; no expiry worker exists.
+- **Private one-Captain offers** last two minutes (D-A60, confirmed by D-A117). Implemented.
 - **Scheduled orders** (D-A92) are never started by a timer.
   - The Captain's «بدء الذهاب للاستلام» command starts the commitment.
   - D-A61's conflict review about 1 h before pickup and the instant-offer stop about 30 min before still apply.
@@ -58,6 +83,8 @@
 
 ## GPS handling (approved: D-A57, D-A62; E8/C7 open)
 
+Foreground reporting, the thresholds and latest-fix storage are implemented. Background GPS and the Admin view of a fix are not.
+
 - **Rates and thresholds:**
   - Target one sample about every **30 s** while Available or on an active delivery, subject to OS limits.
   - Offer eligibility needs a valid fix, accuracy within **100 m**, and a **server-received** sample at most **90 s** old in the current session.
@@ -68,7 +95,7 @@
 - **Storage:** only the **latest valid sample** per Captain (`tracking.captain_latest_locations`). No per-second archive (D-A98).
 - **Routing:** none. D-A123 (2026-12-13) replaced the in-app route and travel time with a button that opens Google Maps. Historical: Google Routes computed only the Merchant pickup leg (D-A62); bill by actual pickup-route calls, not GPS samples ([cost sensitivity](../../backend/shahm/docs/04_ARCHITECTURE_RESEARCH_AND_OPERATIONS.md#capacity-hypotheses-and-cost-reconciliation), historical 2026-12 prices).
 
-## Tracking privacy and revocation (approved: D-A96)
+## Tracking privacy and revocation (approved: D-A96; no tracking read is implemented)
 
 - **Merchant tracking** is authorized per order and live assignment, only during the pickup leg (`accepted` / `heading_to_pickup`, including waiting at the shop before pickup). It never applies to an unstarted commitment.
 - **Revocation:**
@@ -78,7 +105,7 @@
 - **Admin operational tracking** is a separate permission and continues after pickup.
 - **Captain contact:** Merchant–Captain contact goes through Admin in V1.
 
-## Scale approach
+## Scale approach (for the future transport)
 
 Scale on measured evidence, not anticipation ([R4.1 research](../../backend/shahm/docs/04_ARCHITECTURE_RESEARCH_AND_OPERATIONS.md)):
 - Start with one API process plus in-process SignalR and hosted workers.

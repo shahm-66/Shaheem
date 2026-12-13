@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-14 — Documentation status and history corrections
+
+- **Documentation only.** No code, decision, database or service change.
+- Current pages now say the application work is committed in `723fcd3`. It is still not deployed.
+- The realtime page separates what works (private dispatch, foreground location) from what is not built (SignalR, push, outbox, workers, public rounds, background GPS).
+- Historical pages are marked as such, and the one checksum mismatch in the R4.1 package is explained.
+- D-P59 and D-P65 stay open. No application tests were run.
+- [Evidence, commits and hashes](2026-12-14-documentation-status-and-history-corrections.md).
+
 ## 2026-12-13 — Address of a tapped map point, from the server (D-A124)
 
 - **New Admin endpoint** `POST /admin/point-address-lookups`. The API asks Google for the address; the browser no longer does.

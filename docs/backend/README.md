@@ -1,6 +1,6 @@
 # Backend documentation
 
-Last aligned: 2026-12-13 ([documentation and diagram reconciliation](../changes/2026-12-13-password-review-docs-and-diagrams.md)).
+Last aligned: 2026-12-14 ([status and history corrections](../changes/2026-12-14-documentation-status-and-history-corrections.md)). Application work is committed in `723fcd3`; nothing is deployed.
 
 **2026-12-09:** [D-A109 wallet design](../changes/2026-12-09-captain-wallet-policy.md) updates recharge, manual debit and work eligibility. The [reference-package update](../../backend/shahm/docs/2026-12-09-WALLET_POLICY_UPDATE.md) maps the changes against the dated R4.1 design.
 
@@ -15,9 +15,10 @@ Last aligned: 2026-12-13 ([documentation and diagram reconciliation](../changes/
   - C1 private dispatch, Captain availability and location. C2 first arrival and Merchant cancellation.
   - R7 Admin external orders.
   - R8 permanent Captain number.
+  - Address lookup for a tapped map point (D-A124).
   - One password policy for every role (D-P53).
 - **Not built:** pickup and delivery transitions, completion commission, public dispatch rounds, scheduled orders, outbox, realtime, background jobs, generated clients.
-- **Open:** D-P59, who pays and who receives the delivery fee on an external order.
+- **Open:** D-P59, who pays and who receives the delivery fee on an external order; D-P65, retention of Google-derived points and addresses, which blocks real orders.
 - **Staging:** prepared and rehearsed locally, **not deployed**. No hosted database exists.
 - **Clients:** the React portals and the Flutter app call the API when their origin is set. See the [web](../frontend/web/IMPLEMENTATION_STATUS.md) and [mobile](../frontend/mobile/INTEGRATION_AND_STATUS.md) status pages.
 - **The R4.1 package** in `backend/shahm/docs/` is a dated design. Its [implementation update](../../backend/shahm/docs/2026-12-13-IMPLEMENTATION_UPDATE.md) says what has since been built.
@@ -51,7 +52,7 @@ Each document below marks every statement as **approved rule**, **proposed desig
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | Modular monolith, module ownership, `Contracts/` ports, scoped transaction; R1 vs placeholder vs planned; R4.1 design material |
 | [`API_CONTRACTS.md`](API_CONTRACTS.md) | Implemented routes, errors, headers and idempotency; proposed business routes and their differences from the R4.1 catalog |
 | [`AUTHORIZATION_AND_SESSIONS.md`](AUTHORIZATION_AND_SESSIONS.md) | Approved role matrix vs R1 enforcement; credential rules by layer; policy profiles; transport, rotation, recovery, revocation |
-| [`REALTIME_AND_BACKGROUND_JOBS.md`](REALTIME_AND_BACKGROUND_JOBS.md) | Re-read hints, outbox and leases, dispatch, offer expiry, GPS, tracking privacy (all planned) |
+| [`REALTIME_AND_BACKGROUND_JOBS.md`](REALTIME_AND_BACKGROUND_JOBS.md) | What is implemented (private dispatch, foreground location) and what is not (outbox, workers, SignalR, push, public rounds); the approved rules and design for each |
 | [`LOCAL_DEVELOPMENT.md`](LOCAL_DEVELOPMENT.md) | VS Code Debug launchers, API origins, maps readiness, disposable PostgreSQL, secrets, bootstrap, browser rules, tests, reset |
 | [`STAGING_RENDER.md`](STAGING_RENDER.md) | Shared Staging on Render Free + Neon Free: settings, authorizations, database grants, Postman checks |
 

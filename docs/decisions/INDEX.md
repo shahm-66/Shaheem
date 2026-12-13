@@ -9,7 +9,7 @@ There is **one approvals register**: [`mobile_frontend/docs/decisions/ARCHITECTU
 | What is still undecided and what it blocks | [`OPEN_QUESTIONS.md`](OPEN_QUESTIONS.md) |
 | Current business rules in prose | [`mobile_frontend/docs/project/PRODUCT_OVERVIEW.md`](../../mobile_frontend/docs/project/PRODUCT_OVERVIEW.md) |
 | Web prototype's own rule list | [`web_frontend/CLAUDE.md`](../../web_frontend/CLAUDE.md) (updated to 2026-12-02) |
-| Current editable ERD (R4) | [`../database/erd/`](../database/erd/README.md) |
+| Physical ERD (R8) and earlier designs | [`../database/erd/`](../database/erd/README.md) |
 | R2 database decisions (baseline input) | [`../database/baseline-R2-2026-12-01/DECISIONS_AND_SCOPE_R2.txt`](../database/baseline-R2-2026-12-01/DECISIONS_AND_SCOPE_R2.txt) |
 
 ## Precedence

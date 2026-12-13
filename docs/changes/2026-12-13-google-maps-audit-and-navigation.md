@@ -1,5 +1,7 @@
 # Google Maps audit: external navigation only, location contracts, data retention
 
+> **Later status (2026-12-14):** this work is now committed and on GitHub in `723fcd3`. It is still not deployed. The text below describes 2026-12-13.
+
 Date: 2026-12-13. State: implemented, local and test only, **uncommitted**. Source: the owner's "SHAHM Google Maps audit and implementation handoff". Decision: [D-A123](../../mobile_frontend/docs/decisions/ARCHITECTURAL_DECISIONS.md). New open question: [D-P65](../decisions/OPEN_QUESTIONS.md). OTP is out of scope. D-P59 stays open for both who pays and who receives the external delivery fee.
 
 **Release blocker.** Points and addresses chosen through Google are stored with no recorded source and no deletion date. D-P65 must be decided before real orders ([details](#4-google-derived-data-we-store)).

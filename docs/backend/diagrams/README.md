@@ -1,6 +1,6 @@
 # SHAHM backend diagrams
 
-Reviewed on 2026-12-13 against the [owner decision register](../../../mobile_frontend/docs/decisions/ARCHITECTURAL_DECISIONS.md), source commit [`05195c3`](https://github.com/Omar-melhem/Shaheem/commit/05195c3870f34bc4a2c899a4a3ffb9657c0aec73) and the uncommitted Slice C and R7 work on `merge/yousef-omar`. Open the editable files in draw.io and use the links on **00 START**. [Review record](../../changes/2026-12-13-password-review-docs-and-diagrams.md).
+Reviewed on 2026-12-13 against the [owner decision register](../../../mobile_frontend/docs/decisions/ARCHITECTURAL_DECISIONS.md), source commit `05195c3` plus the Slice C and R7 work, which is committed in `52c4ba0`. The latest edits (D-A123, D-A124) are in `723fcd3`. Open the editable files in draw.io and use the links on **00 START**. [Review record](../../changes/2026-12-13-password-review-docs-and-diagrams.md).
 
 **Colours:** green is implemented (local and test databases only), amber with a dashed border is planned or undecided, grey is reference or history.
 

@@ -1,5 +1,7 @@
 # Web implementation status (2026-12-13)
 
+**Git state (2026-12-14):** all Web work below is committed and on GitHub in `723fcd3`. Nothing is deployed. [Record](../../changes/2026-12-14-documentation-status-and-history-corrections.md).
+
 **Address of a tapped point (D-A124, 2026-12-13).** Both Admin map pickers ask the SHAHM API instead of the browser geocoder. Quick taps make one request, and a failure keeps the point with a retry. Checked with the real Demo Key. `npm run coverage` → **1259 passed**, 5 skipped. [Task](../../changes/2026-12-13-point-address-lookup.md).
 
 **Refused Google key (2026-12-13).** Google reports a refused key after the map loads. The Merchant picker now switches to OpenStreetMap and the external request says the map is unavailable. A valid key was [checked later](../../changes/2026-12-13-point-address-lookup.md). **1214 passed**, 5 skipped. [Task](../../changes/2026-12-13-google-maps-audit-and-navigation.md).

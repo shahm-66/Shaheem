@@ -303,7 +303,7 @@ Work eligibility reuses actual balance and requires **`balance_fils > -1000`**. 
 
 ### Admin external captain request (D-A114, implemented locally 2026-12-11)
 
-**Implemented locally** on 2026-12-11 (D-A114 refined by D-A116). Migration `OrdersAdminExternalR7`, uncommitted. The [task record](../changes/2026-12-11-slice-c-r7-implementation.md#r7--admin-external-order-d-a114-refined-by-d-a116) lists the differences from the plan:
+**Implemented locally** on 2026-12-11 (D-A114 refined by D-A116). Migration `OrdersAdminExternalR7`, in commit `52c4ba0`; not deployed. The [task record](../changes/2026-12-11-slice-c-r7-implementation.md#r7--admin-external-order-d-a114-refined-by-d-a116) lists the differences from the plan:
 
 - `dispatch.state` is always `queued`, because the C1 queue exists.
 - The response has no `Location` header, because there is no single-order Admin read.
@@ -338,7 +338,7 @@ Feature spec: [`../project/features/ADMIN_EXTERNAL_CAPTAIN_REQUEST.md`](../proje
 
 ### Point address lookup (D-A124)
 
-**Implemented locally** on 2026-12-13, uncommitted. [Task record](../changes/2026-12-13-point-address-lookup.md). It turns a point tapped on the Admin map into a display address. No SHAHM record is read or written beyond the session check.
+**Implemented locally** on 2026-12-13, in commit `723fcd3`; not deployed. [Task record](../changes/2026-12-13-point-address-lookup.md). It turns a point tapped on the Admin map into a display address. No SHAHM record is read or written beyond the session check.
 
 | Route | Auth | Request | Success | Errors |
 |---|---|---|---|---|
@@ -351,7 +351,7 @@ Feature spec: [`../project/features/ADMIN_EXTERNAL_CAPTAIN_REQUEST.md`](../proje
 
 ### Slice C private dispatch (D-A117, implemented locally 2026-12-11)
 
-**Implemented locally** on 2026-12-11. Migrations `DispatchPrivateOfferC1` and `OrderArrivalCancellationC2`, uncommitted. [Task record](../changes/2026-12-11-slice-c-r7-implementation.md).
+**Implemented locally** on 2026-12-11. Migrations `DispatchPrivateOfferC1` and `OrderArrivalCancellationC2`, in commit `52c4ba0`; not deployed. [Task record](../changes/2026-12-11-slice-c-r7-implementation.md).
 
 | Route | Actor | Notes | Errors beyond the common set |
 |---|---|---|---|

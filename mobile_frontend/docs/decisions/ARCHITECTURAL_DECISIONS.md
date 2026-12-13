@@ -422,7 +422,7 @@ Source — Yousef's handoff "SHAHM password policy and confidentiality", and You
 
 ### 1.22 Captain registration number, status order and password fields (2026-12-13)
 
-Source: the owner's "SHAHM implementation handoff for Claude". [Task record](../../../docs/changes/2026-12-13-admin-merchant-captain-number-password-ui.md). All three are implemented on local and test only, uncommitted, not deployed.
+Source: the owner's "SHAHM implementation handoff for Claude". [Task record](../../../docs/changes/2026-12-13-admin-merchant-captain-number-password-ui.md). All three are implemented on local and test only, committed in `52c4ba0`, not deployed.
 
 | ID | Previous rule | Current rule | Scope | Supersedes | Status |
 |---|---|---|---|---|---|
@@ -434,7 +434,7 @@ Source: the owner's "SHAHM implementation handoff for Claude". [Task record](../
 
 ### 1.23 Captain navigation and Google accounts (2026-12-13)
 
-Source: the owner's "SHAHM Google Maps audit and implementation handoff". [Task record](../../../docs/changes/2026-12-13-google-maps-audit-and-navigation.md). Implemented on local and test only, uncommitted, not deployed.
+Source: the owner's "SHAHM Google Maps audit and implementation handoff". [Task record](../../../docs/changes/2026-12-13-google-maps-audit-and-navigation.md). Implemented on local and test only, committed in `723fcd3`, not deployed.
 
 | ID | Previous rule | Current rule | Scope | Supersedes | Status |
 |---|---|---|---|---|---|
@@ -445,7 +445,7 @@ Source: the owner's "SHAHM Google Maps audit and implementation handoff". [Task 
 
 ### 1.24 Address of a tapped map point (2026-12-13)
 
-Source: the owner's "SHAHM point address lookup implementation" handoff. [Task record](../../../docs/changes/2026-12-13-point-address-lookup.md). Implemented on local and test only, uncommitted, not deployed.
+Source: the owner's "SHAHM point address lookup implementation" handoff. [Task record](../../../docs/changes/2026-12-13-point-address-lookup.md). Implemented on local and test only, committed in `723fcd3`, not deployed.
 
 | ID | Previous rule | Current rule | Scope | Supersedes | Status |
 |---|---|---|---|---|---|

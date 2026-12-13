@@ -2,6 +2,18 @@
 
 Record actual runs only, with the date, the command and the result. Planned checks are labelled as planned.
 
+## 2026-12-14 — Documentation checks only
+
+[Task record](../changes/2026-12-14-documentation-status-and-history-corrections.md#5-checks). **No application tests, builds or Google calls were run.**
+
+| Check | Command / method | Result |
+|---|---|---|
+| Git baseline | `git rev-parse`, `git ls-remote origin refs/heads/merge/yousef-omar` | Local HEAD and GitHub both at `723fcd3` |
+| R4.1 checksums, full manifest | `shasum -a 256 -c SHA256SUMS.txt` | **38 of 39 match**. `05_DECISIONS_AND_REVIEWS.md` does not, because of an edit in `a5eb83c` |
+| Realtime and dispatch status | Read the Backend source | Matches the new status table |
+| Links and anchors | Script over the changed files and the external handoff | **783 links checked, none broken** |
+| `git diff --check` | — | Clean |
+
 ## 2026-12-13 — Point address lookup
 
 [Task record](../changes/2026-12-13-point-address-lookup.md#6-checks). Disposable PostGIS, synthetic Admin, public points, Debug services untouched.

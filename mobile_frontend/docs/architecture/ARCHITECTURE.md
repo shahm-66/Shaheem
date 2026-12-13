@@ -1,6 +1,12 @@
 # SHAHM Flutter — Architecture
 
-**Approved target through 2026-11-14; implementation snapshot remains historical.** `ARCHITECTURAL_DECISIONS.md` §1.1 is authoritative when older architectural notes differ.
+**How to read this page (2026-12-14).**
+
+- **Lasting rules, still in force:** §1 layers and dependencies, the "Holds" and "Must not hold" columns of §2, §3 widget separation, the constructor-injection rule in §4, §5 conventions and the package rules in §6.
+- **Dated inventory, not today's state:** "Current contents" in §2, the screen list, §2.1, §2.2, the integration-boundary status column, and the R09 audit evidence. Some placeholders named there now have API adapters, and others were deleted.
+- **What works today:** [integration status](../../../docs/frontend/mobile/INTEGRATION_AND_STATUS.md) and the top of [`PROJECT_STATUS.md`](../project/PROJECT_STATUS.md). Later decisions, up to D-A124, are in the [register](../decisions/ARCHITECTURAL_DECISIONS.md).
+
+The original header follows. **Approved target through 2026-11-14; implementation snapshot remains historical.** `ARCHITECTURAL_DECISIONS.md` §1.1 is authoritative when older architectural notes differ.
 
 The layers, folder responsibilities, dependency rules and composition of the
 Flutter app. State management, routing and global services each have their
@@ -231,8 +237,8 @@ parallel old/new implementations behind.
 | ~~`bloc`~~ (direct) | Only imported by the unused legacy `SplashBloc` | **Direct declaration removed R09** after `SplashBloc` was deleted (R05, D-P13); `bloc` and `meta` remain **transitive** through `flutter_bloc` |
 | ~~`dropdown_search`~~, ~~`flutter_localization`~~ (third-party, unrelated to the SDK `flutter_localizations`), ~~`geocoding`~~ | No import in `lib/`, `test/`, `tool/`; no Android/iOS configuration; no approved feature needs them (addresses come from the server; maps D-A62 need Maps + Routes, not geocoding) | **Removed R09 (2026-11-22)** with `flutter pub remove`; their now-orphaned transitives (e.g. `shared_preferences*`, `universal_io`) left the lockfile |
 | ~~`google_maps_flutter`~~, ~~`google_api_headers`~~ | Nothing since D-A123 | **Removed 2026-12-13:** the embedded map and the Routes plan were replaced by external navigation |
-| `location`, `permission_handler` | No import yet | **Kept: approved** for the GPS / permission feature tasks (D-A57) |
-| `http` | No import yet | **Kept:** the REST client needs an HTTP client; the generated-client choice (D-A54) decides later whether it stays |
+| `location`, `permission_handler` | Foreground location and its permission (`foreground_location_gateway.dart`, D-A57) | Used since Slice C (2026-12-11). Row corrected 2026-12-14 |
+| `http` | The shared API transport (`api_transport.dart`) | Used since the API integration (2026-12-06). Row corrected 2026-12-14; the generated-client choice (D-A54) decides later whether it stays |
 
 **R09 audit evidence (2026-11-22):** `grep "package:<name>/"` over `lib`,
 `test`, `tool` (only `url_launcher` and the generated `intl` hits);

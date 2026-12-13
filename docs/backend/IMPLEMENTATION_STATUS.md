@@ -1,24 +1,26 @@
 # Backend implementation status
 
-**2026-12-13: point address lookup (D-A124).** `POST /admin/point-address-lookups` asks Google Geocoding v4 for the address of a tapped point. New module `Locations`, new setting `Maps:GeocodingApiKey`, no table or migration. **344 passed**. Local/test, uncommitted. [Task](../changes/2026-12-13-point-address-lookup.md).
+**Git state (2026-12-14):** everything on this page is committed and on GitHub in `723fcd3` (`merge/yousef-omar`). "Local/test" means it ran only on local and disposable databases. **Nothing is deployed.** [Which commit holds what](../changes/2026-12-14-documentation-status-and-history-corrections.md#1-baseline).
 
-**2026-12-13: location contracts (D-A123).** `pickup` in the Captain order is `null` when the stored point cannot be used; an empty point caused a 500 before. `/api/v1` answers send `no-store`. No route or migration. **315 passed**. Local/test, uncommitted. [Task](../changes/2026-12-13-google-maps-audit-and-navigation.md).
+**2026-12-13: point address lookup (D-A124).** `POST /admin/point-address-lookups` asks Google Geocoding v4 for the address of a tapped point. New module `Locations`, new setting `Maps:GeocodingApiKey`, no table or migration. **344 passed**. Local/test, in `723fcd3`. [Task](../changes/2026-12-13-point-address-lookup.md).
 
-**2026-12-13: permanent Captain number (D-A120).** Migration `CaptainNumberR8` adds `accounts.captains.captain_number` and its sequence, with a backfill. Admin Captain list and detail return `KP-0001`, and the directory finds a Captain by exact code. The Merchant directory reports `provisioningEnabled`. Full suite **311 passed**. Local/test, uncommitted. [Task](../changes/2026-12-13-admin-merchant-captain-number-password-ui.md).
+**2026-12-13: location contracts (D-A123).** `pickup` in the Captain order is `null` when the stored point cannot be used; an empty point caused a 500 before. `/api/v1` answers send `no-store`. No route or migration. **315 passed**. Local/test, in `723fcd3`. [Task](../changes/2026-12-13-google-maps-audit-and-navigation.md).
 
-**2026-12-13: account directories sort by name (D-A119).** Captains by full name then user ID, Merchants by store name then branch ID, with the `ar-x-icu` collation. The wallet list, branch pickers and capped older lists share the same queries. No route, migration or index. Full suite **301 passed**. Local/test, uncommitted. [Task](../changes/2026-12-13-directory-name-order.md).
+**2026-12-13: permanent Captain number (D-A120).** Migration `CaptainNumberR8` adds `accounts.captains.captain_number` and its sequence, with a backfill. Admin Captain list and detail return `KP-0001`, and the directory finds a Captain by exact code. The Merchant directory reports `provisioningEnabled`. Full suite **311 passed**. Local/test, in `52c4ba0`. [Task](../changes/2026-12-13-admin-merchant-captain-number-password-ui.md).
+
+**2026-12-13: account directories sort by name (D-A119).** Captains by full name then user ID, Merchants by store name then branch ID, with the `ar-x-icu` collation. The wallet list, branch pickers and capped older lists share the same queries. No route, migration or index. Full suite **301 passed**. Local/test, in `52c4ba0`. [Task](../changes/2026-12-13-directory-name-order.md).
 
 **2026-12-13: one-statement candidates and one-area pricing reads.** The candidate page and its counts come from one SQL statement. Quotes, order creation and a price save read one area. No route, migration or index. Full suite **299 passed**. [Task](../changes/2026-12-13-query-search-and-sessions.md).
 
-**2026-12-13: smaller Admin reads.** Three new read routes (registration count, Merchant summary, orderable areas), candidate ranking in PostgreSQL and a smaller candidate payload. No migration or index. Full suite **289 passed**. Local/test, uncommitted. [Task](../changes/2026-12-13-api-efficiency-reads.md).
+**2026-12-13: smaller Admin reads.** Three new read routes (registration count, Merchant summary, orderable areas), candidate ranking in PostgreSQL and a smaller candidate payload. No migration or index. Full suite **289 passed**. Local/test, in `52c4ba0`. [Task](../changes/2026-12-13-api-efficiency-reads.md).
 
-**2026-12-13: Admin Captain eligibility read and the route permission matrix.** One new read route, no schema change, no authorization gap found. Local/test, uncommitted. [Task](../changes/2026-12-13-admin-captain-management.md), [matrix](AUTHORIZATION_MATRIX.md).
+**2026-12-13: Admin Captain eligibility read and the route permission matrix.** One new read route, no schema change, no authorization gap found. Local/test, in `52c4ba0`. [Task](../changes/2026-12-13-admin-captain-management.md), [matrix](AUTHORIZATION_MATRIX.md).
 
-**2026-12-13: the password symbol is now `_` (D-P53).** The missing-symbol code is `password_missing_underscore`. Local/test, uncommitted. [Task](../changes/2026-12-13-password-underscore-correction.md).
+**2026-12-13: the password symbol is now `_` (D-P53).** The missing-symbol code is `password_missing_underscore`. Local/test, in `52c4ba0`. [Task](../changes/2026-12-13-password-underscore-correction.md).
 
-**2026-12-12: password policy (D-P53, D-A118) and Slice C/R7 review fixes.** Local/test, uncommitted. [Policy](../changes/2026-12-12-password-policy-and-confidentiality.md), [review fixes](../changes/2026-12-12-slice-c-r7-review-fixes.md). The 2026-12-13 documentation task changed no Backend code ([record](../changes/2026-12-13-password-review-docs-and-diagrams.md)).
+**2026-12-12: password policy (D-P53, D-A118) and Slice C/R7 review fixes.** Local/test, in `52c4ba0`. [Policy](../changes/2026-12-12-password-policy-and-confidentiality.md), [review fixes](../changes/2026-12-12-slice-c-r7-review-fixes.md). The 2026-12-13 documentation task changed no Backend code ([record](../changes/2026-12-13-password-review-docs-and-diagrams.md)).
 
-**2026-12-11: Slice C (C1, C2) and R7 (D-A116, D-A117)** are implemented locally with test orders only. The work is uncommitted. [Task record](../changes/2026-12-11-slice-c-r7-implementation.md).
+**2026-12-11: Slice C (C1, C2) and R7 (D-A116, D-A117)** are implemented locally with test orders only. In `52c4ba0`. [Task record](../changes/2026-12-11-slice-c-r7-implementation.md).
 
 - **Migrations:** `DispatchPrivateOfferC1`, `OrderArrivalCancellationC2` and `OrdersAdminExternalR7`. The schema now has 32 tables.
 - **C1 private offers:**
@@ -36,20 +38,20 @@
   - Pickup and delivery transitions, public rounds, the outbox, realtime and background expiry.
   - A single-order Admin read.
 
-**2026-12-09 — D-A110:** migration `FinanceRechargeMethodOptionalR6` makes the recharge `transferMethod` optional (NULL when absent; known values still validated; `transfer_method_required` removed). Local/test, uncommitted. [Task](../changes/2026-12-09-admin-wallet-write-controls.md).
+**2026-12-09 — D-A110:** migration `FinanceRechargeMethodOptionalR6` makes the recharge `transferMethod` optional (NULL when absent; known values still validated; `transfer_method_required` removed). Local/test, in `05195c3`. [Task](../changes/2026-12-09-admin-wallet-write-controls.md).
 
-**2026-12-09 — D-A109** covers recharges above 5.000 JOD, manual debits into negative balance and a new-work threshold. The Finance slice is **implemented and reviewed in local/test, uncommitted**: migration `FinanceWalletR5`, `POST /admin/captains/{id}/recharges` and `/debits`, the server rule and lockable eligibility check, and `walletAllowsNewWork` on the Admin Captain reads. Dispatch enforcement is planned. [Decision and implementation scope](../changes/2026-12-09-captain-wallet-policy.md) · [Final verification](../changes/2026-12-09-captain-wallet-policy.md#codex-final-verification-2026-12-09).
+**2026-12-09 — D-A109** covers recharges above 5.000 JOD, manual debits into negative balance and a new-work threshold. The Finance slice is **implemented and reviewed in local/test, in `019b611`**: migration `FinanceWalletR5`, `POST /admin/captains/{id}/recharges` and `/debits`, the server rule and lockable eligibility check, and `walletAllowsNewWork` on the Admin Captain reads. Dispatch enforcement followed with C1 (2026-12-11). [Decision and implementation scope](../changes/2026-12-09-captain-wallet-policy.md) · [Final verification](../changes/2026-12-09-captain-wallet-policy.md#codex-final-verification-2026-12-09).
 
-Checked 2026-12-05 against branch `merge/yousef-omar`, `HEAD` `488c579`, plus the uncommitted working tree, which now includes the R2 backend slice ([task record](../changes/2026-12-05-backend-implementation-r2.md)). Test counts below are **dated evidence** from [`../quality/VERIFICATION.md`](../quality/VERIFICATION.md).
+The sections below were first written on 2026-12-05 at `488c579` and extended since. Git states were corrected on 2026-12-14. Test counts below are **dated evidence** from [`../quality/VERIFICATION.md`](../quality/VERIFICATION.md).
 
 ## What is where
 
 | Location | Git state | What it is |
 |---|---|---|
 | `backend/shahm/` (R1) | **Tracked**, committed in `488c579` | The single ASP.NET Core Web project (`net10.0`): authentication and Admin account lifecycle R1 |
-| `backend/tests/Integration/` | Tracked (R1 tests); `StagingTests.cs` and `TeamAccessTests.cs` uncommitted | `Shahm.IntegrationTests` (xUnit v3, Microsoft.Testing.Platform) against real disposable PostgreSQL; each test class gets a fresh migrated database |
-| Staging work | **Uncommitted** | Files: `Platform/Hosting/TeamAccess.cs`, `appsettings.Staging.json`, `backend/Dockerfile`, `backend/.dockerignore`, `backend/deploy/staging/runtime-grants.sql`, `backend/scripts/team-access-token.sh`. Changes to `AuthOptions.cs`, `BootstrapAdminCommand.cs`, `ShahmApplication.cs`, `ApiProblems.cs`, `Program.cs`, `shahm.csproj` and the test infrastructure. Task: [`../changes/2026-12-05-render-staging.md`](../changes/2026-12-05-render-staging.md) |
-| R2 backend slice | **Uncommitted** | Modules `Catalogue`, `Pricing`, the `Accounts` Merchant and Captain features, Identity rename support, migration `20261205130632_CatalogueMerchantsPricingR2` with its reviewed SQL, `Platform/Hosting/RequestHelpers.cs`, new integration test classes (`CatalogueTests`, `MerchantTests`, `PricingTests`, `CaptainAdminTests`, `MigrationTests`). Task: [`../changes/2026-12-05-backend-implementation-r2.md`](../changes/2026-12-05-backend-implementation-r2.md) |
+| `backend/tests/Integration/` | Tracked | `Shahm.IntegrationTests` (xUnit v3, Microsoft.Testing.Platform) against real disposable PostgreSQL; each test class gets a fresh migrated database |
+| Staging work | Tracked, since `4cf748c` | Files: `Platform/Hosting/TeamAccess.cs`, `appsettings.Staging.json`, `backend/Dockerfile`, `backend/.dockerignore`, `backend/deploy/staging/runtime-grants.sql`, `backend/scripts/team-access-token.sh`. Changes to `AuthOptions.cs`, `BootstrapAdminCommand.cs`, `ShahmApplication.cs`, `ApiProblems.cs`, `Program.cs`, `shahm.csproj` and the test infrastructure. Task: [`../changes/2026-12-05-render-staging.md`](../changes/2026-12-05-render-staging.md) |
+| R2 backend slice | Tracked, since `4cf748c` | Modules `Catalogue`, `Pricing`, the `Accounts` Merchant and Captain features, Identity rename support, migration `20261205130632_CatalogueMerchantsPricingR2` with its reviewed SQL, `Platform/Hosting/RequestHelpers.cs`, new integration test classes (`CatalogueTests`, `MerchantTests`, `PricingTests`, `CaptainAdminTests`, `MigrationTests`). Task: [`../changes/2026-12-05-backend-implementation-r2.md`](../changes/2026-12-05-backend-implementation-r2.md) |
 | `backend/tests/Architecture/` | Tracked (`.gitkeep`) | Empty; boundary tests not written |
 | `backend/shahm/docs/` | Tracked | R4.1 design handoff package (reference only; `SHA256SUMS.txt`) |
 | `shahem/` | **Untracked nested Git repository** | Separate console project (`shahem_backend`, prints "Hello, World!"). Preserved unchanged; not the backend starting point |
@@ -92,15 +94,15 @@ Checked 2026-12-05 against branch `merge/yousef-omar`, `HEAD` `488c579`, plus th
 - **Orders contract:** `IMerchantOrderReader` (`MerchantOrderReader`), which provides grouped counts and paged branch orders.
 - **No migration.** [Contract](API_CONTRACTS.md#implemented--admin-merchant-management-2026-12-08), [task record](../changes/2026-12-08-admin-merchant-management.md).
 
-**Server pagination (D-A119, 2026-12-13, local, uncommitted):** ten rows per live table request, through `Platform/Paging/TablePaging.cs`. Five new `…/directory` reads; the older array routes return their first ten rows. No migration. [Task](../changes/2026-12-13-server-table-pagination.md).
+**Server pagination (D-A119, 2026-12-13, local, in `52c4ba0`):** ten rows per live table request, through `Platform/Paging/TablePaging.cs`. Five new `…/directory` reads; the older array routes return their first ten rows. No migration. [Task](../changes/2026-12-13-server-table-pagination.md).
 
-**Slice C and R7 (2026-12-11, local, uncommitted):** see the summary at the top and the [contract](API_CONTRACTS.md#slice-c-private-dispatch-d-a117-implemented-locally-2026-12-11).
+**Slice C and R7 (2026-12-11, local, in `52c4ba0`):** see the summary at the top and the [contract](API_CONTRACTS.md#slice-c-private-dispatch-d-a117-implemented-locally-2026-12-11).
 
 **Not built:** public dispatch rounds, order transitions after arrival, completion commission, scheduled orders and commitments, the Admin live map, realtime/outbox/background jobs, generated clients (R2 task record slices 3–6, with their blocking decisions). `accounts.captains.work_governorate_id` is guarded (no approved rule).
 
 **Staging:**
 - Prepared and **rehearsed locally** on 2026-12-05: container in `Staging`, local PostgreSQL, restricted runtime role, two team tokens.
-- **Not committed, not pushed, not deployed.** Hosted verification on Render/Neon is pending the owner's authorizations and accounts ([`STAGING_RENDER.md`](STAGING_RENDER.md)).
+- The files are committed since `4cf748c`. **Not deployed.** Hosted verification on Render/Neon is pending the owner's authorizations and accounts ([`STAGING_RENDER.md`](STAGING_RENDER.md)).
 
 **Client integration (2026-12-13).**
 - **Flutter** (with `SHAHM_API_BASE_URL`): registration, sign-in and session, rating, availability, foreground location, private offers, active order, arrival. See [mobile status](../frontend/mobile/INTEGRATION_AND_STATUS.md).
@@ -139,7 +141,7 @@ Checked 2026-12-05 against branch `merge/yousef-omar`, `HEAD` `488c579`, plus th
 | Captain self-registration + Admin review | D-A103 | **Yes (R3)**: proof + idempotent submission, proof-guarded status, Admin queue, exactly-once approve/reject; not mapped under `staging` |
 | JWT 15 min + server-side session check + refresh rotation and reuse detection | D-A53, D-A97 | **Yes (R1)** |
 | Session length | D-P44 open | **Configured per profile**, always fixed: 30 days in `local-test` and prepared `staging`. Other profiles need the D-P44 decision reference |
-| New-password policy, all roles | D-P53 approved 2026-12-12, symbol `_` since 2026-12-13 | **Implemented**, uncommitted: 8–128, character rules, blocklist and username check; the same in every profile |
+| New-password policy, all roles | D-P53 approved 2026-12-12, symbol `_` since 2026-12-13 | **Implemented**: 8–128, character rules, blocklist and username check; the same in every profile |
 | Never reuse usernames | Rule approved (D-A97); mechanism D-P45 open | `auth.username_reservations` is written by every provisioning path, in every profile: the offline `bootstrap-admin` command (one reservation for the first Admin), HTTP Captain and Merchant creation, and Captain renames (old name kept, new name reserved). What is gated is HTTP account creation: `local-test`; in `staging` Captain creation only with the provisioning authorization and Merchant creation never; elsewhere only with the D-P45 decision reference |
 | One device session per Captain | D-A97 | **Yes (R1)**: partial unique index |
 | Admin create Captain / reset password / suspend-reactivate | D-A53, D-A101, D-A103 | **Yes (R1)**; suspension refusal with an active delivery (D-P54). Direct creation is the operator/test path only since D-A103 |
@@ -153,13 +155,14 @@ Checked 2026-12-05 against branch `merge/yousef-omar`, `HEAD` `488c579`, plus th
 | Idempotent commands | D-A56 | **Yes** for Admin account commands (R1), every R2 command and Merchant order creation (R4) |
 | Audit | Approved | **Yes** for sign-in, refresh reuse, logout, Admin account actions, R2 catalogue, Merchant, pricing and Captain writes (notes text never stored) and order creation (R4; no customer data) |
 | PostgreSQL + EF Core Npgsql, migrations | D-A53 | **Yes (R1–R8, C1, C2)**: 32 tables. PostGIS used for the pickup point (R2) |
-| Transactional outbox, SignalR, push | D-A55, D-A72 | No |
+| Transactional outbox, SignalR, push, background workers | D-A55, D-A72 | No ([what works without them](REALTIME_AND_BACKGROUND_JOBS.md)) |
 | Merchant order creation with honored quote, own-branch reads, assigned-Captain read, display numbers | D-A104–D-A106 | **Yes (R4)**: immediate orders only; dispatched through C1 since 2026-12-11 |
 | Private dispatch (Admin queue, two-minute private offer, eligibility, acceptance), Captain availability and location, first arrival, Merchant cancellation | D-A117 | **Yes (C1, C2; local)** |
+| Address of a tapped map point, Admin only | D-A124 | **Yes (local)**: Google Geocoding v4 from the server; nothing stored |
 | Admin external order (quote ownership, text limits, origin labels, exact destination after pickup) | D-A114, D-A116 | **Yes (R7; local)**. D-P59 is open |
 | Public rounds, pickup/delivery transitions, completion commission, outbox and realtime | Approved rules | No (web prototype and Flutter client behaviour only; see [`../decisions/IMPLEMENTATION_ALIGNMENT.md`](../decisions/IMPLEMENTATION_ALIGNMENT.md)) |
 | Architecture tests | Proposed | No |
-| Shared Staging (Render Free + Neon Free, Postman-only) | Owner brief 2026-12-05 | **Prepared, uncommitted, not deployed**; rehearsed locally |
+| Shared Staging (Render Free + Neon Free, Postman-only) | Owner brief 2026-12-05 | **Prepared, not deployed**; rehearsed locally |
 | Production deployment, migration, secrets | — | **No**: these need separate instructions |
 
 ## Local run

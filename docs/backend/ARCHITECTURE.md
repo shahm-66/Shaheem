@@ -6,7 +6,7 @@ Status labels used here: **approved** (owner register), **implemented** (source 
 
 D-A53–D-A56 and D-A97 (register §1.1, §1.6) approve:
 - ASP.NET Core Web API with ASP.NET Identity.
-- PostgreSQL through EF Core Npgsql (PostGIS for points when location storage arrives).
+- PostgreSQL through EF Core Npgsql (PostGIS for points).
 - REST under `/api/v1`, described by an authoritative OpenAPI document, with generated, vetted Dart and TypeScript clients.
 - RFC 9457 Problem Details with stable codes.
 - SignalR in the foreground and FCM/APNs as "re-read" hints, with REST/PostgreSQL authoritative.
@@ -31,14 +31,14 @@ backend/
 │   ├── shahm.csproj
 │   ├── appsettings.json       # no policy profile → refuses to start until one is configured
 │   ├── appsettings.Development.json   # local-test profile (published image excludes this file)
-│   ├── appsettings.Staging.json       # staging profile (uncommitted Staging work)
+│   ├── appsettings.Staging.json       # staging profile
 │   ├── docs/                  # R4.1 design handoff package (reference only; checksummed)
 │   ├── Modules/<Module>/{Contracts,Domain,Features/<UseCase>,Infrastructure,Queries}/
 │   └── Platform/              # Persistence, Problems, Idempotency, Audit, Hosting, Cli
 ├── scripts/local-postgres.sh  # disposable local PostgreSQL (127.0.0.1:55432)
-├── scripts/team-access-token.sh   # Staging team token (uncommitted)
-├── deploy/staging/runtime-grants.sql  # Staging runtime grants (uncommitted)
-├── Dockerfile, .dockerignore  # Staging image (uncommitted)
+├── scripts/team-access-token.sh   # Staging team token
+├── deploy/staging/runtime-grants.sql  # Staging runtime grants
+├── Dockerfile, .dockerignore  # Staging image
 ├── dotnet-tools.json, global.json
 └── tests/
     ├── Architecture/          # placeholder: boundary tests not written
@@ -54,7 +54,8 @@ Subfolders appear when a use case needs them.
 | `Identity` | `auth.*`, `accounts.user_profiles` | **Implemented (R1; extended R2)** | Users, roles, sessions, refresh rotation, username reservations, lockout, the login/refresh/logout/me routes, Admin password reset and status, and the `bootstrap-admin` service. Port `IAccountProvisioning` (R2 adds `RenameAsync`, which keeps the old reservation and reserves the new name, and `SetFullNameAsync`). Planned: push registrations and the deletion request. No order-ownership logic |
 | `Accounts` | `accounts.captains`, `accounts.merchants`, `accounts.merchant_pickup_locations`, `accounts.captain_registration_requests` | **Implemented (R1 + R2 + R3)** | R3 (D-A103): `Features/CaptainRegistration` — anonymous submission with proof + idempotency, proof-guarded status, Admin queue and atomic approve/reject that activates the pending identity through `IAccountProvisioning.CreatePendingAsync` / `ActivatePendingAsync` and provisions wallet and availability through the existing ports. Create Captain (`Features/CreateCaptain`, now only the gated operator/test path), phone normalization (R1). R2: `Features/Captains` (list, detail, profile edit without password, rating and notes, own profile), `Features/Merchants` (provisioning behind its gate, edit, pickup point as PostGIS `geography(Point,4326)`, own account). Each branch is an independent Merchant account (D-A94) |
 | `Finance` | `finance.wallets`, `finance.wallet_recharges`, `finance.wallet_entries` | **Implemented (R5, R6)** | `ICaptainWalletProvisioner` creates a 0-fils wallet. Admin recharge and debit with ledger, audit and idempotency (D-A109, D-A110). Dispatch reads wallet eligibility here. Planned: commission setting, completion commission (D-A84) |
-| `Tracking` | `tracking.captain_availability`, `tracking.captain_latest_locations` | **Implemented (R1, C1)** | Captain availability command and latest accepted location. Planned: Admin live map, pickup route (D-A57, D-A96) |
+| `Tracking` | `tracking.captain_availability`, `tracking.captain_latest_locations` | **Implemented (R1, C1)** | Captain availability command and latest accepted location. Planned: Admin and Merchant tracking reads (D-A57, D-A96). The once-planned pickup route is dropped: the Captain app opens Google Maps (D-A123) |
+| `Locations` | None | **Implemented (D-A124)** | Admin-only address lookup for a tapped map point: `POST /admin/point-address-lookups` through Google Geocoding v4. No table or migration; nothing is stored |
 | `Orders` | `orders.*` | **Implemented in part (R4, C2, R7)** | Honored quotes, Merchant and Admin external orders, own-branch and Captain reads, first arrival, Merchant cancellation, order events. Planned: pickup and delivery transitions, Admin cancellation, scheduled commitments |
 | `Catalogue` | `reference.*` | **Implemented (R2)** | Governorate → Area → Subdivision, one child level (trigger), Admin-managed (**D-A94**); seeded Merchant categories (read only); aliases/notes; sibling-scoped normalized names enforced by a unique index; area bundles with preview/commit (D-A100). `AreaNames` serializes area writes per governorate with an advisory lock |
 | `Pricing` | `pricing.*` | **Implemented (R2)** | Coverage and price as independent facts, unified counters, price copy with preview/commit, the Merchant's orderable destinations (D-A95). Separate folder from `Catalogue`, same deployable |
@@ -96,15 +97,15 @@ The earlier sentence here, that every business command including *rate* is POST,
 |---|---|
 | Implemented source (R1) | Account commands are POST (`/admin/captains`, `/password-reset`, `/status`) |
 | R4.1 [API catalog](../../backend/shahm/docs/reference/API_CATALOG.md) (design) | **PUT** for set-value resources: `PUT /admin/captains/{captainId}/rating`, price, coverage, availability, location and push registration. **PATCH** for profile edits. **POST** for previews that never write: area bundle preview, pricing copy preview |
-| [`API_CONTRACTS.md`](API_CONTRACTS.md#proposed-business-routes-not-implemented) | Already proposes `PUT …/rating` |
+| [`API_CONTRACTS.md`](API_CONTRACTS.md#proposed-business-routes-not-implemented) | `PUT /admin/captains/{captainId}/rating`, implemented in R2 |
 
-The rating route stays a proposed PUT. The final method for each route is fixed when its OpenAPI operation is written.
+The rating route is implemented as PUT. The final method for each remaining route is fixed when its OpenAPI operation is written.
 
 ## Design material and studies (dated; not commitments)
 
 | Material | Status |
 |---|---|
-| R4.1 ERD, class diagram, 80-operation API catalog (2026-12-03) | Proposed design baseline for later slices. The repository's canonical ERD is still R3 (`../database/erd/`). R4.1 drift is listed in the [alignment record](../changes/2026-12-05-backend-docs-alignment.md#mismatches-for-a-future-versioned-artifact) |
+| R4.1 ERD, class diagram, 80-operation API catalog (2026-12-03) | Proposed design baseline for later slices. The implemented database is R8 ([physical diagram](../database/erd/README.md)); R3 and R4.1 are dated designs. R4.1 drift is listed in the [alignment record](../changes/2026-12-05-backend-docs-alignment.md#mismatches-for-a-future-versioned-artifact) |
 | [Maintainability, scaling and cost](../../backend/shahm/docs/04_ARCHITECTURE_RESEARCH_AND_OPERATIONS.md) and the [full scaling study](../../backend/shahm/docs/studies/SCALING_RESEARCH_FULL.md) | Research. The capacity figures (about 3.3 / 16.7 / 66.7 GPS requests per second for 100 / 500 / 2,000 senders at 30 s) are **scenario inputs, not measurements**. The cost examples ($48/month for one VM plus basic managed PostgreSQL; $78/month plus realtime scale-out for two VMs) are **historical 2–3 December 2026 vendor examples**, partial and before tax and extras. A $308/month HA example was withdrawn. No vendor, region, budget or SLA has been selected |
 | [Study index and reviews](../../backend/shahm/docs/07_STUDIES_AND_SOURCES.md) | Dated review history. Recommendations are superseded where the [R4.1 decision register](../../backend/shahm/docs/05_DECISIONS_AND_REVIEWS.md) says so |
 

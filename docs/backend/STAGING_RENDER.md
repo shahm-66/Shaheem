@@ -4,7 +4,7 @@ Status (2026-12-05): **prepared and rehearsed locally; not deployed.**
 
 - **Local rehearsal (2026-12-05):** the image, the configuration, the database grants and the full two-developer flow were rehearsed locally (container in `Staging` + local PostgreSQL), with a restricted runtime login and placeholder authorization references marked as rehearsal-only. Evidence: [`../quality/VERIFICATION.md`](../quality/VERIFICATION.md). Those placeholders are evidence of a test, not authorizations.
 - **Hosted verification: pending.** Nothing has run on Render or Neon.
-- **Repository state:** the Staging files are **uncommitted** on `merge/yousef-omar` (base `488c579`).
+- **Repository state:** the Staging files are committed on `merge/yousef-omar` since `4cf748c` (checked 2026-12-14). Nothing is deployed.
 - **Still open, all the owner's decision:**
   - the two Staging authorizations;
   - pushing a reviewed `staging` branch;

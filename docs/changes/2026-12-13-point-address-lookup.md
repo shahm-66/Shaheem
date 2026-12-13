@@ -1,5 +1,7 @@
 # Address of a tapped map point, looked up by the server
 
+> **Later status (2026-12-14):** this work is now committed and on GitHub in `723fcd3`. It is still not deployed. The text below describes 2026-12-13.
+
 Date: 2026-12-13. State: implemented, local and test only, **uncommitted**, not deployed. Source: the owner's "SHAHM point address lookup implementation" handoff. Decision: [D-A124](../../mobile_frontend/docs/decisions/ARCHITECTURAL_DECISIONS.md). Follows the [Google Maps audit](2026-12-13-google-maps-audit-and-navigation.md). D-P59 and [D-P65](../decisions/OPEN_QUESTIONS.md) stay open.
 
 ## 1. What changed
