@@ -94,13 +94,13 @@ class ActiveOrder {
   final String? assignmentRef;
 
   /// The merchant's own coordinates (never the customer's). Null when the
-  /// server sent none. May also be malformed: use [mappablePickup].
+  /// server sent none. May also be malformed: use [usablePickup].
   final GeoPoint? pickupLocation;
 
   /// [pickupLocation] when it is present and valid, otherwise null. The
-  /// order is just as active either way; only the map and the external
-  /// navigation action depend on this.
-  GeoPoint? get mappablePickup {
+  /// order is just as active either way; only the Google Maps action
+  /// depends on this.
+  GeoPoint? get usablePickup {
     final pickup = pickupLocation;
     return pickup != null && pickup.isValid ? pickup : null;
   }

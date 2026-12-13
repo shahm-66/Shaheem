@@ -10,7 +10,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mobile_frontend/data/repositories/captain_location_repository_placeholder.dart';
 import 'package:mobile_frontend/domain/entities/active_order.dart';
 import 'package:mobile_frontend/domain/entities/declined_offer.dart';
 import 'package:mobile_frontend/domain/entities/order_workflow.dart';
@@ -20,7 +19,6 @@ import 'package:mobile_frontend/domain/repositories/order_history_repository.dar
 import 'package:mobile_frontend/domain/repositories/order_workflow_repository.dart';
 import 'package:mobile_frontend/domain/repositories/wallet_repository.dart';
 import 'package:mobile_frontend/domain/use_cases/get_active_order.dart';
-import 'package:mobile_frontend/domain/use_cases/get_captain_location.dart';
 import 'package:mobile_frontend/domain/use_cases/order_workflow.dart';
 import 'package:mobile_frontend/helper/money/jod_format.dart';
 import 'package:mobile_frontend/helper/navigation/pickup_navigation_launcher.dart';
@@ -209,7 +207,6 @@ CurrentOrderCubit buildCubit(
 }) {
   final cubit = CurrentOrderCubit(
     GetActiveOrder(orders),
-    GetCaptainLocation(const CaptainLocationRepositoryPlaceholder()),
     arriveAtPickup: ArriveAtPickup(workflow, timeout: timeout),
     confirmPickup: ConfirmPickup(workflow, timeout: timeout),
     startDelivery: StartDelivery(workflow, timeout: timeout),
@@ -250,7 +247,7 @@ void main() {
       await cubit.confirmPickup();
       expect(workflow.pickupCalls, 1);
       expect(active(cubit).order.status, ActiveOrderStatus.pickedUp);
-      expect(active(cubit).canShowMap, isFalse);
+      expect(active(cubit).canNavigateToPickup, isFalse);
       expect(active(cubit).command, isNull);
       // Picked up: pickup cannot be sent again.
       await cubit.confirmPickup();
@@ -546,6 +543,42 @@ void main() {
       );
     });
 
+    test('very small and negative coordinates stay plain decimals', () {
+      const point = GeoPoint(latitude: -0.0000012, longitude: -179.5);
+      for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+        expect(
+          PickupNavigationLauncher.googleMapsUri(point, platform).toString(),
+          contains('=-0.0000012,-179.5000000&'),
+        );
+      }
+      // No supported Google Maps link on other platforms.
+      expect(
+        PickupNavigationLauncher.googleMapsUri(point, TargetPlatform.macOS),
+        isNull,
+      );
+    });
+
+    test('no invalid point is ever opened', () async {
+      final fake = _FakeLauncher();
+      final launcher = PickupNavigationLauncher(
+        launcher: fake,
+        platform: TargetPlatform.iOS,
+      );
+      for (final bad in const [
+        GeoPoint(latitude: double.nan, longitude: 35),
+        GeoPoint(latitude: 31, longitude: double.infinity),
+        // Swapped order: 135 is not a latitude.
+        GeoPoint(latitude: 135, longitude: 31),
+        GeoPoint(latitude: 31, longitude: -181),
+      ]) {
+        expect(
+          await launcher.open(bad),
+          PickupNavigationOutcome.invalidDestination,
+        );
+      }
+      expect(fake.opened, isEmpty);
+    });
+
     test('outcomes: launched / app unavailable / invalid / failed', () async {
       final fake = _FakeLauncher();
       final launcher = PickupNavigationLauncher(
@@ -608,7 +641,7 @@ void main() {
 
     testWidgets('pickup leg: «تم الاستلام» confirms directly — no code field '
         'or form — and the server-confirmed pickup shows the delivery view '
-        'without a map', (tester) async {
+        'without navigation', (tester) async {
       await launch(tester);
       expect(find.byType(CurrentOrderScreen), findsOneWidget);
       expect(find.byType(ActiveOrderPickupView), findsOneWidget);
@@ -621,7 +654,8 @@ void main() {
       expect(find.byType(AppPopup), findsNothing);
       expect(find.byType(TextField), findsNothing);
       expect(find.byType(ActiveOrderDeliveryView), findsOneWidget);
-      expect(find.byKey(ActiveOrderPickupView.mapAreaKey), findsNothing);
+      // Navigation is for the merchant only (no customer navigation).
+      expect(find.text(l10n.openInGoogleMaps), findsNothing);
       expect(find.text('الدوار السابع'), findsOneWidget);
       expect(find.byType(OrderDeliveryDetails), findsOneWidget);
       expect(find.text(l10n.orderDetailCustomerPhone), findsOneWidget);

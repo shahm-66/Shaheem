@@ -93,9 +93,7 @@ void main() {
     }
   });
 
-  test('English plurals and formatting stay locale-independent', () {
-    expect(en.routeDistanceAndTime('2.5', 1), endsWith('1 minute'));
-    expect(en.routeDistanceAndTime('2.5', 7), endsWith('7 minutes'));
+  test('Amount formatting stays locale-independent', () {
     // Amounts keep the same Western-digit format in both languages.
     expect(formatJodFils(1500), '1.500');
     expect(en.walletCurrencySymbol, 'JOD');
@@ -126,7 +124,6 @@ void main() {
           connectivityService: FakeInternetConnectionService(),
           authRepository: auth,
           activeOrderRepository: orders,
-          captainLocationRepository: FakeCaptainLocationRepository(),
           captainAccountRepository: account,
         ),
       );

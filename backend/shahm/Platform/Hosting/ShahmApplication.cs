@@ -25,6 +25,9 @@ using Shahm.Modules.Identity.Features.AdminAccounts;
 using Shahm.Modules.Identity.Features.Sessions;
 using Shahm.Modules.Identity.Infrastructure;
 using Shahm.Modules.Identity.Security;
+using Shahm.Modules.Locations;
+using Shahm.Modules.Locations.Features;
+using Shahm.Modules.Locations.Infrastructure;
 using Shahm.Modules.Orders;
 using Shahm.Modules.Orders.Contracts;
 using Shahm.Modules.Orders.Features;
@@ -125,6 +128,12 @@ public static class ShahmApplication
         services.AddScoped<RefreshHandler>();
         services.AddSingleton<RegistrationHashGate>();
 
+        // Address of a tapped map point (D-A124): server-side key, per-Admin limit, nothing stored.
+        services.AddOptions<MapsOptions>().Bind(builder.Configuration.GetSection(MapsOptions.Section)).ValidateOnStart();
+        services.AddSingleton<IValidateOptions<MapsOptions>, MapsOptionsValidator>();
+        services.AddSingleton<PointAddressThrottle>();
+        GoogleGeocodingAddressProvider.Register(services);
+
         services.AddProblemDetails();
         services.AddExceptionHandler<ShahmExceptionHandler>();
         services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = true);
@@ -206,6 +215,13 @@ public static class ShahmApplication
         // Deny by default: every API route needs an authenticated session unless it opts out
         // (login and refresh). Unknown routes still answer 404.
         var api = app.MapGroup("/api/v1").RequireAuthorization();
+        // Answers are per account and can carry precise locations or customer data, so no browser or
+        // proxy may keep a copy (D-A123). Set before the handler runs, so refusals carry it too.
+        api.AddEndpointFilter((context, next) =>
+        {
+            context.HttpContext.Response.Headers.CacheControl = "no-store";
+            return next(context);
+        });
         SessionEndpoints.Map(api);
 
         var admin = api.MapGroup("/admin").RequireAuthorization(ShahmRoles.Admin);
@@ -233,6 +249,7 @@ public static class ShahmApplication
         AdminDispatchEndpoints.Map(admin);
         AdminCaptainEligibilityEndpoint.Map(admin);
         AdminExternalOrderEndpoints.Map(admin);
+        AdminPointAddressEndpoint.Map(admin);
 
         var merchant = api.MapGroup("/merchant").RequireAuthorization(ShahmRoles.Merchant);
         MerchantAccountEndpoint.Map(merchant);

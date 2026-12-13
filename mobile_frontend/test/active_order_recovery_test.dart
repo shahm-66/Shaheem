@@ -42,7 +42,6 @@ void main() {
         connectivityService: FakeInternetConnectionService(),
         authRepository: auth,
         activeOrderRepository: orders,
-        captainLocationRepository: FakeCaptainLocationRepository(),
         debugShellPreview: preview,
       ),
     );

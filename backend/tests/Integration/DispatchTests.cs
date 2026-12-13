@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Shahm.IntegrationTests.Infrastructure;
@@ -794,6 +795,94 @@ public sealed class DispatchTests(ShahmApiFactory factory) : IClassFixture<Shahm
         Assert.Equal(1, await CountAsync($"SELECT count(*)::int AS \"Value\" FROM orders.order_assignments WHERE order_id = {orderId}"));
         // The authorized read is closed too.
         Assert.Equal("not_found", (await factory.CallAsync(HttpMethod.Get, $"/api/v1/captain/orders/{number}", c.Session.AccessToken)).Code);
+    }
+
+    [Theory]
+    [InlineData("POINT EMPTY")]
+    [InlineData("POINT(0 0)")]
+    public async Task An_unusable_stored_pickup_point_never_hides_the_active_order(string storedPoint)
+    {
+        // Legacy data only: today's pickup validation refuses these points, but the snapshot column has no check.
+        var w = await WorldAsync();
+        var (orderId, number) = await OrderAsync(w);
+        var c = await CaptainAsync(w.Admin);
+        var offerId = await OpenOfferIdAsync(w, number, c.Id);
+        var acceptKey = Guid.NewGuid().ToString();
+        var accepted = await AcceptAsync(c, offerId, acceptKey);
+        Assert.Equal(CatalogueFixtures.Latitude, accepted.Body.GetProperty("pickup").GetProperty("latitude").GetDouble(), 6);
+        Assert.Equal(CatalogueFixtures.Longitude, accepted.Body.GetProperty("pickup").GetProperty("longitude").GetDouble(), 6);
+        Assert.Equal(1, await factory.WithDbAsync(db => db.Database.ExecuteSqlAsync(
+            $"UPDATE orders.orders SET pickup_point_snapshot = ST_GeogFromText('SRID=4326;' || {storedPoint}) WHERE id = {orderId}")));
+
+        // Every assigned view keeps the order and reports "no pickup point" instead of failing or guessing one.
+        var views = new[]
+        {
+            await factory.CallAsync(HttpMethod.Get, "/api/v1/captain/orders/active", c.Session.AccessToken),
+            await factory.CallAsync(HttpMethod.Get, $"/api/v1/captain/orders/{number}", c.Session.AccessToken),
+            await AcceptAsync(c, offerId, acceptKey),
+            await ArriveAsync(c, number),
+        };
+        foreach (var view in views)
+        {
+            Assert.True(view.Status == HttpStatusCode.OK, view.Raw);
+            Assert.Equal(number, view.Body.GetProperty("orderNumber").GetString());
+            Assert.Equal(JsonValueKind.Null, view.Body.GetProperty("pickup").ValueKind);
+        }
+        Assert.NotEqual(JsonValueKind.Null, views[^1].Body.GetProperty("pickupArrivedAt").ValueKind);
+    }
+
+    [Fact]
+    public async Task Responses_with_locations_are_not_cacheable_and_offers_carry_no_point()
+    {
+        var w = await WorldAsync();
+        var (_, number) = await OrderAsync(w);
+        var c = await CaptainAsync(w.Admin);
+        var offerId = await OpenOfferIdAsync(w, number, c.Id);
+        var offers = await factory.CallAsync(HttpMethod.Get, "/api/v1/captain/offers", c.Session.AccessToken);
+        Assert.DoesNotContain("latitude", offers.Raw, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("pickup\"", offers.Raw, StringComparison.OrdinalIgnoreCase);
+
+        foreach (var answer in new[]
+        {
+            offers,
+            await AcceptAsync(c, offerId),
+            await factory.CallAsync(HttpMethod.Get, "/api/v1/captain/orders/active", c.Session.AccessToken),
+            await factory.CallAsync(HttpMethod.Get, $"/api/v1/captain/orders/{number}", c.Session.AccessToken),
+            await ArriveAsync(c, number),
+            await ReportAsync(c),
+            await factory.CallAsync(HttpMethod.Get, $"/api/v1/admin/merchants/{w.MerchantId}", w.Admin.AccessToken),
+            await factory.CallAsync(HttpMethod.Get, "/api/v1/admin/merchants/directory", w.Admin.AccessToken),
+            await factory.CallAsync(HttpMethod.Get, $"/api/v1/merchant/orders/{number}", w.Merchant.AccessToken),
+            // Refusals too, so a shared cache never keeps an answer for the wrong account.
+            await factory.CallAsync(HttpMethod.Get, "/api/v1/captain/orders/SH-999999999", c.Session.AccessToken),
+        })
+            Assert.True(answer.Headers.CacheControl?.NoStore == true, $"{(int)answer.Status} {answer.Raw}");
+
+        // Measured: the navigation point comes with the active order's single row, from one orders query.
+        using var probe = new SqlProbe(factory);
+        Assert.Equal(HttpStatusCode.OK, (await factory.CallAsync(HttpMethod.Get, "/api/v1/captain/orders/active", c.Session.AccessToken)).Status);
+        var statements = probe.Take();
+        Assert.Equal(2, statements.Count); // the live session check, then the order
+        Assert.InRange(Assert.Single(statements, s => s.Text.Contains("orders.orders", StringComparison.Ordinal)).Reads, 1, 2);
+    }
+
+    [Fact]
+    public async Task The_captain_location_routes_refuse_missing_sessions_and_other_roles()
+    {
+        var w = await WorldAsync();
+        var fix = new { latitude = 31.95, longitude = 35.91, accuracyMeters = 10, capturedAt = factory.Clock.GetUtcNow() };
+        foreach (var (method, path, body) in new (HttpMethod, string, object?)[]
+        {
+            (HttpMethod.Get, "/api/v1/captain/orders/active", null),
+            (HttpMethod.Put, "/api/v1/captain/location", fix),
+        })
+        {
+            foreach (var other in new[] { w.Admin.AccessToken, w.Merchant.AccessToken })
+                Assert.Equal("forbidden", (await factory.CallAsync(method, path, other, body, key: "")).Code);
+            using var client = factory.Client();
+            using var anonymous = await client.SendAsync(new HttpRequestMessage(method, path) { Content = body is null ? null : JsonContent.Create(body) });
+            Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+        }
     }
 
     [Fact]

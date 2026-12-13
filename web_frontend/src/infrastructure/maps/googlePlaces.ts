@@ -4,12 +4,12 @@ import type { PlaceCandidate, PlaceSearcher } from '../placeSearch';
 import { loadGoogleMaps } from './googleMaps';
 
 /**
- * Google Maps Platform search adapters (owner, 2026-12-06), behind the same `PlaceSearcher` port
+ * Google Maps Platform search adapter (owner, 2026-12-06), behind the same `PlaceSearcher` port
  * as the OpenStreetMap search:
- * - `searchGooglePlaces`: Places API (New) autocomplete (shop name, area, place or address), Arabic,
+ * - `createGooglePlaceSearch`: Places API (New) autocomplete (shop name, area, place or address), Arabic,
  *   ranked near Amman but never limited to it for merchant registration. A suggestion's coordinates
  *   are fetched only when it is chosen (one Place Details call, same session token).
- * - `reverseGeocode`: the formatted address of a tapped point (Geocoding API), or null.
+ * The address of a tapped point comes from the SHAHM server instead (`PointAddressPort`, D-A124).
  * Results are data from Google; nothing here stores them.
  */
 
@@ -55,15 +55,4 @@ export function createGooglePlaceSearch(load: GoogleLoader = () => loadGoogleMap
         },
       }));
   };
-}
-
-/** The formatted address of a point, or null when Google has none or the call fails. Never throws. */
-export async function reverseGeocode(point: LatLng, load: GoogleLoader = () => loadGoogleMaps()): Promise<string | null> {
-  try {
-    const maps = await load();
-    const { results } = await new maps.Geocoder().geocode({ location: point, language: 'ar' });
-    return results[0]?.formatted_address ?? null;
-  } catch {
-    return null;
-  }
 }

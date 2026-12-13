@@ -608,59 +608,17 @@ abstract class AppLocalizations {
   /// **'تعليمات الاستلام'**
   String get pickupInstructionsLabel;
 
-  /// Pickup view map area: the active order has missing or malformed restaurant coordinates, so no map is shown.
+  /// Pickup view: the active order has missing or malformed restaurant coordinates, so Google Maps cannot open.
   ///
   /// In ar, this message translates to:
   /// **'موقع المطعم غير متوفر'**
   String get pickupLocationInvalidTitle;
 
-  /// Pickup view map area: the order is active but its restaurant coordinates are missing or malformed.
+  /// Pickup view: the order is active but its restaurant coordinates are missing or malformed.
   ///
   /// In ar, this message translates to:
-  /// **'طلبك فعال، لكن بيانات موقع «{restaurant}» ناقصة أو غير صحيحة، لذلك لا يمكن عرض الخريطة.'**
+  /// **'طلبك فعال، لكن بيانات موقع «{restaurant}» ناقصة أو غير صحيحة، لذلك لا يمكن فتح خرائط Google.'**
   String pickupLocationInvalidMessage(String restaurant);
-
-  /// Shown in the map area when no map service is configured or it cannot load.
-  ///
-  /// In ar, this message translates to:
-  /// **'الخريطة غير متاحة حالياً'**
-  String get mapUnavailableTitle;
-
-  /// Supporting text of the map-unavailable state.
-  ///
-  /// In ar, this message translates to:
-  /// **'لم يتم إعداد خدمة الخرائط في التطبيق بعد.'**
-  String get mapUnavailableMessage;
-
-  /// Pickup view: the captain's position is being read.
-  ///
-  /// In ar, this message translates to:
-  /// **'جارٍ تحديد موقعك...'**
-  String get locationLocating;
-
-  /// Pickup view: the location permission was denied.
-  ///
-  /// In ar, this message translates to:
-  /// **'لم يُسمح للتطبيق باستخدام الموقع.'**
-  String get locationPermissionDenied;
-
-  /// Pickup view: why the location permission is needed.
-  ///
-  /// In ar, this message translates to:
-  /// **'نحتاج إلى موقعك لعرض مكانك على الخريطة وحساب المسار إلى المطعم.'**
-  String get locationPermissionRationale;
-
-  /// Pickup view: permission is fine but no position could be obtained.
-  ///
-  /// In ar, this message translates to:
-  /// **'تعذّر تحديد موقعك الحالي. تأكّد من تفعيل خدمة الموقع ثم أعد المحاولة.'**
-  String get locationUnavailable;
-
-  /// Pickup view: no location provider is integrated yet (development placeholder).
-  ///
-  /// In ar, this message translates to:
-  /// **'خدمة تحديد الموقع غير متاحة بعد.'**
-  String get locationNotConfigured;
 
   /// Current Order pickup leg (owner decision 2026-12-02): records the captain's first arrival at the shop. Separate from pickup; the server records the time once.
   ///
@@ -703,42 +661,6 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'لا يمكن فتح الملاحة لأن موقع المطعم غير متوفر.'**
   String get pickupNavigationUnavailable;
-
-  /// Pickup route (Google Routes DRIVE, no live traffic): road distance in km (LTR-isolated) and duration in minutes from the routing source.
-  ///
-  /// In ar, this message translates to:
-  /// **'المسافة {distance} كم · الوقت المتوقع {minutes, plural, =1{دقيقة واحدة} =2{دقيقتان} few{{minutes} دقائق} many{{minutes} دقيقة} other{{minutes} دقيقة}}'**
-  String routeDistanceAndTime(String distance, int minutes);
-
-  /// No routing source is configured; no straight line is drawn instead.
-  ///
-  /// In ar, this message translates to:
-  /// **'لم يتم إعداد حساب المسار بعد، لذلك لا يظهر مسار أو وقت متوقع.'**
-  String get routeNotConfigured;
-
-  /// The routing source returned no route.
-  ///
-  /// In ar, this message translates to:
-  /// **'تعذّر حساب المسار حالياً.'**
-  String get routeUnavailable;
-
-  /// A route needs the captain position, which is not available.
-  ///
-  /// In ar, this message translates to:
-  /// **'يظهر المسار بعد تحديد موقعك.'**
-  String get routeNeedsCaptainLocation;
-
-  /// Screen-reader label of the Google pickup map; {restaurant} is the merchant name (server data).
-  ///
-  /// In ar, this message translates to:
-  /// **'خريطة الاستلام من {restaurant}'**
-  String pickupMapSemantics(String restaurant);
-
-  /// Title of the captain's own marker on the pickup map.
-  ///
-  /// In ar, this message translates to:
-  /// **'موقعك'**
-  String get captainMarkerTitle;
 
   /// Delivery view (D-A81): heading above the destination area (an area, never an address).
   ///

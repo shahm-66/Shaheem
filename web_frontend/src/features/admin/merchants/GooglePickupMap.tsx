@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Loader2 } from 'lucide-react';
-import { loadGoogleMaps } from '@/app/maps';
+import { loadGoogleMaps, onGoogleMapsRefused } from '@/app/maps';
 import type { LatLng } from '@/domain/types';
 import { useGoogleMap } from '@/shared/components/map/useGoogleMap';
 
@@ -10,9 +10,9 @@ const PICKED_ZOOM = 15;
  * A point chosen on **Google Maps** (ported from Omar's branch, ba0687e/56655d8; D-A113 §6).
  * A tap on the map chooses the point; a search result chooses it from the form. The marker only
  * shows the choice (never draggable, no separate pin button). `focus` moves the map without
- * choosing. `onFail` lets the form fall back when the API cannot load (bad key, refused referrer,
- * offline). `label` and `markerTitle` let the same map choose another point (the external-delivery
- * customer destination uses it through `GoogleDestinationMap`).
+ * choosing. `onFail` lets the form fall back when the API cannot load (offline, blocked) or when
+ * Google refuses the key or referrer after loading. `label` and `markerTitle` let the same map choose
+ * another point (the external-delivery customer destination uses it through `GoogleDestinationMap`).
  */
 export function GooglePickupMap({
   value,
@@ -38,6 +38,8 @@ export function GooglePickupMap({
   useEffect(() => {
     if (status === 'failed') onFail();
   }, [status, onFail]);
+
+  useEffect(() => onGoogleMapsRefused(onFail), [onFail]);
 
   // Tap to choose.
   useEffect(() => {

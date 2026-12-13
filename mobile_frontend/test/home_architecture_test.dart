@@ -9,9 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_frontend/view/screens/home_screen/widget/home_app_bar.dart';
 import 'package:mobile_frontend/view/screens/current_order_screen/cubit/current_order_cubit.dart';
 import 'package:mobile_frontend/domain/use_cases/get_active_order.dart';
-import 'package:mobile_frontend/domain/use_cases/get_captain_location.dart';
 import 'package:mobile_frontend/data/repositories/active_order_repository_placeholder.dart';
-import 'package:mobile_frontend/data/repositories/captain_location_repository_placeholder.dart';
 import 'package:mobile_frontend/domain/entities/app_user.dart';
 import 'package:mobile_frontend/domain/entities/order_offer.dart';
 import 'package:mobile_frontend/domain/repositories/order_offer_repository.dart';
@@ -157,9 +155,6 @@ void main() {
               BlocProvider(
                 create: (_) => CurrentOrderCubit(
                   const GetActiveOrder(ActiveOrderRepositoryPlaceholder()),
-                  const GetCaptainLocation(
-                    CaptainLocationRepositoryPlaceholder(),
-                  ),
                 ),
               ),
             ],

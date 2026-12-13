@@ -170,6 +170,7 @@ export function EditMerchantDialog({ merchant, onClose, onSaved }: { merchant: A
             <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">لا يوجد موقع استلام محفوظ لهذا الفرع (سجل قديم). الحفظ هنا يضيفه.</p>
           )}
           <LivePickupFields
+            key={base.merchantId}
             value={location}
             errors={pickupErrors}
             onChange={(patch) => { setLocation((l) => ({ ...l, ...patch })); setPickupErrors({}); }}

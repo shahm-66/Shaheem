@@ -18,8 +18,8 @@ import 'package:mobile_frontend/theme/app_color.dart';
 /// the demo repositories, the demo strip above every screen and the shell
 /// bridge. Started only from `main` when the demo is enabled.
 ///
-/// Not used: maps (the pickup map stays "unavailable"), location (the real
-/// "not configured" placeholder) and every production repository. The
+/// Not used: device location and every production repository. «فتح في خرائط
+/// Google» opens the real app with the fictional merchant point. The
 /// demo account repository serves the fictional rating only; account
 /// deletion stays "not configured". The
 /// connectivity monitor is the real one unless [connectivityService] is

@@ -10,6 +10,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { setBackendForTests } from '@/app/backend';
 import type { AdminMerchantsPort } from '@/application/adminMerchants';
+import type { PointAddressPort } from '@/application/pointAddress';
 import type { LatLng } from '@/domain/types';
 import type { PlaceCandidate } from '@/infrastructure/placeSearch';
 import { ADMIN_USER, fakeSession, wiring } from './backendFakes';
@@ -37,14 +38,15 @@ function fakeGoogleMaps() {
 const mocks = vi.hoisted(() => ({
   configured: true,
   load: vi.fn<() => Promise<typeof google.maps>>(),
-  reverse: vi.fn<(p: LatLng) => Promise<string | null>>(),
+  lookup: vi.fn<PointAddressPort['lookup']>(),
   search: vi.fn(),
+  refused: new Set<() => void>(),
 }));
 
 vi.mock('@/app/maps', () => ({
   get googleMapsConfigured() { return mocks.configured; },
   loadGoogleMaps: () => mocks.load(),
-  reverseGeocode: (p: LatLng) => mocks.reverse(p),
+  onGoogleMapsRefused: (fn: () => void) => { mocks.refused.add(fn); return () => mocks.refused.delete(fn); },
   createGooglePlaceSearch: () => (...args: unknown[]) => mocks.search(...args),
 }));
 vi.mock('@/shared/components/map/BaseMap', () => ({
@@ -100,14 +102,14 @@ function withLiveBackend() {
     governorates: vi.fn(async () => ok([{ governorateId: 'g-1', name: 'عمّان', active: true }])),
     areas: vi.fn(async () => ok([{ areaId: 'a-1', governorateId: 'g-1', parentAreaId: null, name: 'خلدا', active: true }])),
   } as unknown as AdminMerchantsPort;
-  setBackendForTests(wiring({ client: fakeSession(ADMIN_USER), adminMerchants: port }));
+  setBackendForTests(wiring({ client: fakeSession(ADMIN_USER), adminMerchants: port, pointAddress: { lookup: mocks.lookup } }));
 }
 
 afterEach(() => {
   cleanup();
   mocks.configured = true;
   mocks.load.mockReset();
-  mocks.reverse.mockReset();
+  mocks.lookup.mockReset();
   mocks.search.mockReset();
   photon.mockClear();
   setBackendForTests(null);
@@ -122,9 +124,8 @@ function withGoogle() {
 }
 
 describe('demo merchant pickup map — Google key configured', () => {
-  it('loads a Google map (no OpenStreetMap) and a tap sets the point plus its Google address', async () => {
+  it('loads a Google map (no OpenStreetMap) and a tap sets the point; the demo asks no server for its address', async () => {
     const fake = withGoogle();
-    mocks.reverse.mockResolvedValue('شارع الجامعة، عمّان');
     const picked: (LatLng | null)[] = [];
     render(<DemoHarness onPickup={(p) => picked.push(p)} />);
     expect(screen.getByRole('region', { name: 'تحديد موقع المتجر على خريطة Google' })).toBeInTheDocument();
@@ -132,21 +133,12 @@ describe('demo merchant pickup map — Google key configured', () => {
     await waitFor(() => expect(fake.state.click).toBeDefined());
     act(() => fake.state.click!({ latLng: { lat: () => 32.01, lng: () => 35.87 } }));
     expect(picked.at(-1)).toEqual({ lat: 32.01, lng: 35.87 });
-    expect(await screen.findByText('شارع الجامعة، عمّان')).toBeInTheDocument();
+    expect(await screen.findByText(/جلب عنوان النقطة غير متاح في النسخة التجريبية/)).toBeInTheDocument();
+    expect(mocks.lookup).not.toHaveBeenCalled();
     expect(screen.getByText('32.01000, 35.87000')).toBeInTheDocument();
     expect(fake.state.markers.at(-1)?.position).toEqual({ lat: 32.01, lng: 35.87 });
     // No separate pin button.
     expect(screen.queryByRole('button', { name: /دبوس|تحديد الموقع/ })).toBeNull();
-  });
-
-  it('a failed reverse geocode keeps the chosen point and lets the Admin continue', async () => {
-    const fake = withGoogle();
-    mocks.reverse.mockResolvedValue(null);
-    render(<DemoHarness />);
-    await waitFor(() => expect(fake.state.click).toBeDefined());
-    act(() => fake.state.click!({ latLng: { lat: () => 31.9, lng: () => 35.9 } }));
-    expect(await screen.findByText(/تعذّر جلب العنوان من Google؛ الإحداثيات محفوظة/)).toBeInTheDocument();
-    expect(screen.getByText('31.90000, 35.90000')).toBeInTheDocument();
   });
 
   it('searching uses Google Places (not Photon) and a chosen result moves the map to its point', async () => {
@@ -181,6 +173,21 @@ describe('demo merchant pickup map — Google key configured', () => {
     expect(await screen.findByText(/تعذّر تحميل خرائط Google؛ تُعرض الخريطة البديلة/)).toBeInTheDocument();
     expect(screen.getByLabelText('تحديد موقع المتجر على الخريطة')).toBeInTheDocument();
   });
+
+  it('when Google refuses the key after the map was drawn, the form falls back and keeps the point', async () => {
+    const fake = fakeGoogleMaps();
+    mocks.load.mockResolvedValue(fake.maps);
+    const picked: (LatLng | null)[] = [];
+    render(<DemoHarness onPickup={(p) => picked.push(p)} />);
+    await waitFor(() => expect(fake.state.click).toBeDefined());
+    act(() => fake.state.click!({ latLng: { lat: () => 31.97, lng: () => 35.9 } }));
+    expect(mocks.refused.size).toBe(1);
+    act(() => mocks.refused.forEach((fn) => fn()));
+    expect(await screen.findByText(/تعذّر تحميل خرائط Google؛ تُعرض الخريطة البديلة/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('تحديد موقع المتجر على خريطة Google')).not.toBeInTheDocument();
+    expect(picked).toEqual([{ lat: 31.97, lng: 35.9 }]);
+    expect(mocks.refused.size).toBe(0);
+  });
 });
 
 describe('demo merchant pickup map — no key', () => {
@@ -201,7 +208,7 @@ describe('live /admin/merchants pickup fields', () => {
   it('with a key: Google map + Places search choose the point (coordinates only)', async () => {
     withLiveBackend();
     const fake = withGoogle();
-    mocks.reverse.mockResolvedValue('دوار الداخلية، عمّان');
+    mocks.lookup.mockResolvedValue({ ok: true, address: 'دوار الداخلية، عمّان' });
     mocks.search.mockResolvedValue([{ id: 'p2', name: 'حلويات النخبة', context: 'الشميساني', locate: async () => ({ lat: 31.97, lng: 35.9 }) }]);
     const picked: (LatLng | null)[] = [];
     render(<LiveHarness onPickup={(p) => picked.push(p)} />);
@@ -214,6 +221,17 @@ describe('live /admin/merchants pickup fields', () => {
     act(() => fake.state.click!({ latLng: { lat: () => 31.96, lng: () => 35.88 } }));
     expect(picked.at(-1)).toEqual({ lat: 31.96, lng: 35.88 });
     expect(await screen.findByText('دوار الداخلية، عمّان')).toBeInTheDocument();
+  });
+
+  it('a failed address lookup keeps the chosen point and lets the Admin continue', async () => {
+    withLiveBackend();
+    const fake = withGoogle();
+    mocks.lookup.mockResolvedValue({ ok: false, failure: { kind: 'temporary' } });
+    render(<LiveHarness />);
+    await waitFor(() => expect(fake.state.click).toBeDefined());
+    act(() => fake.state.click!({ latLng: { lat: () => 31.9, lng: () => 35.9 } }));
+    expect(await screen.findByText(/تعذّر الاتصال بخدمة العناوين مؤقتاً\. الموقع المحدد محفوظ ويمكنك المتابعة/)).toBeInTheDocument();
+    expect(screen.getByText('31.90000, 35.90000')).toBeInTheDocument();
   });
 
   it('without a key: the OpenStreetMap picker and Photon search stay', async () => {

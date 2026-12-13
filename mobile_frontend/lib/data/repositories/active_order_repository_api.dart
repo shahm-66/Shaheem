@@ -42,10 +42,13 @@ class ActiveOrderRepositoryApi implements ActiveOrderRepository {
       'on_the_way' => ActiveOrderStatus.onTheWay,
       _ => ActiveOrderStatus.unknown,
     },
-    pickupLocation: GeoPoint(
-      latitude: dto.pickupLatitude,
-      longitude: dto.pickupLongitude,
-    ),
+    pickupLocation: switch ((dto.pickupLatitude, dto.pickupLongitude)) {
+      (final latitude?, final longitude?) => GeoPoint(
+        latitude: latitude,
+        longitude: longitude,
+      ),
+      _ => null,
+    },
     deliveryAreaName: dto.destinationLabel,
     customerName: dto.customerName,
     customerPhone: dto.customerPhone,

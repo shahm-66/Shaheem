@@ -103,6 +103,8 @@ public class ShahmApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
                 ["Auth:RateLimits:RegistrationStatusPerIpPermits"] = "10000",
                 ["Auth:RateLimits:WindowSeconds"] = "60",
                 ["Auth:Browser:AllowedOrigins:0"] = AdminOrigin,
+                // No test may reach Google, even when the machine running it has a key configured.
+                ["Maps:GeocodingApiKey"] = "",
             };
             foreach (var (key, value) in Overrides) settings[key] = value;
             foreach (var (key, value) in settings) builder.UseSetting(key, value);

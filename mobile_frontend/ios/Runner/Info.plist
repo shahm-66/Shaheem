@@ -77,7 +77,5 @@
 	<array>
 		<string>comgooglemaps</string>
 	</array>
-	<key>GMSApiKey</key>
-	<string>$(SHAHM_GOOGLE_MAPS_API_KEY)</string>
 </dict>
 </plist>

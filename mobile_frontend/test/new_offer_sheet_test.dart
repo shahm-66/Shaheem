@@ -22,7 +22,6 @@ import 'package:mobile_frontend/domain/errors/order_offer_exceptions.dart';
 import 'package:mobile_frontend/domain/repositories/order_history_repository.dart';
 import 'package:mobile_frontend/domain/repositories/order_offer_repository.dart';
 import 'package:mobile_frontend/domain/use_cases/get_active_order.dart';
-import 'package:mobile_frontend/domain/use_cases/get_captain_location.dart';
 import 'package:mobile_frontend/domain/use_cases/get_declined_offers.dart';
 import 'package:mobile_frontend/helper/date/date_time_format.dart';
 import 'package:mobile_frontend/helper/money/jod_format.dart';
@@ -1290,10 +1289,7 @@ void main() {
 
   group('CurrentOrderCubit.refreshed (coalesced recovery, D-A73)', () {
     CurrentOrderCubit build(ActiveOrderRepository repo) {
-      final cubit = CurrentOrderCubit(
-        GetActiveOrder(repo),
-        GetCaptainLocation(FakeCaptainLocationRepository()),
-      );
+      final cubit = CurrentOrderCubit(GetActiveOrder(repo));
       addTearDown(cubit.close);
       return cubit;
     }

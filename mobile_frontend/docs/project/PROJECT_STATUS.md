@@ -1,5 +1,7 @@
 # SHAHM Flutter — Project Status
 
+**2026-12-13 — External navigation only (D-A123): implemented, uncommitted.** The embedded map, route and captain-position code, their placeholders, the native Maps key setup and two packages are removed. «فتح في خرائط Google» opens the Google Maps app; an order without a usable point stays visible with the button disabled. `flutter analyze` clean; `flutter test` **1239 passed, 2 skipped**. The launcher opened Google Maps on an Android emulator; no physical phone was used. A plain Android build fails on compile SDK 37, as before. [Task](../../../docs/changes/2026-12-13-google-maps-audit-and-navigation.md).
+
 **2026-12-13 — Password symbol buttons removed (D-A122): implemented, uncommitted.** Sign-in and registration no longer have a button that inserts `_` or `ـ`. Sign-in now uses the normal text keyboard, because iOS offered only Latin letters with the old type. Older passwords still work. The Captain number (D-A120) is Admin only, so the app does not show it. `flutter analyze` clean; `flutter test` **1237 passed, 2 skipped**. Keyboard checked on an iOS simulator only. [Task](../../../docs/changes/2026-12-13-admin-merchant-captain-number-password-ui.md).
 
 **2026-12-13 — Captain and Merchant lists by name (D-A119): no Flutter code change.** The sorted routes are Admin only. [Task](../../../docs/changes/2026-12-13-directory-name-order.md).
@@ -172,9 +174,8 @@ snapshot; recompute them per `../quality/AUDIT_METHOD.md`.
 | Completion | Confirmation popup; one command; receipt; unknown outcome → outcome lookup; same key on retry | tests; demo (one completed delivery + one debit) | Contract, idempotency and the atomic debit are **server** work |
 | Optional phone | Shown only when supplied; never blocks | tests; demo (with and without phone) | — |
 | History / wallet refresh | `CompletedDeliveriesCubit` (paging by cursor), `WalletCubit.invalidate()`, one switch to «طلباتي» | tests; demo | Completed-delivery and wallet contracts missing |
-| Google map | `GooglePickupMap` adapter (merchant + captain markers, route polyline when supplied, bounded camera) | **not rendered** (no keys) | Needs keys + `SHAHM_GOOGLE_MAPS=true`; iOS debug simulator build compiles the native setup |
-| Route | `PickupRouteRepository` port; placeholder "not configured" | tests (no route → honest line) | Routes access design (backend proxy vs app-restricted key) missing |
-| External Google Maps | `PickupNavigationLauncher` (Android `google.navigation`, iOS `comgooglemaps`, non-browser) | unit tests (URIs, outcomes) | Not launched on a device |
+| Google map, route | **Removed 2026-12-13 (D-A123)** | — | — |
+| External Google Maps | `PickupNavigationLauncher` (Android `google.navigation`, iOS `comgooglemaps`, non-browser) | unit and widget tests; Android emulator 2026-12-13 | Not launched on a physical device |
 
 **Exact remaining gates:** OpenAPI for the active-order read (stage,
 assignment, area, optional phone), confirm-pickup (errors, attempts),
@@ -268,8 +269,8 @@ tests now use the owner's demo username from `auth.json`.
 - Background GPS tracking and push notifications (D-A48; platform/provider
   implementation pending; providers now approved D-A57–D-A58).
 - Post-pickup Admin incident handling and direct reassignment (D-A51).
-- Route line, distance and duration for car deliveries (D-A52; provider
-  implementation/configuration pending; Maps/Routes now approved D-A62).
+- ~~Route line, distance and duration (D-A52, D-A62)~~: no longer planned
+  (D-A123, 2026-12-13).
 
 ### 1.x Slice C1/C2 and R7 — mobile impact (2026-12-11, local/test backend)
 

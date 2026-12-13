@@ -44,7 +44,6 @@ import 'package:mobile_frontend/view/screens/settings_screen/cubit/account_delet
 import 'package:mobile_frontend/view/screens/settings_screen/view/settings_screen.dart';
 import 'package:mobile_frontend/view/screens/current_order_screen/cubit/current_order_cubit.dart';
 import 'package:mobile_frontend/view/screens/current_order_screen/view/current_order_screen.dart';
-import 'package:mobile_frontend/view/screens/current_order_screen/widget/pickup_map.dart';
 import 'package:mobile_frontend/view/screens/splash_screen/cubit/splash_cubit.dart';
 import 'package:mobile_frontend/view/screens/splash_screen/view/splash_screen.dart';
 import 'package:mobile_frontend/view/screens/wallet_screen/cubit/wallet_cubit.dart';
@@ -64,9 +63,6 @@ import 'package:mobile_frontend/view/app_state/session/app_session_cubit.dart';
 /// order (D-A73): the redirect reads it to choose the post-sign-in
 /// destination, and the standalone Current Order page, the offer flow and
 /// recovery share it. [refreshListenable] must also fire on its changes.
-/// [pickupMapBuilder] is the in-app map for an active order's pickup; it is
-/// null until a maps provider is configured, and the Current Order screen
-/// then shows a "map unavailable" state.
 ///
 /// [getCaptainAvailability], [changeCaptainAvailability] and
 /// [availabilityPermissions] build the Home-scoped `HomeAvailabilityCubit`;
@@ -118,7 +114,6 @@ GoRouter createAppRouter({
   // The offer acceptance rule for the sheet and the Home card; the default
   // has no local-test exception.
   OfferAcceptPolicy offerAcceptPolicy = const OfferAcceptPolicy(),
-  PickupMapBuilder? pickupMapBuilder,
   DebugShellPreview? debugShellPreview,
   // SHAHM_DEMO_START router-param
   // Debug demo only (Task 37): wraps the shell's content.
@@ -198,8 +193,7 @@ GoRouter createAppRouter({
       // changes and is shared with the offer flow and recovery.
       GoRoute(
         path: RoutesString.currentOrder,
-        builder: (context, state) =>
-            CurrentOrderScreen(pickupMapBuilder: pickupMapBuilder),
+        builder: (context, state) => const CurrentOrderScreen(),
       ),
       // Settings and About (D-A77, D-A78): protected pages pushed above the
       // shell from «حسابي»; Back returns there. The deletion Cubit lives

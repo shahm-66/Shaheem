@@ -324,6 +324,31 @@ void main() {
       );
     });
 
+    test(
+      'a missing or malformed pickup point keeps the order visible',
+      () async {
+        for (final pickup in [
+          null,
+          'x',
+          <String, Object?>{},
+          {'latitude': 31.95},
+          {'latitude': '31.95', 'longitude': 35.91},
+          {'latitude': 0, 'longitude': 0},
+          {'latitude': 135.0, 'longitude': 31.0},
+        ]) {
+          final apis = build(
+            (_) => jsonResponse(200, {...orderJson(), 'pickup': pickup}),
+          );
+          final order = (await ActiveOrderRepositoryApi(
+            apis.orders,
+          ).getActiveOrder())!;
+          expect(order.orderId, _orderId);
+          expect(order.status, ActiveOrderStatus.accepted);
+          expect(order.usablePickup, isNull);
+        }
+      },
+    );
+
     test('maps the assigned view with order number and goods total', () async {
       final apis = build((_) => jsonResponse(200, orderJson()));
       final order = (await ActiveOrderRepositoryApi(
@@ -335,7 +360,7 @@ void main() {
       expect(order.status, ActiveOrderStatus.accepted);
       expect(order.leg, ActiveOrderLeg.pickup);
       expect(order.restaurantName, 'مطعم التجربة');
-      expect(order.mappablePickup?.latitude, 31.95);
+      expect(order.usablePickup?.latitude, 31.95);
       expect(order.deliveryAreaName, 'عبدون');
       expect(order.deliveryFeeFils, 1500);
       expect(order.goodsAmountFils, 12500);

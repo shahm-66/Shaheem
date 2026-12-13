@@ -67,7 +67,7 @@ chip opens Wallet.
 > confirmation), `AppStatusMessage` and `showAppToast`. New widgets are
 > **feature-scoped** in `current_order_screen/widget/`
 > (`ActiveOrderDeliveryView`, `CustomerContactCard`, `PickupVerificationForm`,
-> `OrderCommandNotice`, `GooglePickupMap`) and `order_history_screen/widget/`
+> `OrderCommandNotice`) and `order_history_screen/widget/`
 > (`CompletedDeliveryTile`): none has a second consumer, so none moved to
 > `view/widget/`. Lesson learned: put a form's submit/cancel in the popup's
 > pinned actions, not in its scrolling body (large text hid a body button).

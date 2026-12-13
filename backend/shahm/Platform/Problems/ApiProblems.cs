@@ -70,6 +70,12 @@ public static class ApiProblems
     public static readonly ProblemKind PasswordPolicyViolation = new("password_policy_violation", 422, "The password does not meet the policy.");
     public static readonly ProblemKind RateLimited = new("rate_limited", 429, "Too many requests. Try again later.");
     public static readonly ProblemKind InternalError = new("internal_error", 500, "An unexpected error occurred.");
+    /// <summary>The address provider timed out, failed or sent an unreadable answer. A later try may work.</summary>
+    public static readonly ProblemKind AddressLookupFailed = new("address_lookup_failed", 502, "The address lookup failed. Try again later.");
+    /// <summary>The address provider is not configured here, or it refused this server's key.</summary>
+    public static readonly ProblemKind AddressLookupUnavailable = new("address_lookup_unavailable", 503, "Address lookup is not available.");
+    /// <summary>The address provider's quota is used up. This is not the caller's own limit (<c>rate_limited</c>).</summary>
+    public static readonly ProblemKind AddressLookupQuotaExhausted = new("address_lookup_quota_exhausted", 503, "The address lookup quota is exhausted.");
     public static readonly ProblemKind ServiceUnavailable = new("service_unavailable", 503, "The service is temporarily unavailable.");
 
     /// <summary>Every kind, for the OpenAPI error matrix and contract tests.</summary>
@@ -79,6 +85,7 @@ public static class ApiProblems
         InvalidSession, InvalidRefreshToken, InvalidRegistrationProof, Forbidden, CsrfFailed, TeamAccessDenied, AccountNotFound, NotFound, MethodNotAllowed,
         UsernameUnavailable, IdempotencyConflict, AccountHasActiveDelivery, AreaNameConflict, PreviewOutdated, RegistrationAlreadyDecided, OrderingUnavailable, QuoteExpired, QuoteAlreadyUsed, ConcurrentUpdate, OfferUnavailable, CaptainNotEligible, OrderNotDispatchable, CaptainArrived, OrderCancelled, OrderNotCancellable, PayloadTooLarge,
         UnsupportedMediaType, PasswordPolicyViolation, RateLimited, InternalError,
+        AddressLookupFailed, AddressLookupUnavailable, AddressLookupQuotaExhausted,
         ServiceUnavailable,
     ];
 

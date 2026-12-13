@@ -155,10 +155,9 @@ WALLET/GPS/MAPS/PUSH
   fix excludes new offers but never cancels active order. Show last GPS
   time/staleness to Admin. Verify Android foreground service/iOS background
   behavior on physical devices.
-- Google Maps Flutter and Google Routes API Essentials DRIVE: show captain
-  route/distance/ETA to MERCHANT pickup only, no live traffic, no customer
-  route; separate native Open in Google Maps button for pickup leg. Costs
-  and API keys are controlled outside source code.
+- No map in the Captain app (D-A123, 2026-12-13): an Open in Google Maps
+  button opens the external app for the pickup leg only, never for the
+  customer. It needs no key. (Superseded: embedded map and Routes API.)
 - FCM/APNs operational order alerts only: a new-offer push includes
   pickup/destination areas and fee; no customer phone. A push only triggers
   an authoritative re-read; there is no in-app notification history/unread.

@@ -299,32 +299,8 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String pickupLocationInvalidMessage(String restaurant) {
-    return 'طلبك فعال، لكن بيانات موقع «$restaurant» ناقصة أو غير صحيحة، لذلك لا يمكن عرض الخريطة.';
+    return 'طلبك فعال، لكن بيانات موقع «$restaurant» ناقصة أو غير صحيحة، لذلك لا يمكن فتح خرائط Google.';
   }
-
-  @override
-  String get mapUnavailableTitle => 'الخريطة غير متاحة حالياً';
-
-  @override
-  String get mapUnavailableMessage =>
-      'لم يتم إعداد خدمة الخرائط في التطبيق بعد.';
-
-  @override
-  String get locationLocating => 'جارٍ تحديد موقعك...';
-
-  @override
-  String get locationPermissionDenied => 'لم يُسمح للتطبيق باستخدام الموقع.';
-
-  @override
-  String get locationPermissionRationale =>
-      'نحتاج إلى موقعك لعرض مكانك على الخريطة وحساب المسار إلى المطعم.';
-
-  @override
-  String get locationUnavailable =>
-      'تعذّر تحديد موقعك الحالي. تأكّد من تفعيل خدمة الموقع ثم أعد المحاولة.';
-
-  @override
-  String get locationNotConfigured => 'خدمة تحديد الموقع غير متاحة بعد.';
 
   @override
   String get pickupArriveAction => 'وصلت للمتجر';
@@ -348,38 +324,6 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get pickupNavigationUnavailable =>
       'لا يمكن فتح الملاحة لأن موقع المطعم غير متوفر.';
-
-  @override
-  String routeDistanceAndTime(String distance, int minutes) {
-    String _temp0 = intl.Intl.pluralLogic(
-      minutes,
-      locale: localeName,
-      other: '$minutes دقيقة',
-      many: '$minutes دقيقة',
-      few: '$minutes دقائق',
-      two: 'دقيقتان',
-      one: 'دقيقة واحدة',
-    );
-    return 'المسافة $distance كم · الوقت المتوقع $_temp0';
-  }
-
-  @override
-  String get routeNotConfigured =>
-      'لم يتم إعداد حساب المسار بعد، لذلك لا يظهر مسار أو وقت متوقع.';
-
-  @override
-  String get routeUnavailable => 'تعذّر حساب المسار حالياً.';
-
-  @override
-  String get routeNeedsCaptainLocation => 'يظهر المسار بعد تحديد موقعك.';
-
-  @override
-  String pickupMapSemantics(String restaurant) {
-    return 'خريطة الاستلام من $restaurant';
-  }
-
-  @override
-  String get captainMarkerTitle => 'موقعك';
 
   @override
   String get deliveryDestinationHeading => 'منطقة التسليم';

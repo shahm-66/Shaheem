@@ -57,8 +57,7 @@ D-A13, D-A20, D-A38, D-A41, D-R06, D-R07, C-33.
   `CurrentOrderCubit` also owns the stage commands: `confirmPickup(rawPin)`,
   `startDelivery()`, `completeDelivery()` and `checkCommandStatus()`. Its
   `CurrentOrderActive` carries the authoritative order (stage =
-  `order.status` as the server reported it), the pickup map inputs
-  (captain location, route — pickup leg only) and one
+  `order.status` as the server reported it) and one
   `OrderCommandFeedback` (sending, or the typed error of the last command
   for this order). Rules: a command is offered only for its server stage;
   one at a time (2026-12-02: no PIN exists any more, D-A89; `arriveAtPickup` precedes `confirmPickup`, D-A90); historical: a malformed PIN sends nothing; the PIN is never stored in
@@ -202,16 +201,15 @@ a load-and-display feature.
 | `CurrentOrderEmpty` | The server answered: no active order | false |
 | `CurrentOrderNotConfigured` | No orders backend is connected; nothing was checked. Permanent until integrated, **not** an outage: no Retry | false |
 | `CurrentOrderFailure(kind)` | A real lookup failure: `noInternet`, `serviceUnavailable` or `unexpected`. Retryable | false |
-| `CurrentOrderActive(order, pickup?, captainLocation?)` | The server reported an active order. `pickup` is the restaurant's well-formed coordinates, or null when missing or malformed (`canShowMap` false). `captainLocation` is read only when a map can be shown | true |
+| `CurrentOrderActive(order, …)` | The server reported an active order. `pickup` is the restaurant's well-formed coordinates, or null when missing or malformed (`canNavigateToPickup` false) | true |
 
 Active-order existence and pickup availability are **independent**: an
 order without usable coordinates is still `CurrentOrderActive` and lights
-the bar's indicator; only its map is unavailable (C-33).
+the bar's indicator; only navigation is unavailable (C-33, D-A123).
 
 | Member | Behavior |
 |---|---|
-| `load()` | Ignored while `CurrentOrderLoading`. Emits loading, calls `GetActiveOrder`, maps the result. For an order whose pickup is mappable it then calls `GetCaptainLocation` |
-| `retryLocation()` | Only from `CurrentOrderActive` with a mappable pickup and a location result; reads the location again without repeating the order lookup |
+| `load()` | Ignored while `CurrentOrderLoading`. Emits loading, calls `GetActiveOrder`, maps the result. One read; no location or route lookup (D-A123) |
 
 - **No cache and no client status policy:** the server decides what is
   active; every `load()` replaces the state. Its final active statuses are

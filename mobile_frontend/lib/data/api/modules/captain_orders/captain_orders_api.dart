@@ -84,10 +84,10 @@ class CaptainOrderDto {
     required this.orderNumber,
     required this.status,
     required this.storeName,
-    required this.pickupLatitude,
-    required this.pickupLongitude,
     required this.destinationLabel,
     required this.deliveryFeeFils,
+    this.pickupLatitude,
+    this.pickupLongitude,
     this.customerName,
     this.customerPhone,
     this.deliveryNotes,
@@ -95,14 +95,15 @@ class CaptainOrderDto {
     this.pickupArrivedAt,
   });
 
-  /// Strict read. `goodsAmountFils` must be present (null = not added);
+  /// Strict read, except the pickup point: a missing or malformed one becomes
+  /// null, because an active order must stay visible when only navigation is
+  /// impossible. `goodsAmountFils` must be present (null = not added);
   /// `pickupArrivedAt` is optional (null until the first arrival).
   factory CaptainOrderDto.fromJson(Map<String, dynamic> json, int status) {
     final pickup = json['pickup'];
-    if (pickup is! Map<String, dynamic>) throw ApiMalformedResponse(status);
-    final lat = pickup['latitude'];
-    final lng = pickup['longitude'];
-    if (lat is! num || lng is! num) throw ApiMalformedResponse(status);
+    final lat = pickup is Map<String, dynamic> ? pickup['latitude'] : null;
+    final lng = pickup is Map<String, dynamic> ? pickup['longitude'] : null;
+    final hasPoint = lat is num && lng is num;
     if (!json.containsKey('goodsAmountFils')) {
       throw ApiMalformedResponse(status);
     }
@@ -117,8 +118,8 @@ class CaptainOrderDto {
       orderNumber: _text(json, 'orderNumber', status),
       status: _text(json, 'status', status),
       storeName: _text(json, 'storeName', status),
-      pickupLatitude: lat.toDouble(),
-      pickupLongitude: lng.toDouble(),
+      pickupLatitude: hasPoint ? lat.toDouble() : null,
+      pickupLongitude: hasPoint ? lng.toDouble() : null,
       destinationLabel: _text(json, 'destinationLabel', status),
       deliveryFeeFils: _int(json, 'deliveryFeeFils', status),
       customerName: _optionalText(json, 'customerName', status),
@@ -137,8 +138,12 @@ class CaptainOrderDto {
   /// Server status, for example `accepted` or `picked_up`.
   final String status;
   final String storeName;
-  final double pickupLatitude;
-  final double pickupLongitude;
+
+  /// The merchant's point: both values, or both null when the server sent
+  /// no readable point.
+  final double? pickupLatitude;
+  final double? pickupLongitude;
+
   final String destinationLabel;
   final int deliveryFeeFils;
   final String? customerName;

@@ -37,10 +37,25 @@ The launcher reuses `shahm_debug_r7` across runs and stores its local API keys u
 
 | Client | Needs | Without it |
 |---|---|---|
-| Web | `VITE_GOOGLE_MAPS_API_KEY` in `web_frontend/.env.local`, restricted to your site and to Maps JavaScript, Places (New) and Geocoding | «طلب كابتن خارجي» cannot choose a customer point. The Merchant pickup map falls back to OpenStreetMap |
-| Flutter | A native key `SHAHM_GOOGLE_MAPS_API_KEY` (Gradle property or iOS build setting, never committed) and `--dart-define=SHAHM_GOOGLE_MAPS=true` | The map area says it is unavailable |
+| Web | `VITE_GOOGLE_MAPS_API_KEY` in `web_frontend/.env.local`, restricted to your site and to Maps JavaScript and Places (New) | «طلب كابتن خارجي» cannot choose a customer point. The Merchant pickup map falls back to OpenStreetMap |
+| API | `Maps:GeocodingApiKey`, allowed to call the Geocoding API (D-A124) | A tapped point is kept without an address |
+| Flutter | No key. The Google Maps app on the device (D-A123) | «فتح في خرائط Google» says the app is unavailable |
 
-The Debug launchers set no map key. There is no Routes integration. **Before real orders:** the source, usage rights and retention period of stored Google addresses and points must be documented (D-A116). They are not yet.
+**Server key.** Never put it in `appsettings`, a `VITE_` variable or a command line.
+
+- **Web Debug launcher:** nothing to do. `debug-web.sh` gives the API the key from `web_frontend/.env.local`. To use another key, set `Maps__GeocodingApiKey` in the environment first. Relaunch after changing it.
+- **Standalone API:** copy the same key into .NET user secrets, from the repository root. The value travels through standard input:
+
+  ```bash
+  python3 -c 'import json,re; v=re.search(r"(?m)^\s*VITE_GOOGLE_MAPS_API_KEY\s*=(.*)$", open("web_frontend/.env.local").read()).group(1).strip().strip("\"\x27"); print(json.dumps({"Maps:GeocodingApiKey": v}))' \
+    | dotnet user-secrets set --project backend/shahm/shahm.csproj > /dev/null
+  ```
+
+- **Hosted environments:** `Maps__GeocodingApiKey` in the secret store. Use a separate key, restricted to the Geocoding API and the server's address. A key restricted by website does not work from a server.
+
+**Local Demo Key.** The developer's personal Google account may be used for local tests (D-A123). Create a [Maps Demo Key](https://developers.google.com/maps/billing-and-pricing/demo-key-setup), put it only in `web_frontend/.env.local` as `VITE_GOOGLE_MAPS_API_KEY`, and restart Vite. Never commit it or use it in a deployed site. It allows 100 requests a day per API and then pauses. It works for the map, search and the server address lookup ([checked 2026-12-13](../changes/2026-12-13-point-address-lookup.md#5-real-demo-key-check)). Use public places only.
+
+**Before real orders:** decide the source, retention and deletion of stored Google points and addresses (D-P65), and use the client's own Google project and restricted key.
 
 The sections below cover the standalone API, the legacy Homebrew PostgreSQL cluster and disposable test databases.
 

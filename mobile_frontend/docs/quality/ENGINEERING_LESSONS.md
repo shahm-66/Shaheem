@@ -293,6 +293,9 @@ remediation working tree, verified 2026-11-22 (results:
 
 ## L-20 — No fake route, no fake map (CO-06)
 
+> The embedded map was removed on 2026-12-13 (D-A123). The external navigation
+> and "never invent a coordinate" parts still apply.
+
 - **Rule (applied):** the map is built only with provisioned keys
   (`SHAHM_GOOGLE_MAPS`), the route only from a routing source; without one
   the page says "map unavailable" / "route not configured" and never draws

@@ -12,6 +12,20 @@ Reviewed on 2026-12-13 against the [owner decision register](../../../mobile_fro
 | [Implemented database R1–R7](../../database/erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-11_R7-dispatch-external.drawio) | Historical | The catalog before the Captain number: 236 columns, 25 UNIQUE, 67 CHECK. |
 | [Implemented database R1–R6](../../database/erd/SHAHM_DATABASE_IMPLEMENTED_R6_05195c3.drawio) | Historical | The catalog before Slice C: 29 tables, 202 columns, 53 FKs, 22 UNIQUE and 51 CHECK. |
 
+## Address of a tapped point, D-A124 (2026-12-13)
+
+- **Class Diagram:** **Implemented backend architecture** has a new `Locations` box. **Admin external delivery · live web screen** shows the endpoint, the Google adapter and the Web parts. **External captain request** and the web boundary name the lookup on both screens.
+- **History:** the design snapshot before R7 keeps the old browser lookup.
+- **ERD:** unchanged. Nothing is stored; branch points stay in `accounts.merchant_pickup_locations`.
+- Structure checked (XML). Not opened in draw.io. [Task](../../changes/2026-12-13-point-address-lookup.md).
+
+## External navigation, D-A123 (2026-12-13)
+
+- **Class Diagram:** the Captain box on **Orders → Dispatch → Captain** shows external Google Maps navigation. The web boundary names the refused-key fallback.
+- **History:** `PickupRouteDto`, `GetPickupRouteHandler` and `GoogleMapsFlutterSdk` appear only on R4.1 archive pages. They were never built and D-A123 supersedes them.
+- **ERD:** unchanged. The pickup, order and location tables are reused.
+- Structure checked (XML). Not opened in draw.io. [Task](../../changes/2026-12-13-google-maps-audit-and-navigation.md).
+
 ## Captain number, R8 (2026-12-13)
 
 - **ERD:** the catalog and constraint pages come from a database migrated to R8. The only difference from R7 is `accounts.captains.captain_number` with its check and unique index. The Captains page shows when a number is issued.

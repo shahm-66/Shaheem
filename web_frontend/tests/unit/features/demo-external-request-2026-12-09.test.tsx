@@ -10,7 +10,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 vi.mock('@/app/maps', () => ({
   googleMapsConfigured: false,
   loadGoogleMaps: () => Promise.reject(new Error('no key')),
-  reverseGeocode: async () => null,
+  onGoogleMapsRefused: () => () => {},
   createGooglePlaceSearch: () => async () => [],
 }));
 // The OSM map is replaced by a button that "taps" a point, so the flow runs in jsdom.

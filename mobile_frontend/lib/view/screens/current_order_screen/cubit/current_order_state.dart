@@ -98,54 +98,34 @@ final class CurrentOrderFailure extends CurrentOrderState {
 
 /// The server reported an active order.
 ///
-/// Whether the order exists and whether its pickup point can be mapped are
+/// Whether the order exists and whether its pickup point is usable are
 /// two separate facts: [pickup] says which. The stage is always
 /// `order.status` as the server reported it.
 final class CurrentOrderActive extends CurrentOrderState {
-  const CurrentOrderActive({
-    required this.order,
-    this.pickup,
-    this.captainLocation,
-    this.route,
-    this.command,
-  });
+  const CurrentOrderActive({required this.order, this.pickup, this.command});
 
   final ActiveOrder order;
 
-  /// The merchant's valid coordinates (the map's destination), or null.
+  /// The merchant's valid coordinates (the navigation target), or null.
   /// Never a default or guessed point.
   final GeoPoint? pickup;
-
-  /// The captain's own position, read only on the pickup leg with a map:
-  /// null while being read (or not needed), then the outcome.
-  final CaptainLocationResult? captainLocation;
-
-  /// The driving route to the merchant (pickup leg only): null while not
-  /// read, then the routing source's outcome.
-  final PickupRouteResult? route;
 
   /// The latest command's feedback for this order, if any.
   final OrderCommandFeedback? command;
 
-  /// Whether a map may be shown for this order (pickup leg only).
-  bool get canShowMap => pickup != null && order.leg == ActiveOrderLeg.pickup;
+  /// Whether Google Maps can be opened for this order (pickup leg only).
+  bool get canNavigateToPickup =>
+      pickup != null && order.leg == ActiveOrderLeg.pickup;
 
   /// Whether a command is being sent.
   bool get isSending => command?.sending ?? false;
 
-  CurrentOrderActive copyWith({
-    CaptainLocationResult? Function()? captainLocation,
-    PickupRouteResult? Function()? route,
-    OrderCommandFeedback? Function()? command,
-  }) => CurrentOrderActive(
-    order: order,
-    pickup: pickup,
-    captainLocation: captainLocation == null
-        ? this.captainLocation
-        : captainLocation(),
-    route: route == null ? this.route : route(),
-    command: command == null ? this.command : command(),
-  );
+  CurrentOrderActive copyWith({OrderCommandFeedback? Function()? command}) =>
+      CurrentOrderActive(
+        order: order,
+        pickup: pickup,
+        command: command == null ? this.command : command(),
+      );
 
   @override
   bool get hasActiveOrder => true;

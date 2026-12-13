@@ -66,7 +66,7 @@
 - **No auto-cancel:** GPS loss or failure excludes the Captain from new offers but **never cancels an active delivery**.
 - **Permissions** are requested when going Available, not at startup.
 - **Storage:** only the **latest valid sample** per Captain (`tracking.captain_latest_locations`). No per-second archive (D-A98).
-- **Routing:** Google Routes (DRIVE, traffic-unaware) computes only the Merchant pickup leg (D-A62). Bill by actual pickup-route calls, not GPS samples ([cost sensitivity](../../backend/shahm/docs/04_ARCHITECTURE_RESEARCH_AND_OPERATIONS.md#capacity-hypotheses-and-cost-reconciliation), historical 2026-12 prices).
+- **Routing:** none. D-A123 (2026-12-13) replaced the in-app route and travel time with a button that opens Google Maps. Historical: Google Routes computed only the Merchant pickup leg (D-A62); bill by actual pickup-route calls, not GPS samples ([cost sensitivity](../../backend/shahm/docs/04_ARCHITECTURE_RESEARCH_AND_OPERATIONS.md#capacity-hypotheses-and-cost-reconciliation), historical 2026-12 prices).
 
 ## Tracking privacy and revocation (approved: D-A96)
 

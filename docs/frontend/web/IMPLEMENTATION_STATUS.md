@@ -1,5 +1,9 @@
 # Web implementation status (2026-12-13)
 
+**Address of a tapped point (D-A124, 2026-12-13).** Both Admin map pickers ask the SHAHM API instead of the browser geocoder. Quick taps make one request, and a failure keeps the point with a retry. Checked with the real Demo Key. `npm run coverage` → **1259 passed**, 5 skipped. [Task](../../changes/2026-12-13-point-address-lookup.md).
+
+**Refused Google key (2026-12-13).** Google reports a refused key after the map loads. The Merchant picker now switches to OpenStreetMap and the external request says the map is unavailable. A valid key was [checked later](../../changes/2026-12-13-point-address-lookup.md). **1214 passed**, 5 skipped. [Task](../../changes/2026-12-13-google-maps-audit-and-navigation.md).
+
 **Captain number, status order and Merchant alignment (D-A120–D-A122, 2026-12-13).** «رقم الكابتن» comes first in the live and demo lists and is searchable. Operational status comes before account status. Create and rename explain when they are unavailable. Password fields have no insertion button. `npm run coverage` → **1209 passed, 0 failed, 5 skipped** (the opt-in live tests). Needs an API with R8. [Task](../../changes/2026-12-13-admin-merchant-captain-number-password-ui.md).
 
 **Captain and Merchant lists by name (D-A119, 2026-12-13).** The server sorts them; no Web behaviour changed. `npm run coverage` → **1200 passed**, 5 skipped. [Task](../../changes/2026-12-13-directory-name-order.md).

@@ -2,6 +2,38 @@
 
 Record actual runs only, with the date, the command and the result. Planned checks are labelled as planned.
 
+## 2026-12-13 — Point address lookup
+
+[Task record](../changes/2026-12-13-point-address-lookup.md#6-checks). Disposable PostGIS, synthetic Admin, public points, Debug services untouched.
+
+| Check | Command / method | Result |
+|---|---|---|
+| Backend integration | `dotnet test tests/Integration --no-build`, built with `'-p:WarningsNotAsErrors="NU1902;NU1903"'` | **344 passed**. The run before it: 343 passed, 1 failed (`Bootstrap_is_concurrency_safe…`), an [existing race](../changes/2026-12-13-point-address-lookup.md#6-checks) |
+| Plain Backend build | `dotnet build` | Blocked by the existing advisories NU1902 and NU1903 |
+| Web | `npm run coverage`, `tsc --noEmit`, `vite build` into a temporary folder | **1259 passed, 5 skipped**. Coverage 96.07 / 93.34 / 96.97 / 98.24. Types and build OK |
+| Web live tests | Isolated API | **5 of 5** |
+| Real Demo Key, both screens | Headless Chrome, `http://localhost:5199` | Map, tap, address, search and retry work. One lookup for one tap and for five quick taps; none for moving, zooming or a suggestion |
+| Refused key | Made-up key, real Google | Message shown, point kept |
+| Quota exhausted, timeout | Fixtures only | Passed; **not checked with real Google** |
+| Debug launcher | `bash -n`, key parsing with sample files | OK. **Not launched** |
+
+## 2026-12-13 — Google Maps audit and external navigation
+
+[Task record](../changes/2026-12-13-google-maps-audit-and-navigation.md#6-checks). Disposable PostGIS, synthetic points, Debug services untouched.
+
+| Check | Command / method | Result |
+|---|---|---|
+| Backend integration | `dotnet test … '-p:WarningsNotAsErrors="NU1902;NU1903"'` | **315 passed** |
+| Empty pickup point | New test, run before and after the fix | Failed with 500, then passed |
+| Plain Backend build | `dotnet build` | Blocked by the existing advisories NU1902 and NU1903 |
+| Web | `npx vitest run --coverage`, `tsc --noEmit`, `vite build` into a temporary folder | **1214 passed, 5 skipped**. Coverage 95.97 / 93.16 / 96.76 / 98.19 |
+| Refused Google key | Headless Chromium, real Google, made-up key | Refused at 1.52 s, fallback at 1.53 s |
+| Flutter | `flutter analyze`, `flutter test` | Clean; **1239 passed, 2 skipped** |
+| Android | Emulator with Google Maps, real launcher | Opened Maps; "unavailable" with Maps disabled. Plain `flutter build apk` fails on compile SDK 37, also at `52c4ba0` |
+| iOS | Simulator build and run, real launcher | Scheme accepted; no Maps app on the simulator |
+| Maps Demo Key, both Web pickers | First attempt | **Blocked:** no key in `web_frontend/.env.local`. Done later, see the section above. [Outcomes](../changes/2026-12-13-google-maps-audit-and-navigation.md#demo-key-check-on-the-local-web-app) |
+| Physical phones | — | **Not run** |
+
 ## 2026-12-13 — Captain number, Merchant page alignment, password fields
 
 [Task record](../changes/2026-12-13-admin-merchant-captain-number-password-ui.md). Disposable PostGIS, synthetic data, Debug services untouched.

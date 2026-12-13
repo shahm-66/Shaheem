@@ -93,9 +93,10 @@ listed for your task before implementing anything.**
 - **Packages:** recommend one only with a reason (problem solved, why it fits,
   lighter alternatives, and `flutter pub add` command). Install only after
   approval.
-- **Declared packages:** approval is specific, not blanket. Google Maps
-  Flutter/Routes, `location`, `permission_handler` and `url_launcher`
-  (external navigation) are approved for their feature tasks (D-A57, D-A62).
+- **Declared packages:** approval is specific, not blanket. `location`,
+  `permission_handler` and `url_launcher` (external navigation) are approved
+  for their feature tasks (D-A57, D-A62). The embedded Google map and its
+  packages were removed (D-A123); don't add a map SDK back.
   `flutter_secure_storage` (^11.2.0) was added for the Captain registration
   proof because the D-A103 task required platform secure storage; it is the
   approved target for session tokens too (D-P03), not yet used for them.
@@ -169,11 +170,12 @@ state vs lifecycle/presentation effects, with Home as the example).
   recovery re-reads the server's active order on startup and foreground
   return (coalesced, session-guarded; failure ≠ "no order"). It never
   creates an order; the destination is the restaurant, never the customer.
-  The server decides what is active; never fake an order, coordinate or map.
+  The server decides what is active; never fake an order or coordinate.
 - **Current Order stages (D-A81, D-A89, D-A90 — 2026-12-02):** one page
-  renders the server-reported stage — pickup leg (map, Google Maps,
+  renders the server-reported stage — pickup leg (no in-app map; «فتح في خرائط Google»
+  opens the external app, D-A123;
   «وصلت للمتجر» until the server records the arrival, then «تم الاستلام»;
-  **no PIN**), `picked_up` (no map, «بدء التوصيل»), `on_the_way`
+  **no PIN**), `picked_up` («بدء التوصيل»), `on_the_way`
   («تم تسليم الطلب»). The captain has **no cancel/reject action** anywhere
   (D-A91). The customer phone is optional and never blocks a stage. The app
   never advances a stage or records an arrival itself; confirmed completion re-reads history/wallet and

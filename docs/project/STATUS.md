@@ -1,5 +1,9 @@
 # Project status (2026-12-13)
 
+The address of a point tapped on an Admin map now comes from the SHAHM API (D-A124), checked with the real Demo Key on both screens. Relaunch Debug to use it. [Task](../changes/2026-12-13-point-address-lookup.md).
+
+The Captain app no longer contains a map: a button opens Google Maps (D-A123). Stored Google points and addresses have no retention rule yet, which **blocks real orders** (D-P65). [Task](../changes/2026-12-13-google-maps-audit-and-navigation.md).
+
 Every live table now loads ten rows per page from the server (D-A119, [task](../changes/2026-12-13-server-table-pagination.md)). Admin pages also ask the server only for what they show ([task](../changes/2026-12-13-api-efficiency-reads.md)). Search, quotes and sign-in renewal were tightened in an [earlier task](../changes/2026-12-13-query-search-and-sessions.md). Captain and Merchant lists are sorted by name ([task](../changes/2026-12-13-directory-name-order.md)). Captains now have a permanent number, `KP-0001`, and the Merchant page follows the same patterns ([latest task](../changes/2026-12-13-admin-merchant-captain-number-password-ui.md)).
 
 Everything after the last commit on `merge/yousef-omar` is uncommitted. Slice C and R7 are local/test only. Nothing is deployed, and no field trial has run. Per-surface detail: [2026-12-13 record](../changes/2026-12-13-password-review-docs-and-diagrams.md#status-by-surface).

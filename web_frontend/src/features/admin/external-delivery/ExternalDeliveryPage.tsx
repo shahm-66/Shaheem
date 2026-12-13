@@ -186,6 +186,9 @@ export default function ExternalDeliveryPage() {
                   ? { ...current, destination: { ...current.destination, address } } : current);
               }}
               onBuilding={(buildingDetails) => update({ buildingDetails })}
+              addressLookup={backend.pointAddress}
+              branchId={merchantId}
+              locked={locked}
             />
             <FormSection title="مراجعة منطقة التوصيل">
               {!eligible ? <p className="text-sm text-ink-muted">اختر تاجراً له موقع استلام متاح.</p> :

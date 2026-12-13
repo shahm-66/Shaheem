@@ -13,7 +13,6 @@ const maps = vi.hoisted(() => ({ enabled: false }));
 vi.mock('@/app/maps', () => ({
   get googleMapsConfigured() { return maps.enabled; },
   createGooglePlaceSearch: () => async () => [],
-  reverseGeocode: async () => 'عنوان اختباري',
 }));
 vi.mock('@/features/admin/external-delivery/GoogleDestinationMap', () => ({
   GoogleDestinationMap: ({ onChange }: { onChange: (p: { lat: number; lng: number }) => void }) => (
@@ -65,6 +64,7 @@ function start(account = ADMIN_USER, initial = path, script: Script = {}) {
   setBackendForTests(wiring({
     client,
     adminMerchants: { ...unusedAdminMerchants, directory, orderableAreas, externalQuote, createExternalOrder },
+    pointAddress: { lookup: vi.fn(async () => ({ ok: true as const, address: 'عنوان اختباري' })) },
     // The live dashboard (entry-point test) reads the pending registrations count.
     registrations: { pendingCount: vi.fn(async () => ok(0)), listPending: vi.fn(async () => ok(tablePage<never>([]))), decide: vi.fn() },
   }));
@@ -79,6 +79,7 @@ async function fillValidForm(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: 'اختيار نقطة اختبار' }));
   await user.click(await screen.findByRole('radio', { name: 'عبدون' }));
   await screen.findByText(/محجوزة حتى/);
+  await within(screen.getByLabelText('الموقع المحدد للعميل')).findByText('عنوان اختباري');
   await user.click(screen.getByRole('checkbox'));
 }
 

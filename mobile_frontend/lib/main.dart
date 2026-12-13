@@ -33,7 +33,6 @@ import 'package:mobile_frontend/data/storage/registration_credential_store.dart'
 import 'package:mobile_frontend/data/repositories/availability_permission_gateway_placeholder.dart';
 import 'package:mobile_frontend/data/repositories/captain_account_repository_placeholder.dart';
 import 'package:mobile_frontend/data/repositories/captain_availability_repository_placeholder.dart';
-import 'package:mobile_frontend/data/repositories/captain_location_repository_placeholder.dart';
 import 'package:mobile_frontend/data/repositories/order_offer_repository_placeholder.dart';
 import 'package:mobile_frontend/data/repositories/order_history_repository_placeholder.dart';
 import 'package:mobile_frontend/data/repositories/wallet_repository_placeholder.dart';
@@ -43,7 +42,6 @@ import 'package:mobile_frontend/domain/repositories/availability_permission_gate
 import 'package:mobile_frontend/domain/repositories/captain_account_repository.dart';
 import 'package:mobile_frontend/domain/repositories/captain_availability_repository.dart';
 import 'package:mobile_frontend/domain/repositories/captain_registration_repository.dart';
-import 'package:mobile_frontend/domain/repositories/captain_location_repository.dart';
 import 'package:mobile_frontend/domain/repositories/order_offer_repository.dart';
 import 'package:mobile_frontend/domain/repositories/order_history_repository.dart';
 import 'package:mobile_frontend/domain/repositories/wallet_repository.dart';
@@ -52,7 +50,6 @@ import 'package:mobile_frontend/domain/use_cases/captain_availability.dart';
 import 'package:mobile_frontend/domain/use_cases/captain_registration.dart';
 import 'package:mobile_frontend/domain/use_cases/check_auth_status.dart';
 import 'package:mobile_frontend/domain/use_cases/get_active_order.dart';
-import 'package:mobile_frontend/domain/use_cases/get_captain_location.dart';
 import 'package:mobile_frontend/domain/use_cases/get_current_user.dart';
 import 'package:mobile_frontend/domain/use_cases/get_declined_offers.dart';
 import 'package:mobile_frontend/domain/use_cases/get_wallet.dart';
@@ -62,13 +59,9 @@ import 'package:mobile_frontend/domain/use_cases/sign_out.dart';
 import 'package:mobile_frontend/helper/network/internet_connection_service.dart';
 import 'package:mobile_frontend/helper/translation/generated/app_localizations.dart';
 import 'package:mobile_frontend/data/repositories/order_workflow_repository_placeholder.dart';
-import 'package:mobile_frontend/data/repositories/pickup_route_repository_placeholder.dart';
 import 'package:mobile_frontend/domain/repositories/order_workflow_repository.dart';
-import 'package:mobile_frontend/domain/repositories/pickup_route_repository.dart';
 import 'package:mobile_frontend/domain/use_cases/get_completed_deliveries.dart';
-import 'package:mobile_frontend/domain/use_cases/get_pickup_route.dart';
 import 'package:mobile_frontend/domain/use_cases/order_workflow.dart';
-import 'package:mobile_frontend/view/screens/current_order_screen/widget/google_pickup_map.dart';
 import 'package:mobile_frontend/theme/app_theme.dart';
 import 'package:mobile_frontend/util/responsive/app_breakpoints.dart';
 import 'package:mobile_frontend/util/routes/debug_shell_preview.dart';
@@ -81,7 +74,6 @@ import 'package:mobile_frontend/view/app_state/locale/app_locale_cubit.dart';
 import 'package:mobile_frontend/view/app_state/registration/pending_registration_cubit.dart';
 import 'package:mobile_frontend/view/app_state/session/app_session_cubit.dart';
 import 'package:mobile_frontend/view/screens/current_order_screen/cubit/current_order_cubit.dart';
-import 'package:mobile_frontend/view/screens/current_order_screen/widget/pickup_map.dart';
 import 'package:mobile_frontend/view/screens/splash_screen/cubit/splash_cubit.dart';
 // SHAHM_DEMO_START main-import
 import 'package:mobile_frontend/demo/demo_app.dart';
@@ -110,9 +102,6 @@ void main() {
       connectivityService: InternetConnectionCheckerPlusService(),
       authRepository:
           backend?.authRepository ?? const AuthRepositoryPlaceholder(),
-      // The Google map only when the native keys were provisioned
-      // (`--dart-define=SHAHM_GOOGLE_MAPS=true`); otherwise "unavailable".
-      pickupMapBuilder: configuredPickupMapBuilder,
       captainRegistrationRepository:
           backend?.captainRegistrationRepository ??
           const CaptainRegistrationRepositoryPlaceholder(),
@@ -125,9 +114,6 @@ void main() {
       availabilityPermissions:
           backend?.locationGateway ??
           const AvailabilityPermissionGatewayPlaceholder(),
-      captainLocationRepository:
-          backend?.locationGateway ??
-          const CaptainLocationRepositoryPlaceholder(),
       orderOfferRepository:
           backend?.orderOfferRepository ??
           const OrderOfferRepositoryPlaceholder(),
@@ -248,8 +234,6 @@ class MainApp extends StatefulWidget {
     required this.connectivityService,
     required this.authRepository,
     this.activeOrderRepository = const ActiveOrderRepositoryPlaceholder(),
-    this.captainLocationRepository =
-        const CaptainLocationRepositoryPlaceholder(),
     this.captainAvailabilityRepository =
         const CaptainAvailabilityRepositoryPlaceholder(),
     this.availabilityPermissions =
@@ -259,14 +243,12 @@ class MainApp extends StatefulWidget {
     this.orderHistoryRepository = const OrderHistoryRepositoryPlaceholder(),
     this.captainAccountRepository = const CaptainAccountRepositoryPlaceholder(),
     this.orderWorkflowRepository = const OrderWorkflowRepositoryPlaceholder(),
-    this.pickupRouteRepository = const PickupRouteRepositoryPlaceholder(),
     this.captainRegistrationRepository =
         const CaptainRegistrationRepositoryPlaceholder(),
     // SHAHM_DEMO_START main-params
     this.demoAppOverlay,
     this.demoShellBuilder,
     // SHAHM_DEMO_END main-params
-    this.pickupMapBuilder,
     this.debugShellPreview,
     this.offerAcceptPolicy = const OfferAcceptPolicy(),
   });
@@ -284,10 +266,6 @@ class MainApp extends StatefulWidget {
   /// which reports "backend not configured" (no orders backend exists yet),
   /// so production startup/resume recovery finds no real order yet.
   final ActiveOrderRepository activeOrderRepository;
-
-  /// Source of the device location. Defaults to the placeholder, which
-  /// reports "not configured" and requests no permission.
-  final CaptainLocationRepository captainLocationRepository;
 
   /// The captain's availability on the backend. Defaults to the
   /// placeholder, which reports "backend not configured": nobody can be
@@ -326,10 +304,6 @@ class MainApp extends StatefulWidget {
   /// not configured": no command is sent and no stage ever advances.
   final OrderWorkflowRepository orderWorkflowRepository;
 
-  /// The captain → merchant driving route (Google Routes, D-A62). Defaults
-  /// to the placeholder ("not configured": no route, no straight line).
-  final PickupRouteRepository pickupRouteRepository;
-
   /// Captain self-registration and its waiting-screen status (D-A103).
   /// Defaults to the placeholder ("not configured"): no request is sent and
   /// no outstanding request is resumed.
@@ -341,10 +315,6 @@ class MainApp extends StatefulWidget {
   /// Debug demo only (Task 37): wraps the main shell's content.
   final TransitionBuilder? demoShellBuilder;
   // SHAHM_DEMO_END main-fields
-
-  /// In-app map for an active order's pickup. Null until a maps provider is
-  /// approved and configured; the screen then says the map is unavailable.
-  final PickupMapBuilder? pickupMapBuilder;
 
   // TODO(debug-preview): remove with DebugShellPreview.
   /// TEMPORARY debug-only preview switch. Left null in the app (the router
@@ -398,13 +368,11 @@ class _MainAppState extends State<MainApp> {
     );
     _currentOrderCubit = CurrentOrderCubit(
       GetActiveOrder(widget.activeOrderRepository),
-      GetCaptainLocation(widget.captainLocationRepository),
       arriveAtPickup: ArriveAtPickup(widget.orderWorkflowRepository),
       confirmPickup: ConfirmPickup(widget.orderWorkflowRepository),
       startDelivery: StartDelivery(widget.orderWorkflowRepository),
       completeDelivery: CompleteDelivery(widget.orderWorkflowRepository),
       getOrderOutcome: GetOrderOutcome(widget.orderWorkflowRepository),
-      getPickupRoute: GetPickupRoute(widget.pickupRouteRepository),
     );
     // Startup / sign-in: resolve the active order before the post-sign-in
     // destination is chosen (the redirect waits for it). Sign-out: drop
@@ -457,7 +425,6 @@ class _MainAppState extends State<MainApp> {
       clearCaptainRegistration: ClearCaptainRegistration(
         widget.captainRegistrationRepository,
       ),
-      pickupMapBuilder: widget.pickupMapBuilder,
       offerAcceptPolicy: widget.offerAcceptPolicy,
       // SHAHM_DEMO_START main-router
       demoShellBuilder: widget.demoShellBuilder,

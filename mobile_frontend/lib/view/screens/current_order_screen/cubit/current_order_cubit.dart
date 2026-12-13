@@ -8,8 +8,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:mobile_frontend/domain/entities/active_order.dart';
 import 'package:mobile_frontend/domain/entities/order_workflow.dart';
 import 'package:mobile_frontend/domain/use_cases/get_active_order.dart';
-import 'package:mobile_frontend/domain/use_cases/get_captain_location.dart';
-import 'package:mobile_frontend/domain/use_cases/get_pickup_route.dart';
 import 'package:mobile_frontend/domain/use_cases/order_workflow.dart';
 
 part 'current_order_state.dart';
@@ -17,9 +15,8 @@ part 'current_order_state.dart';
 /// The single owner of the captain's authoritative active order (D-A73)
 /// and of its stage commands (D-A81).
 ///
-/// **Reads.** It looks the active order up and, on the pickup leg with
-/// usable merchant coordinates, the captain's position and the driving
-/// route for the pickup map. "No active order" ([CurrentOrderEmpty]), "no
+/// **Reads.** It looks the active order up and nothing else: the captain's
+/// position and a route are not read here (D-A123). "No active order" ([CurrentOrderEmpty]), "no
 /// backend" ([CurrentOrderNotConfigured]) and a real failure
 /// ([CurrentOrderFailure]) are never confused. A re-read of an order that
 /// is already shown keeps it on screen (no loading flash) and keeps the
@@ -46,19 +43,16 @@ part 'current_order_state.dart';
 /// lookup runs causes exactly one fresh follow-up lookup.
 class CurrentOrderCubit extends Cubit<CurrentOrderState> {
   CurrentOrderCubit(
-    this._getActiveOrder,
-    this._getCaptainLocation, {
+    this._getActiveOrder, {
     this._arriveAtPickup,
     this._confirmPickup,
     this._startDelivery,
     this._completeDelivery,
     this._getOrderOutcome,
-    this._getPickupRoute,
     this._operationKey = secureOperationKey,
   }) : super(const CurrentOrderInitial());
 
   final GetActiveOrder _getActiveOrder;
-  final GetCaptainLocation _getCaptainLocation;
 
   // Null when not wired (tests of reads only): commands then report "not
   // configured" and send nothing.
@@ -67,7 +61,6 @@ class CurrentOrderCubit extends Cubit<CurrentOrderState> {
   final StartDelivery? _startDelivery;
   final CompleteDelivery? _completeDelivery;
   final GetOrderOutcome? _getOrderOutcome;
-  final GetPickupRoute? _getPickupRoute;
   final OperationKeyFactory _operationKey;
 
   /// Identifies the latest lookup, so late answers to older work are
@@ -149,8 +142,7 @@ class CurrentOrderCubit extends Cubit<CurrentOrderState> {
 
     switch (result) {
       case ActiveOrderFound(:final order):
-        _showOrder(order, generation);
-        if (_shouldLocate(order)) await _locateCaptain(generation);
+        _showOrder(order);
       case ActiveOrderNone():
         // While a command for the shown order is in flight, "no active
         // order" cannot tell delivered from cancelled or reassigned: the
@@ -174,7 +166,7 @@ class CurrentOrderCubit extends Cubit<CurrentOrderState> {
 
   /// Shows [order] as the authoritative active order, keeping what is
   /// still valid from the previous state of the same order.
-  void _showOrder(ActiveOrder order, int generation) {
+  void _showOrder(ActiveOrder order) {
     final previous = state;
     final same =
         previous is CurrentOrderActive &&
@@ -183,64 +175,13 @@ class CurrentOrderCubit extends Cubit<CurrentOrderState> {
     final sameStage = same && previous.order.status == order.status;
     final retry = _retryKey;
     if (retry != null && retry.orderId != order.orderId) _retryKey = null;
-    final pickup = order.mappablePickup;
-    final keepMap = sameStage && order.leg == ActiveOrderLeg.pickup;
     emit(
       CurrentOrderActive(
         order: order,
-        pickup: pickup,
-        captainLocation: keepMap ? previous.captainLocation : null,
-        route: keepMap ? previous.route : null,
+        pickup: order.usablePickup,
         command: sameStage ? previous.command : null,
       ),
     );
-  }
-
-  /// The captain's position (and route) only matter on the pickup leg with
-  /// a mappable merchant.
-  bool _shouldLocate(ActiveOrder order) =>
-      order.leg == ActiveOrderLeg.pickup && order.mappablePickup != null;
-
-  /// Reads the captain's position again after a failure, on the user's
-  /// request only.
-  Future<void> retryLocation() async {
-    final current = state;
-    if (current is! CurrentOrderActive ||
-        !current.canShowMap ||
-        current.captainLocation == null) {
-      return;
-    }
-    emit(current.copyWith(captainLocation: () => null, route: () => null));
-    await _locateCaptain(_generation);
-  }
-
-  /// Location is requested only once an active order's pickup map is shown,
-  /// never at app start. A found position is followed by one route read.
-  Future<void> _locateCaptain(int generation) async {
-    final result = await _getCaptainLocation();
-    final current = state;
-    if (isClosed ||
-        generation != _generation ||
-        current is! CurrentOrderActive ||
-        !current.canShowMap) {
-      return;
-    }
-    emit(current.copyWith(captainLocation: () => result, route: () => null));
-    if (result is! CaptainLocationFound) return;
-
-    final getRoute = _getPickupRoute;
-    final route = getRoute == null
-        ? const PickupRouteNotConfigured()
-        : await getRoute(origin: result.location, destination: current.pickup!);
-    final latest = state;
-    if (isClosed ||
-        generation != _generation ||
-        latest is! CurrentOrderActive ||
-        latest.order.orderId != current.order.orderId ||
-        !latest.canShowMap) {
-      return;
-    }
-    emit(latest.copyWith(route: () => route));
   }
 
   // ------------------------------------------------------------- commands
@@ -400,9 +341,8 @@ class CurrentOrderCubit extends Cubit<CurrentOrderState> {
 
   /// Shows the order the server returned after a confirmed command.
   void _showConfirmed(ActiveOrder order) {
-    final generation = ++_generation; // older lookups are now stale
-    emit(CurrentOrderActive(order: order, pickup: order.mappablePickup));
-    if (_shouldLocate(order)) unawaited(_locateCaptain(generation));
+    _generation++; // older lookups are now stale
+    emit(CurrentOrderActive(order: order, pickup: order.usablePickup));
   }
 
   /// Completes the delivery after a confirmed start (D-A81). On the

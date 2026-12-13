@@ -16,7 +16,7 @@ The app calls the API only when it is built with `--dart-define=SHAHM_API_BASE_U
 | Account deletion | UI only | No route (D-P39) |
 | Scheduled commitments | Not implemented (F-3) | Not built |
 | Push, SignalR, background GPS | Not implemented | Not built |
-| Map | Adapter ready. Needs a native key and `SHAHM_GOOGLE_MAPS=true`. Never rendered with a key | No Routes integration |
+| Navigation to the merchant | Real. A button opens the Google Maps app; no map in the app and no key (D-A123). Checked on an Android emulator; not on a physical phone | Point comes with the active order |
 
 **Passwords (D-P53, D-A118):** registration applies the new-password rules, sign-in does not. The origin must be `https` outside loopback and `10.0.2.2`. The required symbol is `_` since 2026-12-13; the app has no button that inserts a symbol (D-A122). Sign-in uses the normal text keyboard, so older passwords with «ـ» can be typed or pasted. Keyboard availability was checked on an iOS simulator only ([task](../../changes/2026-12-13-admin-merchant-captain-number-password-ui.md#1-password-fields-d-a122)).
 

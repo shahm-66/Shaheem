@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MapPin } from 'lucide-react';
-import { createGooglePlaceSearch, googleMapsConfigured, reverseGeocode } from '@/app/maps';
+import { createGooglePlaceSearch, googleMapsConfigured } from '@/app/maps';
+import { pointKey, type PointAddressPort } from '@/application/pointAddress';
 import type { LatLng } from '@/domain/types';
 import { LocationSearchField } from '@/features/merchant/location/LocationSearchField';
 import { LocationPicker } from '../LocationPicker';
+import { PointAddressStatus } from '../point-address/PointAddressStatus';
+import { usePointAddress } from '../point-address/usePointAddress';
 import { GooglePickupMap } from './GooglePickupMap';
 
 /**
@@ -12,7 +15,8 @@ import { GooglePickupMap } from './GooglePickupMap';
  * create/edit (`LivePickupFields`) and the demo merchant form (`MerchantLocationFields`).
  *
  * - With a Google key (`VITE_GOOGLE_MAPS_API_KEY`): Google Maps + Places search; a tapped point also
- *   gets its Google address (reverse geocoding; a failure keeps the point).
+ *   gets its address from the SHAHM server (`addressLookup`, D-A124; a failure keeps the point). A
+ *   search result already has its own name and asks for nothing.
  * - Without a key, or when Google fails to load: the OpenStreetMap map and Photon search, labelled
  *   as such (never presented as Google).
  *
@@ -49,6 +53,7 @@ export function PickupPointPicker({
   resetKey,
   labels = PICKUP_LABELS,
   onAddress,
+  addressLookup,
 }: {
   value: LatLng | null;
   onChange: (p: LatLng) => void;
@@ -64,54 +69,67 @@ export function PickupPointPicker({
   labels?: PointLabels;
   /** Receives the known place name / Google address of the chosen point (null when unknown). */
   onAddress?: (address: string | null) => void;
+  /** The server's address lookup for a tapped point. Without it (demo portal) no address is asked for. */
+  addressLookup?: PointAddressPort;
 }) {
-  const [placeName, setPlaceName] = useState<string | null>(null);
-  const [geocodeFailed, setGeocodeFailed] = useState(false);
+  /** The chosen search result's name; a tapped point's address lives in `address.state`. */
+  const [searchName, setSearchName] = useState<string | null>(null);
+  const address = usePointAddress(addressLookup);
+  const placeName = searchName ?? (address.state.status === 'found' ? address.state.address : null);
   const [googleFailed, setGoogleFailed] = useState(false);
   const googleActive = googleMapsConfigured && !googleFailed;
   // One searcher per mount: `usePlaceSearch` restarts when the searcher's identity changes.
   const googleSearch = useMemo(() => (googleActive ? createGooglePlaceSearch() : undefined), [googleActive]);
-  const lastTap = useRef<LatLng | null>(null);
+  const { cancel, reset } = address;
+  // A new key drops a suggestion whose point is still being read, so it cannot replace a newer choice.
+  const [searchRun, setSearchRun] = useState(0);
   const onGoogleFail = useCallback(() => {
-    lastTap.current = null;
+    cancel(); // a Google address is not shown beside the OpenStreetMap map
     setGoogleFailed(true);
-  }, []);
+  }, [cancel]);
 
   useEffect(() => {
-    lastTap.current = null;
-    setPlaceName(null);
-    setGeocodeFailed(false);
-  }, [resetKey]);
+    reset();
+    setSearchName(null);
+    setSearchRun((n) => n + 1);
+  }, [resetKey, reset]);
+
+  // The form cleared or replaced the point itself, so the known name belongs to another point.
+  const chosen = useRef<string | null>(value && pointKey(value));
+  const key = value && pointKey(value);
+  useEffect(() => {
+    if (key === chosen.current) return;
+    chosen.current = key;
+    cancel();
+    setSearchName(null);
+    setSearchRun((n) => n + 1);
+  }, [key, cancel]);
 
   const report = useRef(onAddress);
   report.current = onAddress;
   useEffect(() => { report.current?.(placeName); }, [placeName]);
 
-  /** A tap chooses the point at once; the Google address follows when available. */
+  /** A tap chooses the point at once; its address follows when available. */
   const tapped = (p: LatLng) => {
-    setPlaceName(null);
-    setGeocodeFailed(false);
+    setSearchName(null);
+    setSearchRun((n) => n + 1);
+    chosen.current = pointKey(p);
     onChange(p);
-    if (!googleActive) return;
-    lastTap.current = p;
-    void reverseGeocode(p).then((address) => {
-      if (lastTap.current !== p) return; // a newer choice won
-      if (address) setPlaceName(address);
-      else setGeocodeFailed(true);
-    });
+    if (googleActive) address.tapped(p);
   };
 
   return (
     <>
       <LocationSearchField
+        key={searchRun}
         label={labels.search}
         placeholder={labels.search}
         bounded={false}
         searcher={googleSearch}
         onSelect={(p) => {
-          lastTap.current = null;
-          setGeocodeFailed(false);
-          setPlaceName([p.name, p.context].filter(Boolean).join('، '));
+          cancel();
+          chosen.current = pointKey(p.position);
+          setSearchName([p.name, p.context].filter(Boolean).join('، '));
           onChange(p.position);
         }}
       />
@@ -126,12 +144,13 @@ export function PickupPointPicker({
         </>
       )}
       {value && (
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-cream px-3 py-2 text-sm" aria-live="polite">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-cream px-3 py-2 text-sm" aria-live="polite">
           <MapPin className="h-4 w-4 shrink-0 text-primary" aria-hidden />
           <span>الموقع المحدد: <b>{placeName ?? fallbackName}</b></span>
           <span dir="ltr" className="text-xs text-ink-muted">{value.lat.toFixed(5)}, {value.lng.toFixed(5)}</span>
-          {geocodeFailed && <span className="basis-full text-xs text-ink-muted">تعذّر جلب العنوان من Google؛ الإحداثيات محفوظة ويمكنك المتابعة.</span>}
-        </p>
+          {searchName && <span className="basis-full text-xs text-ink-muted">العنوان من نتيجة البحث المختارة.</span>}
+          <PointAddressStatus state={address.state} onRetry={address.retry} />
+        </div>
       )}
     </>
   );

@@ -248,8 +248,8 @@ Admin can explicitly close a WhatsApp request.
 - Admin sets/repairs the merchant's pickup map pin. Merchant cannot create
   an order if pickup coordinates are invalid or outside the enabled service
   area. If coordinates become invalid for an **already-active** order, keep
-  the order visible, show an explicit location error, and disable only the
-  pickup map rather than substituting fake coordinates.
+  the order visible, show an explicit location error, and disable only
+  external navigation rather than substituting fake coordinates.
 - Customer location is an **area**, never a GPS point or route.
 
 ### 3.6 GPS, maps and push
@@ -266,10 +266,10 @@ Admin can explicitly close a WhatsApp request.
 - `location` + `permission_handler` behind `LocationRepository`, so the
   provider remains swappable. Android foreground service notification and
   proper iOS background mode/configuration are required.
-- Google Maps in Flutter shows **captain → merchant pickup** only; Google
-  Routes API Essentials DRIVE supplies road distance/ETA (without live
-  traffic). Provide a separate **Open in Google Maps** native-navigation
-  action for heading to pickup. Never draw a route to the customer.
+- **No map in the Captain app (D-A123, 2026-12-13).** An **Open in Google
+  Maps** button opens the external app with driving directions to the
+  merchant. No route, distance or ETA in the app, and no navigation to the
+  customer.
 - FCM (plus APNs on iOS) transports **operational order alerts** (D-A72).
   A push is only a hint to re-read the authoritative offer/order from the
   backend. New-offer push shows pickup area, destination area and delivery
@@ -343,7 +343,7 @@ Admin can explicitly close a WhatsApp request.
 - Device display name: Android/iOS **«شهم»**; web title **«SHAHM | شهم»**;
   internal package identifiers need not be renamed.
 
-### 3.9 Current Order and pickup map
+### 3.9 Current Order and pickup navigation
 
 - `GET` from Backend returns the **one** current active delivery or no active
   delivery. The client never infers an order from stale push/local state.
@@ -351,17 +351,17 @@ Admin can explicitly close a WhatsApp request.
 - The active response includes authoritative order id/status, merchant name,
   pickup coordinates, optional pickup instructions and relevant stage actions.
   Scheduled future commitments appear separately until activated for delivery.
-- Render merchant pickup map as soon as an active delivery is assigned/
+- Offer Open in Google Maps as soon as an active delivery is assigned/
   accepted. Missing/invalid pickup coordinates do **not** hide an active
-  order, only disable the map and show an explicit explanation.
+  order, only disable that button and show an explicit explanation.
 - **No pickup PIN (D-A89, 2026-12-02).** The former order PIN, attempts and
   regeneration rules are superseded. «وصلت للمتجر» (D-A90) is a separate,
   server-confirmed step before «تم الاستلام»; no GPS proximity check.
 - A separate **Start Delivery** action advances `picked_up` → `on_the_way`.
   No call is required or recorded. Captain alone marks delivered when permitted.
-- Google Maps and Routes API DRIVE route **only to merchant**; separate
-  native Google Maps navigation action is available on pickup leg.
-- **Screen sequence (D-A81, D-A90):** pickup leg (merchant, map, Open in
+- External Google Maps navigation goes **only to the merchant**, on the
+  pickup leg (D-A123).
+- **Screen sequence (D-A81, D-A90):** pickup leg (merchant, Open in
   Google Maps, «وصلت للمتجر», then «تم الاستلام» — no PIN) → after confirmed pickup the delivery view
   **without a map** (Order details: optional name/phone/delivery notes,
   required destination area and full fee, D-A83) with
@@ -444,8 +444,8 @@ An Admin can create an immediate order on behalf of one registered Merchant bran
 
 ### 3.12 Vehicles and routing
 
-- Deliveries use **cars only**. Google Maps pickup map and Google Routes API
-  Essentials DRIVE estimate merchant-road distance/ETA without live traffic.
+- Deliveries use **cars only**. The app computes no
+  route or ETA; the Google Maps app does (D-A123).
 - No customer coordinates, street-level destination, or turn-by-turn in-app
   navigation to customers. Native Google Maps is available only as a
   separate action **to merchant pickup**.

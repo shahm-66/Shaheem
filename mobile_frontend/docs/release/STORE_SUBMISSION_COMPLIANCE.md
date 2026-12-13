@@ -23,6 +23,12 @@ Google Play. Created by Task 14 (documentation only).
 
 ---
 
+> **Update 2026-12-13 (D-A123) — source changes, not store verification:**
+> the Google Maps SDK, its keys and the embedded map are removed, so the
+> Maps key, Routes and attribution points below no longer apply. The
+> `google.navigation` and `comgooglemaps` declarations and the location
+> permissions stay. The Google Play account belongs to the client.
+
 > **Update 2026-11-22 (D-A81, Current Order workflow) — source changes,
 > not store verification:**
 > - Google Maps SDK keys: Android `com.google.android.geo.API_KEY` =

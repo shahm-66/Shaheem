@@ -82,6 +82,7 @@ public sealed class AuthorizationMatrixTests(ShahmApiFactory factory) : IClassFi
         ["GET /admin/merchants/{merchantId}/pricing/copy-history/directory"] = ShahmRoles.Admin,
         ["POST /admin/merchants/{merchantId}/delivery-quotes"] = ShahmRoles.Admin,
         ["POST /admin/orders/external"] = ShahmRoles.Admin,
+        ["POST /admin/point-address-lookups"] = ShahmRoles.Admin,
         ["GET /admin/orders"] = ShahmRoles.Admin,
         ["GET /admin/orders/directory"] = ShahmRoles.Admin,
         ["GET /admin/orders/{orderRef}/offer-candidates"] = ShahmRoles.Admin,

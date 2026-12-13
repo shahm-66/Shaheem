@@ -355,13 +355,14 @@ OpenAPI contract and scheduled-activation read model remain implementation
 specification work.
 
 - Show the current active order even when its merchant pickup coordinates
-  are absent/invalid. Only the map is disabled, with a clear error.
+  are absent/invalid. Only «فتح في خرائط Google» is disabled, with a clear
+  error and a refresh.
 - Merchant pickup geofence is configured in Backend, and `(0,0)` is **invalid
   for SHAHM service**. Do not normalize bad coordinates to a fake location.
-- Google Maps Flutter + Google Routes API Essentials DRIVE draw the road
-  route/distance/ETA from the captain to the **merchant**, without live
-  traffic. A distinct "Open in Google Maps" action launches native Google
-  Maps for pickup navigation. There is no customer pin or customer route.
+- **No map in the app (D-A123, 2026-12-13).** «فتح في خرائط Google» opens the
+  Google Maps app with driving directions to the **merchant**. The links are
+  built in `StringApi` from validated coordinates only. There is no customer
+  navigation. Superseded: an embedded map with a Routes API route and ETA.
 - Required precise/background location and push permissions are requested
   when tapping **Available**, not at app startup. Tracking can continue in
   background as allowed; a separate Current Order GPS lookup is not a
@@ -372,10 +373,8 @@ specification work.
 
 **Boundary (2026-12-11):** with an API origin, `ActiveOrderRepository` and the
 arrival command are real. The server has no pickup, start or completion
-route yet, and `PickupRouteRepository` stays a placeholder. Without an
+route yet. Without an
 origin, all report "not configured".
-The Google map is built only with `--dart-define=SHAHM_GOOGLE_MAPS=true`
-plus provisioned native keys; no live map, route or backend was exercised.
 
 ## 8. Temporary debug-only preview (D-A40)
 

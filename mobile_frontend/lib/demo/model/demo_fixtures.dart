@@ -117,7 +117,7 @@ class DemoOfferSeed {
   final int? expiresInSeconds;
   final int? scheduledInMinutes;
 
-  /// Fictional merchant point for the demo pickup map / Google Maps action.
+  /// Fictional merchant point for the demo Google Maps action.
   final GeoPoint? pickup;
 
   /// Fictional customer phone; absent on purpose for some orders (D-A81).

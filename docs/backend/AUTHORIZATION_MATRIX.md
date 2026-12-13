@@ -70,6 +70,7 @@ R and S apply to every protected route. The tables name O and T only where they 
 | `POST …/pricing/copy/preview`, `POST …/pricing/copy`, `GET …/pricing/copy-history/directory` | Price copy | |
 | `GET …/pricing/copy-history` | None (latest ten rows) | |
 | `POST /admin/merchants/{merchantId}/delivery-quotes`, `POST /admin/orders/external` | «طلب كابتن خارجي» | A quote works only for the Admin who asked for it |
+| `POST /admin/point-address-lookups` | Address of a tapped point: Merchant pickup and external request | Limited per Admin. Other roles and invalid points never reach Google |
 | `GET /admin/orders/directory`, `GET …/{orderRef}/offer-candidates`, `POST …/{orderRef}/private-offer` | «مركز التوزيع» | Eligibility checked again under locks. Candidates carry distance and location age, never coordinates |
 | `GET /admin/orders` | None (first ten rows) | |
 
@@ -92,7 +93,7 @@ R and S apply to every protected route. The tables name O and T only where they 
 | `GET`, `PUT /captain/availability` | Availability switch | Own account |
 | `PUT /captain/location` | Foreground location | Own account and current session |
 | `GET /captain/offers`, `POST /captain/offers/{offerId}/accept` | Offers | Own offers. O |
-| `GET /captain/orders/active` | Current order | Own assignment |
+| `GET /captain/orders/active` | Current order and the pickup point for external navigation. Opening Google Maps calls no route | Own assignment |
 | `GET /captain/orders/{orderRef}` | None yet | Own assignment. O |
 | `POST /captain/orders/{orderRef}/arrival` | Arrived at the store | Own assignment. O |
 

@@ -2,7 +2,7 @@
 // `merchant-google-map-2026-12-06`, adapted to our `createGooglePlaceSearch(load)` factory).
 import { describe, expect, it, vi } from 'vitest';
 import type { LatLng } from '@/domain/types';
-import { createGooglePlaceSearch, reverseGeocode } from '@/infrastructure/maps/googlePlaces';
+import { createGooglePlaceSearch } from '@/infrastructure/maps/googlePlaces';
 
 function fakePlaces(predictions: Array<{ placeId: string; main: string; secondary?: string; location?: LatLng | null }>) {
   const fetchFields = vi.fn(async () => ({}));
@@ -46,13 +46,5 @@ describe('Google Places adapter', () => {
     const controller = new AbortController();
     controller.abort();
     await expect(createGooglePlaceSearch(async () => f.maps)('x', controller.signal, { bounded: false })).rejects.toMatchObject({ name: 'AbortError' });
-  });
-
-  it('reverse geocoding returns the address, or null on any failure', async () => {
-    const ok = { Geocoder: class { geocode = async () => ({ results: [{ formatted_address: 'عمّان' }] }); } } as unknown as typeof google.maps;
-    const broken = { Geocoder: class { geocode = async () => { throw new Error('REQUEST_DENIED'); }; } } as unknown as typeof google.maps;
-    await expect(reverseGeocode({ lat: 31.9, lng: 35.9 }, async () => ok)).resolves.toBe('عمّان');
-    await expect(reverseGeocode({ lat: 31.9, lng: 35.9 }, async () => broken)).resolves.toBeNull();
-    await expect(reverseGeocode({ lat: 31.9, lng: 35.9 }, async () => { throw new Error('no key'); })).resolves.toBeNull();
   });
 });

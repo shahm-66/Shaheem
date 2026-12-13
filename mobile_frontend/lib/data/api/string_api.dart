@@ -1,5 +1,6 @@
 // Every SHAHM API address the app uses: the build-time origin, the version
-// prefix and one named path per endpoint, grouped by feature.
+// prefix and one named path per endpoint, grouped by feature. The last group
+// holds the links that open Google Maps, which are not SHAHM endpoints.
 
 /// The single list of SHAHM API routes.
 ///
@@ -70,6 +71,36 @@ abstract final class StringApi {
   /// order's id or display number.
   static String orderArrival(String orderRef) =>
       '/captain/orders/${_segment(orderRef)}/arrival';
+
+  // External Google Maps navigation.
+  //
+  // These links open the Google Maps app on the device. They are not SHAHM
+  // endpoints: they never use [baseUrl], [apiPrefix], the API transport or
+  // the session, and they need no API key. Each one takes coordinates only,
+  // so an order, a customer or an account value cannot end up in a link.
+  // Callers pass a point that is already validated (`GeoPoint.isValid`).
+
+  /// Android: starts driving navigation to the point.
+  static Uri googleMapsAndroidNavigation({
+    required double latitude,
+    required double longitude,
+  }) => Uri.parse(
+    'google.navigation:q=${_coordinates(latitude, longitude)}&mode=d',
+  );
+
+  /// iOS: shows driving directions from the current location to the point.
+  static Uri googleMapsIosNavigation({
+    required double latitude,
+    required double longitude,
+  }) => Uri.parse(
+    'comgooglemaps://?daddr=${_coordinates(latitude, longitude)}'
+    '&directionsmode=driving',
+  );
+
+  /// `latitude,longitude`, the order Google Maps expects. Seven fixed
+  /// decimals (about 1 cm) keep very small values out of exponent notation.
+  static String _coordinates(double latitude, double longitude) =>
+      '${latitude.toStringAsFixed(7)},${longitude.toStringAsFixed(7)}';
 
   /// Encodes one dynamic path segment, so a `/`, `?` or space in a value
   /// cannot change the route.

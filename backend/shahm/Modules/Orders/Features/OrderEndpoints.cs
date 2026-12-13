@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using NetTopologySuite.Geometries;
 using Shahm.Modules.Accounts.Domain;
 using Shahm.Modules.Dispatch.Infrastructure;
 using Shahm.Modules.Identity.Domain;
@@ -62,10 +63,12 @@ public sealed record CaptainExternalDestinationDto(double Latitude, double Longi
 /// the customer for the goods (a manual reminder, D-A98 as amended); <see cref="DeliveryFeeFils"/> is
 /// shown separately. Neither involves payment processing. <see cref="PickupArrivedAt"/> is the server
 /// time of the first arrival at the pickup (Slice C2), null until then. <see cref="ExternalDestination"/> is
-/// set only for an Admin external order after pickup (R7, D-A116); otherwise null.
+/// set only for an Admin external order after pickup (R7, D-A116); otherwise null. <see cref="Pickup"/> is
+/// null when the order's stored point cannot be used; the order stays readable and the app switches
+/// navigation off (D-A123).
 /// </summary>
 public sealed record CaptainOrderDto(
-    Guid OrderId, string OrderNumber, string Status, string StoreName, OrderPickupDto Pickup, string DestinationLabel,
+    Guid OrderId, string OrderNumber, string Status, string StoreName, OrderPickupDto? Pickup, string DestinationLabel,
     string? CustomerName, string? CustomerPhone, string? DeliveryNotes, long DeliveryFeeFils, long? GoodsAmountFils, DateTimeOffset CreatedAt,
     DateTimeOffset? PickupArrivedAt, string Origin, CaptainExternalDestinationDto? ExternalDestination);
 
@@ -307,7 +310,7 @@ public static class CaptainOrderEndpoints
     /// </summary>
     public static CaptainOrderDto ToCaptainDto(Order order) => new(
         order.Id, OrderReferences.Format(order.OrderNumber), order.Status, order.MerchantNameSnapshot,
-        new OrderPickupDto(order.PickupPointSnapshot.Y, order.PickupPointSnapshot.X), order.DestinationLabelSnapshot,
+        UsablePickup(order.PickupPointSnapshot), order.DestinationLabelSnapshot,
         order.CustomerName, order.CustomerPhone, order.DeliveryNotes, order.DeliveryFeeFils, order.GoodsAmountFils, order.CreatedAt,
         order.PickupArrivedAt, order.Origin, ExternalDestinationAfterPickup(order));
 
@@ -349,7 +352,7 @@ public static class CaptainOrderEndpoints
     /// absent from records older than R7, when every order came from the Merchant portal.
     /// </summary>
     private sealed record EndedReplayFields(
-        Guid OrderId, string OrderNumber, string Status, string StoreName, OrderPickupDto Pickup, string DestinationLabel,
+        Guid OrderId, string OrderNumber, string Status, string StoreName, OrderPickupDto? Pickup, string DestinationLabel,
         long DeliveryFeeFils, DateTimeOffset CreatedAt, DateTimeOffset? PickupArrivedAt, string? Origin);
 
     /// <summary>
@@ -369,6 +372,14 @@ public static class CaptainOrderEndpoints
 
     /// <summary>The statuses after pickup in which the exact external destination is released (D-A116).</summary>
     public static readonly IReadOnlyList<string> DestinationReleaseStatuses = [OrderStatuses.PickedUp, OrderStatuses.OnTheWay];
+
+    /// <summary>
+    /// The pickup as latitude (Y) and longitude (X), or null for a legacy snapshot without a usable point:
+    /// empty, not finite, out of range or (0,0). Current pickup validation refuses such points, but the
+    /// snapshot column has no check, and an unusable point must never make the active order fail.
+    /// </summary>
+    private static OrderPickupDto? UsablePickup(Point? point) =>
+        point is { IsEmpty: false, X: >= -180 and <= 180, Y: >= -90 and <= 90 } and not { X: 0, Y: 0 } ? new OrderPickupDto(point.Y, point.X) : null;
 
     private static CaptainExternalDestinationDto? ExternalDestinationAfterPickup(Order order) =>
         order is { Origin: OrderOrigins.AdminExternal, DestinationPoint: { } point } && DestinationReleaseStatuses.Contains(order.Status)

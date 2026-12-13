@@ -137,16 +137,27 @@ for migration in "$MIGRATIONS"/[0-9]*_*.Designer.cs; do
   psql -d "$DB_NAME" -q < "$sql"
 done
 
+# Point address lookup (D-A124) runs on the server. Locally it reuses the Maps Demo Key from the
+# web app's git-ignored .env.local; a Maps__GeocodingApiKey in the environment wins. The value is
+# passed by variable name, so it never appears on a command line or in this script's output.
+maps_key="${Maps__GeocodingApiKey:-}"
+if [ -z "$maps_key" ] && [ -f "$WEB/.env.local" ]; then
+  maps_key="$(sed -n 's/^[[:space:]]*VITE_GOOGLE_MAPS_API_KEY[[:space:]]*=//p' "$WEB/.env.local" | tail -n 1 | tr -d "[:space:]\"'")"
+fi
+[ -n "$maps_key" ] || say "No Maps key: tapped points are kept without an address."
+
 say "Starting the API on ${API_ORIGIN}…"
 (
   export ASPNETCORE_ENVIRONMENT=Development
   export ConnectionStrings__Shahm="Host=postgres;Port=5432;Username=$DB_USER;Database=$DB_NAME;GSS Encryption Mode=Disable"
   export Auth__Jwt__SigningKey="$jwt_key" Auth__IdempotencyFingerprintKey="$fingerprint_key"
+  export Maps__GeocodingApiKey="$maps_key"
   docker create --init --name "$API_CONTAINER" --label shahm=local-web-debug --network "$NETWORK" \
     --publish 127.0.0.1:5149:10000 \
     -e ASPNETCORE_ENVIRONMENT -e ConnectionStrings__Shahm \
-    -e Auth__Jwt__SigningKey -e Auth__IdempotencyFingerprintKey "$API_IMAGE" >/dev/null
+    -e Auth__Jwt__SigningKey -e Auth__IdempotencyFingerprintKey -e Maps__GeocodingApiKey "$API_IMAGE" >/dev/null
 )
+unset maps_key
 docker start "$API_CONTAINER" >/dev/null
 
 for attempt in {1..30}; do

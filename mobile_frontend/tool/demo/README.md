@@ -60,9 +60,8 @@ lives in memory only and is never used.
 
 **Current Order workflow (D-A81, 2026-11-22).** `DemoOrderWorkflowRepository`
 lets the real Current Order page run its whole flow against the in-memory
-demo server: accept an offer → pickup leg (the map stays "unavailable"
-unless Google Maps keys are provisioned; «فتح في خرائط Google» uses the
-fictional merchant point) → «تم الاستلام» with the fixture's demo PIN
+demo server: accept an offer → pickup leg (no in-app map;
+«فتح في خرائط Google» uses the fictional merchant point) → «تم الاستلام» with the fixture's demo PIN
 (`current_order.json` → `pickup_pin`, checked **only** by `DemoState`;
 three wrong attempts lock it until a reset) → delivery view → «بدء التوصيل»
 → «تم تسليم الطلب». Completion appends one completed delivery and exactly

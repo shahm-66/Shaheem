@@ -13,7 +13,6 @@ import 'package:mobile_frontend/util/routes/routes_string.dart';
 import 'package:mobile_frontend/view/screens/current_order_screen/cubit/current_order_cubit.dart';
 import 'package:mobile_frontend/view/screens/current_order_screen/widget/active_order_delivery_view.dart';
 import 'package:mobile_frontend/view/screens/current_order_screen/widget/active_order_pickup_view.dart';
-import 'package:mobile_frontend/view/screens/current_order_screen/widget/pickup_map.dart';
 import 'package:mobile_frontend/view/widget/pop_up_screen/app_popup.dart';
 import 'package:mobile_frontend/view/widget/status/app_status_message.dart';
 import 'package:mobile_frontend/view/widget/toast/app_toast.dart';
@@ -24,9 +23,9 @@ import 'package:phosphor_icons/phosphor_icons.dart';
 /// Renders the app-level [CurrentOrderCubit]'s state: loading, no active
 /// order, backend not connected (no Retry), a failure with Retry, and for
 /// an active order the view of its **server-reported** stage (D-A81):
-/// - pickup leg → [ActiveOrderPickupView] (map, Google Maps, «وصلت للمتجر»
+/// - pickup leg → [ActiveOrderPickupView] (Google Maps button, «وصلت للمتجر»
 ///   then «تم الاستلام»);
-/// - delivery leg → [ActiveOrderDeliveryView] (no map; «بدء التوصيل» then
+/// - delivery leg → [ActiveOrderDeliveryView] (no navigation; «بدء التوصيل» then
 ///   «تم تسليم الطلب»);
 /// - unknown status → an explanation and no action.
 ///
@@ -41,12 +40,8 @@ import 'package:phosphor_icons/phosphor_icons.dart';
 class CurrentOrderScreen extends StatefulWidget {
   const CurrentOrderScreen({
     super.key,
-    this.pickupMapBuilder,
     this.navigationLauncher = const PickupNavigationLauncher(),
   });
-
-  /// The map implementation; null while none is configured.
-  final PickupMapBuilder? pickupMapBuilder;
 
   /// Opens Google Maps navigation to the merchant (tests pass a fake).
   final PickupNavigationLauncher navigationLauncher;
@@ -213,14 +208,12 @@ class _CurrentOrderScreenState extends State<CurrentOrderScreen> {
             CurrentOrderActive(:final order) => switch (order.leg) {
               ActiveOrderLeg.pickup => ActiveOrderPickupView(
                 state: state,
-                onRetryLocation: cubit.retryLocation,
                 onRefresh: cubit.load,
                 onArriveAtPickup: () => unawaited(cubit.arriveAtPickup()),
                 onConfirmPickup: () => unawaited(cubit.confirmPickup()),
                 onOpenNavigation: () =>
                     unawaited(_openNavigation(state.pickup)),
                 onCheckStatus: () => unawaited(cubit.checkCommandStatus()),
-                mapBuilder: widget.pickupMapBuilder,
               ),
               ActiveOrderLeg.delivery => ActiveOrderDeliveryView(
                 state: state,

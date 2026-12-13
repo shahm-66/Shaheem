@@ -303,34 +303,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String pickupLocationInvalidMessage(String restaurant) {
-    return 'Your order is active, but the location details of “$restaurant” are missing or invalid, so the map can\'t be shown.';
+    return 'Your order is active, but the location details of “$restaurant” are missing or invalid, so Google Maps can\'t be opened.';
   }
-
-  @override
-  String get mapUnavailableTitle => 'The map isn\'t available right now';
-
-  @override
-  String get mapUnavailableMessage =>
-      'The map service hasn\'t been set up in the app yet.';
-
-  @override
-  String get locationLocating => 'Finding your location...';
-
-  @override
-  String get locationPermissionDenied =>
-      'The app isn\'t allowed to use your location.';
-
-  @override
-  String get locationPermissionRationale =>
-      'We need your location to show where you are on the map and to calculate the route to the restaurant.';
-
-  @override
-  String get locationUnavailable =>
-      'Couldn\'t find your current location. Make sure location services are on and try again.';
-
-  @override
-  String get locationNotConfigured =>
-      'The location service isn\'t available yet.';
 
   @override
   String get pickupArriveAction => 'Arrived at the shop';
@@ -354,36 +328,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get pickupNavigationUnavailable =>
       'Navigation can\'t be opened because the restaurant location isn\'t available.';
-
-  @override
-  String routeDistanceAndTime(String distance, int minutes) {
-    String _temp0 = intl.Intl.pluralLogic(
-      minutes,
-      locale: localeName,
-      other: '$minutes minutes',
-      one: '1 minute',
-    );
-    return 'Distance $distance km · Estimated time $_temp0';
-  }
-
-  @override
-  String get routeNotConfigured =>
-      'Route calculation hasn\'t been set up yet, so no route or estimated time is shown.';
-
-  @override
-  String get routeUnavailable => 'Couldn\'t calculate the route right now.';
-
-  @override
-  String get routeNeedsCaptainLocation =>
-      'The route appears once your location is found.';
-
-  @override
-  String pickupMapSemantics(String restaurant) {
-    return 'Pickup map for $restaurant';
-  }
-
-  @override
-  String get captainMarkerTitle => 'Your location';
 
   @override
   String get deliveryDestinationHeading => 'Delivery area';

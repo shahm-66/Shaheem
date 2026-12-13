@@ -107,6 +107,7 @@ export function LivePickupFields({
             resetKey={value.governorateId}
             fallbackName={current ? areaOptionLabel(current, areaList) : 'نقطة على الخريطة'}
             onChange={(p) => onChange({ pickup: p })}
+            addressLookup={backend?.pointAddress}
           />
         </div>
       </Field>

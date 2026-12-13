@@ -25,7 +25,7 @@
   - Examples in the document are synthetic; no credential, token or proof is configured in it.
 - **Bodies:** JSON (`application/json`). Login, refresh, create Captain, password reset and status accept at most **16 KiB**.
 - **Errors:** `application/problem+json` (RFC 9457) with `type` (`urn:shahm:problem:<code-with-hyphens>`), `title`, `status`, `code` and `traceId`. Field errors add `errors: { field: [code] }`.
-- **Caching:** `Cache-Control: no-store` is set explicitly on successful login, refresh, logout and `me`, and on login/refresh credential failures. The Admin command responses set no explicit cache header.
+- **Caching:** every `/api/v1` route that runs sends `Cache-Control: no-store`, refusals included (D-A123, 2026-12-13). A request stopped earlier, such as a `401` without a token, carries no data and no such header.
 - **CORS** applies only to the origins in `Auth:Browser:AllowedOrigins`.
   - It allows credentials, the request headers `Content-Type`, `Authorization`, `Idempotency-Key` and `X-Shahm-Csrf`, and exposes `Retry-After`, `Idempotent-Replayed` and `Location`.
   - `X-Shahm-Team-Access` is **not** an allowed CORS header, so a browser page cannot reach a Staging deployment (Postman-only, by design; from source, not runtime-tested).
@@ -100,8 +100,11 @@ Profiles: [`AUTHORIZATION_AND_SESSIONS.md`](AUTHORIZATION_AND_SESSIONS.md#4-poli
 | 413 | `payload_too_large` | Route / global | Body over 16 KiB |
 | 415 | `unsupported_media_type` | Route / global | Body not `application/json` |
 | 422 | `password_policy_violation` | Route | Every route that sets a password (Admin create, Merchant create, reset, Captain registration); never sign-in. Every broken rule is listed, length first. Field codes: `password_too_short` (under 8), `password_too_long` (over 128), `password_missing_uppercase`, `password_missing_lowercase`, `password_missing_digit`, `password_missing_underscore` (`_`, U+005F; it replaced `password_missing_tatweel` on 2026-12-13), `password_invalid_character`, `password_too_common`, `password_contains_username`. The answer never contains the value (D-P53) |
-| 429 | `rate_limited` | Route / rate limiter | Login (per IP and per username) and refresh (per IP); with `Retry-After` |
+| 429 | `rate_limited` | Route / rate limiter | Login (per IP and per username), refresh (per IP) and point address lookup (per Admin); with `Retry-After` |
 | 500 | `internal_error` | Global | Unexpected; no details |
+| 502 | `address_lookup_failed` | Route (D-A124) | Google timed out, failed or sent an unusable answer. A retry may work |
+| 503 | `address_lookup_unavailable` | Route (D-A124) | No server key, or Google refused it. A retry does not help |
+| 503 | `address_lookup_quota_exhausted` | Route (D-A124) | Google's quota is used up; `Retry-After` when Google sent one |
 | 503 | `service_unavailable` | Route / authentication / global | Database unavailable, including during the per-request session check |
 
 Client recovery for each code is in [`AUTHORIZATION_AND_SESSIONS.md`](AUTHORIZATION_AND_SESSIONS.md#7-recovery-rules-for-clients).
@@ -213,7 +216,7 @@ Owner decisions **D-A104–D-A106** (2026-12-06, `SHAHM_MERCHANT_SLICE_B_OWNER_D
 | `GET /api/v1/merchant/orders` | Merchant (own branch) | — | `200 MerchantOrderDto[]`, the **newest ten only** (D-A119) | `authentication_required`, `invalid_session`, `forbidden`, `not_found`, `service_unavailable` |
 | `GET /api/v1/merchant/orders/directory` | Merchant (own branch) | `group?`: `waiting` (no Captain yet) or `active` (a Captain is assigned); omitted = all. `page?` | `{items, page, pageSize, returnedCount, total}` of `MerchantOrderDto`, newest first, ten rows per page ([D-A119](../changes/2026-12-13-server-table-pagination.md)) | `validation_failed` (`group_invalid`, `page_invalid`), others as above |
 | `GET /api/v1/merchant/orders/{orderRef}` | Merchant (own branch) | `orderRef` = UUID, `SH-n` (case-insensitive) or `n` | `200 MerchantOrderDto` | `404 not_found` for a malformed reference and for another branch's order by **any** identifier; others as above |
-| `GET /api/v1/captain/orders/{orderRef}` | Captain holding the order's **active assignment** | as above | `200 CaptainOrderDto {orderId, orderNumber, status, storeName, pickup {latitude, longitude}, destinationLabel, customerName?, customerPhone?, deliveryNotes?, deliveryFeeFils, goodsAmountFils?, createdAt}` — the goods amount is the amount to collect, shown separately from the fee (D-A105) | `404 not_found` when unassigned, assignment ended, another Captain's, or unknown; `authentication_required`, `invalid_session`, `forbidden`, `service_unavailable` |
+| `GET /api/v1/captain/orders/{orderRef}` | Captain holding the order's **active assignment** | as above | `200 CaptainOrderDto {orderId, orderNumber, status, storeName, pickup? {latitude, longitude} (`null` when the stored point cannot be used; the order stays readable, D-A123), destinationLabel, customerName?, customerPhone?, deliveryNotes?, deliveryFeeFils, goodsAmountFils?, createdAt}` — the goods amount is the amount to collect, shown separately from the fee (D-A105) | `404 not_found` when unassigned, assignment ended, another Captain's, or unknown; `authentication_required`, `invalid_session`, `forbidden`, `service_unavailable` |
 
 `MerchantOrderDto {orderId, orderNumber, status, orderKind, destinationAreaId, destinationLabel, customerName?, customerPhone?, deliveryNotes?, deliveryFeeFils, goodsAmountFils?, createdAt}` — no Captain data (none is assigned yet). `orderNumber` = `SH-n`; the format is **provisional** and produced only by `OrderReferences`.
 
@@ -332,6 +335,19 @@ Feature spec: [`../project/features/ADMIN_EXTERNAL_CAPTAIN_REQUEST.md`](../proje
 `CaptainOrderDto.externalDestination {latitude, longitude, addressText, buildingDetails}` is set only for an `admin_external` order in `picked_up` or `on_the_way`. Every Captain order read requires the caller's live assignment. Otherwise the field is `null`. `CaptainOfferDto` is unchanged (area and fee).
 
 **Character count.** Lengths are Unicode code points of the trimmed stored values, matching PostgreSQL `char_length` and `varchar(n)`. The same count applies to the Merchant `customerName` and `deliveryNotes`. The «، » display separator is not counted.
+
+### Point address lookup (D-A124)
+
+**Implemented locally** on 2026-12-13, uncommitted. [Task record](../changes/2026-12-13-point-address-lookup.md). It turns a point tapped on the Admin map into a display address. No SHAHM record is read or written beyond the session check.
+
+| Route | Auth | Request | Success | Errors |
+|---|---|---|---|---|
+| `POST /api/v1/admin/point-address-lookups` (operation `LookupPointAddress`, tag "Admin locations") | Admin. No `Idempotency-Key` (it changes nothing) | `{latitude, longitude}`. `POST`, so the point stays out of URLs | `200 {formattedAddress}`, an Arabic address, or `null` when Google knows none. `Cache-Control: no-store` | `authentication_required`, `invalid_session`, `forbidden`, `validation_failed` (field `coordinates`, the codes used for a Merchant pickup), `rate_limited`, `payload_too_large`, `unsupported_media_type`, `address_lookup_failed`, `address_lookup_unavailable`, `address_lookup_quota_exhausted`, `service_unavailable` |
+
+- **Order of checks:** session, role, point, then the limit per Admin (20 in 60 seconds, with `Retry-After`). Google is called only when all pass.
+- **Provider:** Google Geocoding v4, field `results.formattedAddress` only, 5-second timeout, no automatic retry. A cancelled request cancels the call.
+- **Settings:** `Maps:GeocodingApiKey`, `Maps:AddressLookupTimeoutSeconds`, `Maps:AddressLookupPermitsPerActor`, `Maps:AddressLookupWindowSeconds`. An empty key turns the lookup off.
+- **The limit counts per API process.** With several instances, each counts separately.
 
 ### Slice C private dispatch (D-A117, implemented locally 2026-12-11)
 

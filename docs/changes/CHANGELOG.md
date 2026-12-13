@@ -1,5 +1,28 @@
 # Changelog
 
+## 2026-12-13 — Address of a tapped map point, from the server (D-A124)
+
+- **New Admin endpoint** `POST /admin/point-address-lookups`. The API asks Google for the address; the browser no longer does.
+- **Fewer calls:** five quick taps make one lookup instead of five. Choosing a suggestion, moving and zooming make none.
+- **A failed lookup keeps the point**, explains why and offers a retry.
+- **Checked with the real Demo Key** on the Merchant pickup and external-order screens. This also closes the blocked Google check of the entry below.
+- **New server setting** `Maps:GeocodingApiKey`. The Debug launcher fills it from `web_frontend/.env.local`; relaunch Debug to use it.
+- No table, migration or stored address. D-P59 and D-P65 stay open.
+- Backend **344 passed**; Web **1259 passed, 5 skipped**; live tests **5 of 5**.
+- [Endpoint, request counts, real-key results and limits](2026-12-13-point-address-lookup.md).
+
+## 2026-12-13 — Google Maps audit, external navigation only (D-A123)
+
+- **Captain app:** the embedded map, route and position code is removed. «فتح في خرائط Google» opens the Google Maps app. No Maps key or SDK remains in the app.
+- **Orders without a usable pickup point** stay visible with navigation disabled. Before, an empty stored point caused a server error.
+- **Caching:** API answers now send `Cache-Control: no-store`.
+- **Web:** when Google refuses the key, the map falls back instead of showing Google's error box.
+- **Blocks real orders (D-P65):** source, retention and deletion of stored Google points and addresses.
+- No new endpoint, table or migration. Real Google checks waited for the Demo Key and were done [later the same day](2026-12-13-point-address-lookup.md).
+- Backend **315 passed**; Web **1214 passed, 5 skipped**; Flutter **1239 passed, 2 skipped**.
+- D-P59 stays open.
+- [Use cases, endpoints, retention and checks](2026-12-13-google-maps-audit-and-navigation.md).
+
 ## 2026-12-13 — Captain number, Merchant page alignment, password buttons removed (D-A120–D-A122)
 
 - **Captain number:** permanent `KP-0001`, issued at approval, first column in the Admin list, with exact code search. Migration `CaptainNumberR8`; existing Captains are numbered by approval time.

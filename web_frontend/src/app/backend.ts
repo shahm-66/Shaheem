@@ -5,6 +5,7 @@ import type { AdminDispatchPort } from '@/application/adminDispatch';
 import type { AdminMerchantsPort } from '@/application/adminMerchants';
 import type { CaptainRegistrationReviewPort } from '@/application/captainRegistrations';
 import type { MerchantPortalPort } from '@/application/merchantPortal';
+import type { PointAddressPort } from '@/application/pointAddress';
 import { parseApiBaseUrl } from '@/infrastructure/data/api/config';
 import { createAdminCaptainsApi } from '@/infrastructure/data/api/modules/adminCaptains/adminCaptainsApi';
 import { createAdminDispatchApi } from '@/infrastructure/data/api/modules/adminDispatch/adminDispatchApi';
@@ -12,6 +13,7 @@ import { createAdminMerchantsApi } from '@/infrastructure/data/api/modules/admin
 import { createAuthApi } from '@/infrastructure/data/api/modules/auth/authApi';
 import { createCaptainRegistrationsApi } from '@/infrastructure/data/api/modules/captainRegistrations/captainRegistrationsApi';
 import { createMerchantApi } from '@/infrastructure/data/api/modules/merchant/merchantApi';
+import { createPointAddressApi } from '@/infrastructure/data/api/modules/pointAddress/pointAddressApi';
 import { createBackendSession, type BackendAdmin, type BackendAdminSession, type BackendRole, type BackendSession, type BackendUser, type RestoreOutcome, type SignInFailure } from '@/infrastructure/data/api/session';
 import { createApiTransport } from '@/infrastructure/data/api/transport';
 import { createAdminCaptainWalletsRepository } from '@/infrastructure/data/repositories/adminCaptainWalletsRepository';
@@ -20,6 +22,7 @@ import { createAdminDispatchRepository } from '@/infrastructure/data/repositorie
 import { createAdminMerchantsRepository } from '@/infrastructure/data/repositories/adminMerchantsRepository';
 import { createCaptainRegistrationReviewRepository } from '@/infrastructure/data/repositories/captainRegistrationReviewRepository';
 import { createMerchantPortalRepository } from '@/infrastructure/data/repositories/merchantPortalRepository';
+import { createPointAddressRepository } from '@/infrastructure/data/repositories/pointAddressRepository';
 
 /**
  * Composition root for the real SHAHM API. One configuration source, one transport and one
@@ -50,6 +53,8 @@ export interface BackendWiring {
   adminCaptains: AdminCaptainsPort;
   /** The dispatch queue, offer candidates and private offers (live `/admin/dispatch`, Slice C1, 2026-12-12). */
   adminDispatch: AdminDispatchPort;
+  /** The address of a tapped map point, asked through the server (D-A124, 2026-12-13). */
+  pointAddress: PointAddressPort;
 }
 
 /** Builds the wiring over one transport. Exported for the live acceptance test. */
@@ -66,6 +71,7 @@ export const createBackendWiring = (apiOrigin: string, fetchImpl?: typeof fetch)
     adminCaptainWallets: createAdminCaptainWalletsRepository(captainsApi),
     adminCaptains: createAdminCaptainsRepository(captainsApi, merchantsApi),
     adminDispatch: createAdminDispatchRepository(createAdminDispatchApi(client)),
+    pointAddress: createPointAddressRepository(createPointAddressApi(client), client),
   };
 };
 

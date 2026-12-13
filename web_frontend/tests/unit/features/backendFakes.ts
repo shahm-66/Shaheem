@@ -9,6 +9,7 @@ import type { AdminDispatchPort } from '@/application/adminDispatch';
 import type { AdminMerchantsPort } from '@/application/adminMerchants';
 import type { CaptainRegistrationReviewPort } from '@/application/captainRegistrations';
 import type { MerchantPortalPort } from '@/application/merchantPortal';
+import type { PointAddressPort } from '@/application/pointAddress';
 
 export const ADMIN_USER: BackendUser = { userId: 'u-1', username: 'admin', fullName: 'مدير', role: 'admin' };
 export const MERCHANT_USER: BackendUser = { userId: 'u-m1', username: 'branch.one', fullName: 'branch.one', role: 'merchant' };
@@ -68,6 +69,8 @@ export const unusedAdminDispatch: AdminDispatchPort = {
   queue: never('admin dispatch queue'), candidates: never('admin dispatch candidates'), privateOffer: never('admin private offer'),
 };
 
+export const unusedPointAddress: PointAddressPort = { lookup: never('point address') };
+
 /** A full wiring from the parts a test cares about. */
 export const wiring = (parts: Partial<BackendWiring> & Pick<BackendWiring, 'client'>): BackendWiring => ({
   registrations: unusedRegistrations,
@@ -76,6 +79,7 @@ export const wiring = (parts: Partial<BackendWiring> & Pick<BackendWiring, 'clie
   adminCaptainWallets: unusedAdminCaptainWallets,
   adminCaptains: unusedAdminCaptains,
   adminDispatch: unusedAdminDispatch,
+  pointAddress: unusedPointAddress,
   ...parts,
 });
 

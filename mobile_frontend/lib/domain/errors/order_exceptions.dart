@@ -36,8 +36,3 @@ final class LocationPermissionDeniedException extends LocationException {
 final class LocationUnavailableException extends LocationException {
   const LocationUnavailableException();
 }
-
-/// No location provider is integrated yet (development placeholder).
-final class LocationNotConfiguredException extends LocationException {
-  const LocationNotConfiguredException();
-}

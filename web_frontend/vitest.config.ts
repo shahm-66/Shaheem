@@ -10,6 +10,8 @@ export default mergeConfig(
       include: ['tests/**/*.test.{ts,tsx}'],
       environment: 'node',
       setupFiles: ['tests/setup.ts'],
+      // Vite also loads `.env.local` here. A developer's real Maps key must never make a unit test call Google.
+      env: { VITE_GOOGLE_MAPS_API_KEY: '' },
       restoreMocks: true,
       coverage: {
         provider: 'v8',

@@ -136,7 +136,7 @@ public sealed class ContractTests(ShahmApiFactory factory) : IClassFixture<Shahm
              "/api/v1/admin/merchants/{merchantId}/pricing/copy/preview", "/api/v1/admin/merchants/{merchantId}/pricing/directory",
              "/api/v1/admin/merchants/{merchantId}/summary", "/api/v1/admin/merchants/{merchantId}/username", "/api/v1/admin/merchants/directory",
              "/api/v1/admin/orders", "/api/v1/admin/orders/{orderRef}/offer-candidates", "/api/v1/admin/orders/{orderRef}/private-offer",
-             "/api/v1/admin/orders/directory", "/api/v1/admin/orders/external",
+             "/api/v1/admin/orders/directory", "/api/v1/admin/orders/external", "/api/v1/admin/point-address-lookups",
              "/api/v1/auth/login", "/api/v1/auth/logout", "/api/v1/auth/me", "/api/v1/auth/refresh",
              "/api/v1/captain/availability", "/api/v1/captain/location", "/api/v1/captain/offers", "/api/v1/captain/offers/{offerId}/accept",
              "/api/v1/captain/orders/{orderRef}", "/api/v1/captain/orders/{orderRef}/arrival", "/api/v1/captain/orders/active", "/api/v1/captain/profile", "/api/v1/captain/registration-requests",
@@ -207,6 +207,32 @@ public sealed class ContractTests(ShahmApiFactory factory) : IClassFixture<Shahm
         Assert.Contains("username_unavailable", Op("/api/v1/admin/merchants/{merchantId}/username", "put").GetProperty("x-shahm-error-codes").EnumerateArray().Select(e => e.GetProperty("code").GetString()));
         Assert.Contains("preview_outdated", Op("/api/v1/admin/merchants/{merchantId}/pricing/copy", "post").GetProperty("x-shahm-error-codes").EnumerateArray().Select(e => e.GetProperty("code").GetString()));
         Assert.Equal("Sign in", Op("/api/v1/auth/login", "post").GetProperty("summary").GetString());
+
+        // Every route that reads or writes a coordinate (Google Maps audit, 2026-12-13): name, tag, summary,
+        // Bearer, success schema, refusals and, for commands, the Idempotency-Key.
+        foreach (var (path, method, name, tag, success, command, codes) in new (string, string, string, string, string, bool, string[])[]
+        {
+            ("/api/v1/captain/orders/active", "get", "GetActiveOrder", "Captain", "200", false, []),
+            ("/api/v1/captain/orders/{orderRef}", "get", "GetAssignedOrder", "Captain", "200", false, ["not_found"]),
+            ("/api/v1/captain/offers/{offerId}/accept", "post", "AcceptOffer", "Captain", "200", true, ["offer_unavailable", "captain_not_eligible"]),
+            ("/api/v1/captain/orders/{orderRef}/arrival", "post", "RecordPickupArrival", "Captain", "200", true, ["not_found"]),
+            ("/api/v1/captain/location", "put", "ReportOwnLocation", "Captain", "200", false, ["validation_failed"]),
+            ("/api/v1/admin/merchants/{merchantId}/pickup", "patch", "UpdateMerchantPickup", "Admin merchants", "200", true, ["validation_failed"]),
+            ("/api/v1/admin/orders/external", "post", "CreateAdminExternalOrder", "Admin external orders", "201", true, ["validation_failed"]),
+            ("/api/v1/admin/point-address-lookups", "post", "LookupPointAddress", "Admin locations", "200", false,
+                ["validation_failed", "rate_limited", "address_lookup_failed", "address_lookup_unavailable", "address_lookup_quota_exhausted"]),
+        })
+        {
+            var op = Op(path, method);
+            Assert.Equal((name, tag), (op.GetProperty("operationId").GetString(), op.GetProperty("tags")[0].GetString()));
+            Assert.False(string.IsNullOrWhiteSpace(op.GetProperty("summary").GetString()), name);
+            Assert.True(op.TryGetProperty("security", out _), name);
+            Assert.True(op.GetProperty("responses").GetProperty(success).GetProperty("content").GetProperty("application/json").TryGetProperty("schema", out _), name);
+            Assert.Equal(command ? ["Idempotency-Key"] : [], Headers(op));
+            var declared = op.GetProperty("x-shahm-error-codes").EnumerateArray().Select(e => e.GetProperty("code").GetString()).ToList();
+            foreach (var code in codes.Concat(["authentication_required", "invalid_session", "forbidden"]))
+                Assert.True(declared.Contains(code), $"{name} must declare {code}");
+        }
 
         // The spec never names the Staging team-access header or carries a credential.
         var raw = doc.GetRawText();

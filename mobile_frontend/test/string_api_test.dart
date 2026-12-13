@@ -17,6 +17,7 @@ import 'package:mobile_frontend/data/api/modules/captain_orders/captain_orders_a
 import 'package:mobile_frontend/data/api/modules/captain_profile/captain_profile_api.dart';
 import 'package:mobile_frontend/data/api/modules/captain_registration/captain_registration_api.dart';
 import 'package:mobile_frontend/data/api/modules/captain_tracking/captain_tracking_api.dart';
+import 'package:mobile_frontend/data/api/string_api.dart';
 
 import 'api_test_support.dart';
 
@@ -301,5 +302,54 @@ void main() {
               file.path,
     ];
     expect(found.toSet(), {'lib/data/api/string_api.dart'});
+  });
+
+  test('Google Maps links: literal app targets, coordinates only', () {
+    const latitude = 31.9539;
+    const longitude = 35.9106;
+    expect(
+      StringApi.googleMapsAndroidNavigation(
+        latitude: latitude,
+        longitude: longitude,
+      ).toString(),
+      'google.navigation:q=31.9539000,35.9106000&mode=d',
+    );
+    expect(
+      StringApi.googleMapsIosNavigation(
+        latitude: latitude,
+        longitude: longitude,
+      ).toString(),
+      'comgooglemaps://?daddr=31.9539000,35.9106000&directionsmode=driving',
+    );
+  });
+
+  test('the app has no embedded Google map, SDK key or Maps package', () {
+    // D-A123: navigation is external only. The scheme declarations stay.
+    final removed = RegExp(
+      'google_maps_flutter|GMSServices|GMSApiKey|geo\\.API_KEY|SHAHM_GOOGLE',
+    );
+    for (final path in [
+      'pubspec.yaml',
+      'pubspec.lock',
+      'android/app/build.gradle.kts',
+      'android/app/src/main/AndroidManifest.xml',
+      'ios/Runner/AppDelegate.swift',
+      'ios/Runner/Info.plist',
+    ]) {
+      expect(removed.hasMatch(File(path).readAsStringSync()), isFalse);
+    }
+    for (final file in Directory('lib').listSync(recursive: true)) {
+      if (file is File && file.path.endsWith('.dart')) {
+        expect(removed.hasMatch(file.readAsStringSync()), isFalse);
+      }
+    }
+    expect(
+      File('android/app/src/main/AndroidManifest.xml').readAsStringSync(),
+      contains('android:scheme="google.navigation"'),
+    );
+    expect(
+      File('ios/Runner/Info.plist').readAsStringSync(),
+      contains('<string>comgooglemaps</string>'),
+    );
   });
 }

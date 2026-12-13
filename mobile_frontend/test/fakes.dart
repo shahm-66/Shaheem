@@ -12,7 +12,6 @@ import 'package:mobile_frontend/domain/errors/registration_exceptions.dart';
 import 'package:mobile_frontend/domain/repositories/captain_registration_repository.dart';
 import 'package:mobile_frontend/domain/repositories/active_order_repository.dart';
 import 'package:mobile_frontend/domain/repositories/auth_repository.dart';
-import 'package:mobile_frontend/domain/repositories/captain_location_repository.dart';
 import 'package:mobile_frontend/helper/network/internet_connection_service.dart';
 
 /// Connectivity service whose probe result and stream each test controls.
@@ -181,26 +180,6 @@ class FakeActiveOrderRepository implements ActiveOrderRepository {
     if (pending != null) await pending!.future;
     if (error != null) throw error!;
     return order;
-  }
-}
-
-/// Device-location source whose answer each test controls.
-class FakeCaptainLocationRepository implements CaptainLocationRepository {
-  FakeCaptainLocationRepository({this.location});
-
-  /// The position returned when [error] is null.
-  GeoPoint? location;
-
-  /// When set, [getCurrentLocation] throws this (e.g. permission denied).
-  Object? error;
-
-  int calls = 0;
-
-  @override
-  Future<GeoPoint> getCurrentLocation() async {
-    calls++;
-    if (error != null) throw error!;
-    return location!;
   }
 }
 

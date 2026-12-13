@@ -1,5 +1,9 @@
 # Backend implementation status
 
+**2026-12-13: point address lookup (D-A124).** `POST /admin/point-address-lookups` asks Google Geocoding v4 for the address of a tapped point. New module `Locations`, new setting `Maps:GeocodingApiKey`, no table or migration. **344 passed**. Local/test, uncommitted. [Task](../changes/2026-12-13-point-address-lookup.md).
+
+**2026-12-13: location contracts (D-A123).** `pickup` in the Captain order is `null` when the stored point cannot be used; an empty point caused a 500 before. `/api/v1` answers send `no-store`. No route or migration. **315 passed**. Local/test, uncommitted. [Task](../changes/2026-12-13-google-maps-audit-and-navigation.md).
+
 **2026-12-13: permanent Captain number (D-A120).** Migration `CaptainNumberR8` adds `accounts.captains.captain_number` and its sequence, with a backfill. Admin Captain list and detail return `KP-0001`, and the directory finds a Captain by exact code. The Merchant directory reports `provisioningEnabled`. Full suite **311 passed**. Local/test, uncommitted. [Task](../changes/2026-12-13-admin-merchant-captain-number-password-ui.md).
 
 **2026-12-13: account directories sort by name (D-A119).** Captains by full name then user ID, Merchants by store name then branch ID, with the `ar-x-icu` collation. The wallet list, branch pickers and capped older lists share the same queries. No route, migration or index. Full suite **301 passed**. Local/test, uncommitted. [Task](../changes/2026-12-13-directory-name-order.md).

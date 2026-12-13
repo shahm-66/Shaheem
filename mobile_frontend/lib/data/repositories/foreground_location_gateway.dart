@@ -6,7 +6,6 @@ import 'package:mobile_frontend/domain/entities/active_order.dart';
 import 'package:mobile_frontend/domain/entities/captain_availability.dart';
 import 'package:mobile_frontend/domain/errors/order_exceptions.dart';
 import 'package:mobile_frontend/domain/repositories/availability_permission_gateway.dart';
-import 'package:mobile_frontend/domain/repositories/captain_location_repository.dart';
 import 'package:permission_handler/permission_handler.dart' as ph;
 
 /// The foreground location permission as this app understands it.
@@ -127,8 +126,7 @@ class PluginDeviceLocationPlatform implements DeviceLocationPlatform {
 /// are reported as `notConfigured` and are **not** enforced (never reported
 /// as granted). Prompts appear only from [requestMissing], which the Home
 /// cubit calls after the captain read the rationale and tapped.
-class ForegroundLocationGateway
-    implements AvailabilityPermissionGateway, CaptainLocationRepository {
+class ForegroundLocationGateway implements AvailabilityPermissionGateway {
   ForegroundLocationGateway(this._platform);
 
   final DeviceLocationPlatform _platform;
@@ -154,18 +152,11 @@ class ForegroundLocationGateway
   @override
   Future<bool> openSettings() => _platform.openSettings();
 
-  /// Reads one fix without prompting. Throws
+  /// Reads one fix without prompting, with the accuracy and capture time the
+  /// server needs (used by the location reporter only). Throws
   /// [LocationPermissionDeniedException] when the permission or the
   /// service is off, and [LocationUnavailableException] when no usable fix
   /// arrives.
-  @override
-  Future<GeoPoint> getCurrentLocation() async {
-    final fix = await currentFix();
-    return GeoPoint(latitude: fix.latitude, longitude: fix.longitude);
-  }
-
-  /// Like [getCurrentLocation] but keeps the accuracy and capture time the
-  /// server needs (used by the location reporter).
   Future<DeviceLocationFix> currentFix() async {
     if (!await _platform.serviceEnabled() ||
         await _platform.permission() != ForegroundLocationPermission.precise) {
