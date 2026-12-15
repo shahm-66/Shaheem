@@ -72,7 +72,7 @@ No bulk or raw write to an order table exists in the API's code (only `SELECT โ€
 Created: `20261215144258_OrderWriteGuardR11.cs` (+ Designer, idempotent SQL), `tests/Integration/OrderWriteProtectionTests.cs`,
 this record. Changed (backend): `LocalDevelopment.cs`, `RealOrderGate.cs`, `ShahmApplication.cs`, `TeamAccess.cs`,
 `AuthOptions.cs`, `BootstrapAdminCommand.cs`, `SchemaReadinessHealthCheck.cs`, `ShahmExceptionHandler.cs`,
-`MerchantEndpoints.cs`, model snapshot, `debug-web.sh` (comment), `real-order-gate-release.test.sh`,
+`MerchantEndpoints.cs`, model snapshot, `debug-web.sh` (API on the host, see ยง13), `real-order-gate-release.test.sh`,
 `real-order-gate-proxy-and-copy.test.sh`; tests `HostedConfigurationTests`, `StagingTests`, `ReadinessTests`,
 `RealOrderGateTests`, `MigrationTests`, `PickupSourceTests`. Changed (web): `application/adminMerchants.ts`,
 `adminMerchantsRepository.ts`, `adminMerchantsApi.ts`, `PickupPointPicker.tsx`, `LivePickupFields.tsx`,
@@ -139,3 +139,12 @@ Not run: GitHub-hosted CI, `npm ci` (needs a download), a real browser, devices,
 - B1 residual (same-machine stripping proxy) awaiting the owner's decision.
 - CI not verified on a GitHub-hosted runner.
 - Owner review of this record (no independent Codex review; ChatGPT review pending).
+
+## 13. Follow-up: Debug launcher (same day)
+
+The owner ran `debug-web.sh`. It applied R11 to `shahm_debug_r7` (the database stays unmarked, so order work is refused
+there by the triggers too) and the rebuilt Docker API refused to start (`listener_all_interfaces`, `listener_unspecified`)
+as expected. `debug-web.sh` now builds the API on the host and runs it with `ASPNETCORE_URLS=http://localhost:5149`,
+`--no-launch-profile`, against PostGIS on `127.0.0.1:55433`; it stops the API and web app on exit. The exited container
+`shahm-debug-r7-api` is only read for its keys. Checked on a throwaway PostGIS (not the Debug database): local mode on,
+listeners `127.0.0.1` and `[::1]` only, readiness 200 with all migrations, Swagger 200, LAN address unreachable.

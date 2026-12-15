@@ -9,8 +9,8 @@ DB_CONTAINER=shahm-pg-postgis-test
 DB_NAME=shahm_debug_r7
 DB_USER=shahm_test
 NETWORK=shahm-local-debug
+# The API container of earlier launches; read only for its keys, never started again (D-A129).
 API_CONTAINER=shahm-debug-r7-api
-API_IMAGE=shahm-local-debug-api:latest
 API_ORIGIN=http://localhost:5149
 WEB_PORT="${SHAHM_DEBUG_WEB_PORT:-5173}"
 
@@ -60,8 +60,9 @@ if [ ! -x "$WEB/node_modules/.bin/vite" ]; then
   (cd "$WEB" && npm ci)
 fi
 
+command -v dotnet >/dev/null || fail "Install the .NET 10 SDK first: the API runs on this Mac (D-A129)."
 say "Building the API from this checkout…"
-docker build --tag "$API_IMAGE" --file "$BACKEND/scripts/Dockerfile.debug" "$BACKEND"
+dotnet build "$BACKEND/shahm/shahm.csproj" -c Debug -nologo -v quiet
 
 if ! docker network inspect "$NETWORK" >/dev/null 2>&1; then
   docker network create "$NETWORK" >/dev/null
@@ -118,9 +119,6 @@ fi
   IFS= read -r jwt_key
   IFS= read -r fingerprint_key
 } < "$KEYS"
-if [ "$PREVIOUS_API" = true ]; then
-  docker rm -f "$API_CONTAINER" >/dev/null
-fi
 
 psql() { docker exec -i "$DB_CONTAINER" psql -X -U "$DB_USER" -v ON_ERROR_STOP=1 "$@"; }
 if [ "$(psql -d postgres -Atc "SELECT 1 FROM pg_database WHERE datname='$DB_NAME'")" != 1 ]; then
@@ -147,40 +145,41 @@ fi
 [ -n "$maps_key" ] || say "No Maps key: tapped points are kept without an address."
 
 say "Starting the API on ${API_ORIGIN}…"
+# Since D-A129 local development mode needs loopback-only listeners configured explicitly. A container published
+# through Docker listens on all interfaces, so the API runs on this Mac: "localhost" binds 127.0.0.1 and ::1 only.
+# --no-launch-profile keeps launchSettings.json from replacing the listener.
+API_LOG="$STATE/api.log"
 (
-  export ASPNETCORE_ENVIRONMENT=Development
-  # The explicit local opt-in (D-A128). Since D-A129 local development mode also needs loopback-only listeners, which a
-  # container published through Docker does not have (it listens on all interfaces), so a Debug image rebuilt from the
-  # current source refuses to start with this opt-in. Run the API on the host instead (dotnet run, ASPNETCORE_URLS on
-  # 127.0.0.1); the owner decides how the Docker Debug environment continues.
+  export ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS="$API_ORIGIN"
   export LocalDevelopment__Enabled=true
-  export ConnectionStrings__Shahm="Host=postgres;Port=5432;Username=$DB_USER;Database=$DB_NAME;GSS Encryption Mode=Disable"
+  export ConnectionStrings__Shahm="Host=127.0.0.1;Port=55433;Username=$DB_USER;Database=$DB_NAME;GSS Encryption Mode=Disable"
   export Auth__Jwt__SigningKey="$jwt_key" Auth__IdempotencyFingerprintKey="$fingerprint_key"
   export Maps__GeocodingApiKey="$maps_key"
-  docker create --init --name "$API_CONTAINER" --label shahm=local-web-debug --network "$NETWORK" \
-    --publish 127.0.0.1:5149:10000 \
-    -e ASPNETCORE_ENVIRONMENT -e LocalDevelopment__Enabled -e ConnectionStrings__Shahm \
-    -e Auth__Jwt__SigningKey -e Auth__IdempotencyFingerprintKey -e Maps__GeocodingApiKey "$API_IMAGE" >/dev/null
-)
-unset maps_key
-docker start "$API_CONTAINER" >/dev/null
+  exec dotnet run --project "$BACKEND/shahm/shahm.csproj" -c Debug --no-build --no-launch-profile
+) > "$API_LOG" 2>&1 &
+API_PID=$!
+unset maps_key jwt_key fingerprint_key
+trap 'kill "$API_PID" 2>/dev/null; rm -f "$LOCK/pid"; rmdir "$LOCK"' EXIT
 
-for attempt in {1..30}; do
+for attempt in {1..60}; do
   if curl -fsS --max-time 2 "$API_ORIGIN/health/ready" >/dev/null 2>&1; then
     break
   fi
-  [ "$(docker inspect --format '{{.State.Running}}' "$API_CONTAINER")" = true ] || break
+  kill -0 "$API_PID" 2>/dev/null || break
   sleep 1
 done
 if ! curl -fsS --max-time 2 "$API_ORIGIN/health/ready" >/dev/null; then
-  docker logs --tail 30 "$API_CONTAINER" >&2
-  fail "API or PostgreSQL startup failed. See the log above."
+  tail -n 30 "$API_LOG" >&2
+  fail "API or PostgreSQL startup failed. See the log above ($API_LOG)."
 fi
 if [ "$(psql -d "$DB_NAME" -Atc "SELECT EXISTS (SELECT 1 FROM auth.user_roles ur JOIN auth.roles r ON r.id=ur.role_id WHERE r.name='Admin')")" != t ]; then
   say "No local Admin yet. Bootstrap one from a second terminal:"
-  say "docker exec -it $API_CONTAINER dotnet shahm.dll bootstrap-admin --database $DB_NAME --username shahm_admin"
+  say "ConnectionStrings__Shahm='Host=127.0.0.1;Port=55433;Username=$DB_USER;Database=$DB_NAME' dotnet run --project $BACKEND/shahm/shahm.csproj -c Debug --no-build --no-launch-profile -- bootstrap-admin --database $DB_NAME --username shahm_admin"
 fi
 
 say "API ready. Starting the web app…"
 cd "$WEB"
-VITE_SHAHM_API_BASE_URL="$API_ORIGIN" npm run dev -- --host localhost --port "$WEB_PORT" --strictPort
+VITE_SHAHM_API_BASE_URL="$API_ORIGIN" npm run dev -- --host localhost --port "$WEB_PORT" --strictPort &
+WEB_PID=$!
+trap 'kill "$WEB_PID" "$API_PID" 2>/dev/null; rm -f "$LOCK/pid"; rmdir "$LOCK"' EXIT
+wait "$WEB_PID"

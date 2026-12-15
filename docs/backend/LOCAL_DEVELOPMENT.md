@@ -5,7 +5,7 @@
 
 ## VS Code web Debug (current backend)
 
-Choose **React: Web (Chrome)** in Run and Debug, then press **F5**. The same setup is available from the repository root with `bash backend/scripts/debug-web.sh`. It needs Docker, Node and npm. The first Docker build and web dependency install may take a few minutes.
+Choose **React: Web (Chrome)** in Run and Debug, then press **F5**. The same setup is available from the repository root with `bash backend/scripts/debug-web.sh`. It needs Docker (PostGIS only), the .NET 10 SDK, Node and npm. Since D-A129 the API runs on this Mac on `http://localhost:5149` (loopback only); its log is `backend/.local/web-debug/api.log`. The first build and web dependency install may take a few minutes.
 
 The launcher builds the current API, starts the local PostGIS container if needed and applies the repository's reviewed migrations in order to `shahm_debug_r7`. It then starts the API at `http://localhost:5149`, waits for database readiness and opens the web app at `http://localhost:5173/login`. The launcher passes the API URL to Vite, taking precedence over `web_frontend/.env.local`. The older standalone API on port 5147 does not participate in this workflow.
 
@@ -214,7 +214,7 @@ COMMENT ON DATABASE <db> IS '<the value above>';
 ```
 
 and requests to `localhost`/`127.0.0.1` with no proxy in between. Never mark `shahm_debug_r7` (owner decision D-A128). The
-Docker Debug API does not meet the database-host, listener and local-request layers; every other feature works there.
+Debug API does not meet the database-host and marker layers; every other feature works there.
 Pickup points declare their `source` ([API contracts](API_CONTRACTS.md#implemented--catalogue-merchants-pricing-and-captain-administration-r2)); since D-A129 the live
 Web screens send the provider that produced the point. With a Google key configured the picker only offers Google, whose
 sources are refused while D-P65 is open; without a key (OpenStreetMap and Photon) saves work.
@@ -223,8 +223,9 @@ sources are refused while D-P65 is open; without a key (OpenStreetMap and Photon
 `ASPNETCORE_URLS=http://127.0.0.1:5147` (the `http` launch profile sets `localhost:5147`). With either local opt-in and
 `ASPNETCORE_HTTP_PORTS`, an all-interfaces address (`0.0.0.0`, `*`, `[::]`), a LAN address or no listener at all, the API
 refuses to start; after start it stops if it is bound beyond loopback. A reverse proxy in front of a local run must listen
-on loopback too (the API cannot see where a proxy listens). The Docker Debug API listens on all interfaces inside its
-container, so a rebuilt Debug image cannot run in local development mode (owner decision pending).
+on loopback too (the API cannot see where a proxy listens). A Docker container listens on all interfaces inside
+it, so `debug-web.sh` runs the API on the host instead (PostGIS stays in Docker on `127.0.0.1:55433`); the old
+`shahm-debug-r7-api` container is no longer started.
 
 ## Integration tests (safe target)
 
