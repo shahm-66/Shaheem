@@ -5,7 +5,8 @@ Record actual runs only, with the date, the command and the result. Planned chec
 ## 2026-12-15 — Finance handoff
 
 - From `backend/`, `dotnet restore Shahm.slnx -p:NuGetAudit=true -p:NuGetAuditMode=all` and `dotnet build Shahm.slnx --no-restore` succeeded. The final unit-test executable passed 47 cases, including module boundary and customer phone regressions. The full integration executable passed 217 cases using a disposable `postgis/postgis:18-3.6` instance.
-- From `web_frontend/`, `npm test -- --run` passed 1,005 tests and skipped five. `npm run typecheck` succeeded.
+- From `web_frontend/`, `npm test -- --run` passed 1,005 tests and skipped five. `npm run typecheck` and `npm run build` succeeded. Vite reported a production chunk above its 500 kB warning threshold.
+- From `mobile_frontend/`, `flutter pub get --enforce-lockfile` succeeded with an isolated Flutter 3.44.6 SDK. `flutter test --no-pub --reporter failures-only` passed 1,163 tests and skipped two. The existing availability-switch widget test emitted a nonfatal hit-test warning. `flutter analyze --no-pub` reported no issues.
 
 ## 2026-12-12 — Admin operational readiness
 
