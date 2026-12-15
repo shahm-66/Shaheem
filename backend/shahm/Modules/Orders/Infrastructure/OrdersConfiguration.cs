@@ -58,6 +58,13 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
             t.HasCheckConstraint("ck_orders_customer_name_not_blank", "customer_name IS NULL OR btrim(customer_name) <> ''");
             t.HasCheckConstraint("ck_orders_delivery_notes_not_blank", "delivery_notes IS NULL OR btrim(delivery_notes) <> ''");
             t.HasCheckConstraint("ck_orders_merchant_name_not_blank", "btrim(merchant_name_snapshot) <> ''");
+            // D-A116: a commission snapshot is whole or absent. Absent only on orders created before snapshots (legacy, unknown).
+            t.HasCheckConstraint("ck_orders_commission_snapshot_complete",
+                "(commission_rate_bps_snapshot IS NULL AND commission_amount_fils_snapshot IS NULL AND commission_rate_effective_from_snapshot IS NULL)"
+                + " OR (commission_rate_bps_snapshot IS NOT NULL AND commission_amount_fils_snapshot IS NOT NULL AND commission_rate_effective_from_snapshot IS NOT NULL)");
+            // Non-negative only: minimum and maximum rates are still an owner decision.
+            t.HasCheckConstraint("ck_orders_commission_rate_non_negative", "commission_rate_bps_snapshot IS NULL OR commission_rate_bps_snapshot >= 0");
+            t.HasCheckConstraint("ck_orders_commission_amount_non_negative", "commission_amount_fils_snapshot IS NULL OR commission_amount_fils_snapshot >= 0");
         });
         b.HasKey(o => o.Id);
         b.Property(o => o.OrderNumber)

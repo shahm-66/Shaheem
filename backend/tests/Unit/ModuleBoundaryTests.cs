@@ -85,6 +85,14 @@ public sealed partial class ModuleBoundaryTests
         Assert.Empty(edges);
     }
 
+    /// <summary>D-A116: other modules store Finance's commission terms; only Finance computes or rounds one.</summary>
+    [Fact]
+    public void Only_Finance_computes_a_commission() =>
+        Assert.Empty(from s in Sources
+                     where s.Module != "Finance"
+                     from m in CommissionFormula().Matches(s.Text)
+                     select $"{s.Path}: {m.Value}");
+
     [Fact]
     public void Raw_sql_touches_only_the_modules_own_schema() =>
         Assert.Empty(from s in Sources
@@ -119,6 +127,9 @@ public sealed partial class ModuleBoundaryTests
 
     [GeneratedRegex(@"\b\w+\s*\.\s*(?:Users|Roles|UserRoles)\b")]
     private static partial Regex IdentitySet();
+
+    [GeneratedRegex(@"\bCommissionRules\b|\bFullRateBps\b|\bcommission_settings\b|\b10_?000\b")]
+    private static partial Regex CommissionFormula();
 
     [GeneratedRegex(@"\b(?:FROM|JOIN|INTO|UPDATE)\s+([a-z]+)\.[a-z_]+")]
     private static partial Regex SqlTable();

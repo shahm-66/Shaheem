@@ -72,7 +72,18 @@ public sealed class Order
     /// 0 is an explicit zero. A collection reminder for the Captain only (D-A98 as amended).
     /// </summary>
     public long? GoodsAmountFils { get; set; }
-    /// <summary>Server time of creation (UTC).</summary>
+    /// <summary>
+    /// The global commission rate in basis points taken when the order was created (D-A116). Set once
+    /// with <see cref="CommissionAmountFilsSnapshot"/> and <see cref="CommissionRateEffectiveFromSnapshot"/>
+    /// and never changed. Null only on an order created before the server took snapshots: its
+    /// historical commission is unknown, which is not the same as zero.
+    /// </summary>
+    public int? CommissionRateBpsSnapshot { get; set; }
+    /// <summary>The commission in whole fils that Finance computed from <see cref="DeliveryFeeFils"/> at creation.</summary>
+    public long? CommissionAmountFilsSnapshot { get; set; }
+    /// <summary>When the snapshotted rate became active (UTC): the Finance rate version, not the order's creation time.</summary>
+    public DateTimeOffset? CommissionRateEffectiveFromSnapshot { get; set; }
+    /// <summary>Server time of creation (UTC); also the moment the commission snapshot was taken.</summary>
     public DateTimeOffset CreatedAt { get; set; }
     /// <summary>Server time of the last change (UTC).</summary>
     public DateTimeOffset UpdatedAt { get; set; }

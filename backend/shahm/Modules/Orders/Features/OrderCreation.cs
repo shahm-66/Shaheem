@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Shahm.Modules.Finance.Contracts;
 using Shahm.Modules.Orders.Domain;
 using Shahm.Modules.Pricing.Contracts;
 using Shahm.Platform.Audit;
@@ -27,9 +28,12 @@ internal sealed record OrderCreationResult(Order? Order, ApiFailure? Failure)
 /// back together. It knows nothing of HTTP or idempotency: the route reads the request, runs this once
 /// per Idempotency-Key and shapes the response.
 /// </summary>
-internal sealed class OrderCreation(ShahmDbContext db, IMerchantOrdering ordering, AuditWriter audit, TimeProvider clock)
+internal sealed class OrderCreation(ShahmDbContext db, IMerchantOrdering ordering, ICommissionTermsProvider commission, AuditWriter audit, TimeProvider clock)
 {
-    /// <summary>Honors the quote's fee, re-checks current eligibility, then stores and audits the order.</summary>
+    /// <summary>
+    /// Honors the quote's fee, re-checks current eligibility, takes the commission snapshot (D-A116), then
+    /// stores and audits the order. A Finance failure or a refused snapshot throws: nothing is saved.
+    /// </summary>
     public async Task<OrderCreationResult> CreateAsync(NewOrder input, CancellationToken ct)
     {
         var (merchantId, qid, aid) = (input.MerchantId, input.QuoteId, input.DestinationAreaId);
@@ -49,6 +53,13 @@ internal sealed class OrderCreation(ShahmDbContext db, IMerchantOrdering orderin
         if (await ordering.EvaluateAsync(merchantId, ct) is not { } state) return new ApiFailure(ApiProblems.NotFound);
         if (OrderingChecks.Unavailable(state, aid, out var destination) is { } failure) return failure;
 
+        // The snapshot uses the locked quote's fee, which is the fee the order stores. Finance holds the
+        // rate row FOR SHARE until this transaction ends, so a concurrent rate change applies to later orders.
+        var terms = await commission.GetForSnapshotAsync(quote.DeliveryFeeFils, ct)
+            ?? throw new CommissionSnapshotException(CommissionSnapshotException.MissingTerms);
+        var snapshot = CommissionSnapshot.Accept(quote.DeliveryFeeFils, terms.DeliveryFeeFils, terms.CommissionRateBps,
+            terms.CommissionAmountFils, terms.RateEffectiveFrom);
+
         var order = new Order
         {
             Id = Guid.NewGuid(), MerchantId = merchantId, CreatedByUserId = input.CreatedByUserId, PickupLocationId = state.Branch.Pickup!.Id,
@@ -57,6 +68,7 @@ internal sealed class OrderCreation(ShahmDbContext db, IMerchantOrdering orderin
             CustomerName = input.CustomerName, CustomerPhone = input.CustomerPhone, DeliveryNotes = input.DeliveryNotes,
             DeliveryFeeFils = quote.DeliveryFeeFils, GoodsAmountFils = input.GoodsAmountFils, CreatedAt = now, UpdatedAt = now,
         };
+        snapshot.ApplyTo(order);
         db.Add(order);
         await db.SaveChangesAsync(ct);
         audit.Add(AuditTypes.OrderCreated, AuditTypes.Success, actor: input.CreatedByUserId, session: input.SessionId,
@@ -65,6 +77,7 @@ internal sealed class OrderCreation(ShahmDbContext db, IMerchantOrdering orderin
             {
                 orderNumber = OrderReferences.Format(order.OrderNumber), quoteId = qid, deliveryFeeFils = order.DeliveryFeeFils,
                 currentPriceFils = destination.DeliveryFeeFils, goodsAmountEntered = input.GoodsAmountFils is not null,
+                commissionRateBps = snapshot.RateBps, commissionAmountFils = snapshot.AmountFils, commissionRateEffectiveFrom = snapshot.RateEffectiveFrom,
             });
         await db.SaveChangesAsync(ct);
         return new OrderCreationResult(order, null);

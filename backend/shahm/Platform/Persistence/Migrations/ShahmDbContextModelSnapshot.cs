@@ -1166,6 +1166,18 @@ namespace Shahm.Platform.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<long?>("CommissionAmountFilsSnapshot")
+                        .HasColumnType("bigint")
+                        .HasColumnName("commission_amount_fils_snapshot");
+
+                    b.Property<int?>("CommissionRateBpsSnapshot")
+                        .HasColumnType("integer")
+                        .HasColumnName("commission_rate_bps_snapshot");
+
+                    b.Property<DateTimeOffset?>("CommissionRateEffectiveFromSnapshot")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("commission_rate_effective_from_snapshot");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -1276,6 +1288,12 @@ namespace Shahm.Platform.Persistence.Migrations
 
                     b.ToTable("orders", "orders", t =>
                         {
+                            t.HasCheckConstraint("ck_orders_commission_amount_non_negative", "commission_amount_fils_snapshot IS NULL OR commission_amount_fils_snapshot >= 0");
+
+                            t.HasCheckConstraint("ck_orders_commission_rate_non_negative", "commission_rate_bps_snapshot IS NULL OR commission_rate_bps_snapshot >= 0");
+
+                            t.HasCheckConstraint("ck_orders_commission_snapshot_complete", "(commission_rate_bps_snapshot IS NULL AND commission_amount_fils_snapshot IS NULL AND commission_rate_effective_from_snapshot IS NULL) OR (commission_rate_bps_snapshot IS NOT NULL AND commission_amount_fils_snapshot IS NOT NULL AND commission_rate_effective_from_snapshot IS NOT NULL)");
+
                             t.HasCheckConstraint("ck_orders_customer_name_not_blank", "customer_name IS NULL OR btrim(customer_name) <> ''");
 
                             t.HasCheckConstraint("ck_orders_customer_phone", "customer_phone IS NULL OR customer_phone ~ '^07[0-9]{8}$'");

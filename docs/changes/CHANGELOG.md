@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-15 — Commission snapshot at order creation (D-A116, steps 2–4)
+
+- New Merchant orders store the commission rate, amount and rate version from Finance in the creation transaction. Existing orders keep NULL, with no backfill. New migration `OrdersCommissionSnapshotR9`. No API change. D-A117 is not implemented. Unit 59/59, integration 228/228 on `postgis/postgis:18-3.6`. Local, for owner review. [Task record](2026-12-15-commission-snapshot-steps-2-4.md).
+
 ## 2026-12-15 — Order creation in one Orders service (P-2, step 1)
 
 - Merchant order creation moved from the endpoint into the internal `OrderCreation` service, so a later external-order route and the commission snapshot share one path. Same checks in the same order, same transaction, Idempotency-Key and audit entry. No API, schema or behaviour change. Unit tests: 47 passed. Integration tests on `postgis/postgis:18-3.6`: 217 passed. [Plan](../backend/proposals/2026-12-15-commission-snapshot-implementation-ar.md).

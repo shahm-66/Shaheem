@@ -9,8 +9,8 @@ public sealed record CommissionTerms(long DeliveryFeeFils, int CommissionRateBps
 
 /// <summary>
 /// The only way another module obtains a commission. The caller stores the returned terms once, on
-/// its order, and never asks again for that order. Which event takes the snapshot is still open
-/// (D-P47), so nothing calls this yet. It reserves nothing and touches no wallet.
+/// its order, and never asks again for that order. Orders calls it when an order is created (D-A116,
+/// which resolved D-P47). It reserves nothing and touches no wallet.
 /// </summary>
 public interface ICommissionTermsProvider
 {

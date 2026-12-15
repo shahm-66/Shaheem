@@ -478,8 +478,9 @@ Conventions: money = `bigint` fils today, approved target Decimal (D-A117, see [
 | `delivery_notes` | `text` | نعم | اختياري | ملاحظات التسليم؛ مستقلة عن تعليمات الاستلام. |
 | `pickup_instructions` | `text` | نعم | اختياري | تعليمات استلام الطلب من المتجر. |
 | `delivery_fee_fils` | `bigint` | لا | CHECK >=0؛ مضاعف 500 حسب القاعدة السابقة | أجرة التوصيل الكاملة المثبتة عند إنشاء الطلب. |
-| `commission_rate_bps_snapshot` | `integer` | نعم | CHECK 0..10000؛ مقترن بمبلغ اللقطة | النسبة العامة الفعالة وقت إنشاء الطلب (D-A116). لا تتغير بعده. |
-| `commission_amount_fils_snapshot` | `bigint` | نعم | CHECK >=0؛ لا يتجاوز الأجرة | مبلغ العمولة بالفلس بعد التقريب المتفق عليه. |
+| `commission_rate_bps_snapshot` | `integer` | نعم | `ck_orders_commission_rate_non_negative` (>=0)؛ `ck_orders_commission_snapshot_complete` | النسبة العامة الفعالة وقت إنشاء الطلب (D-A116). لا تتغير بعده. **منفّذ في R9.** لا حد أعلى في هذا العمود: حدود النسبة قرار مفتوح. |
+| `commission_amount_fils_snapshot` | `bigint` | نعم | `ck_orders_commission_amount_non_negative` (>=0)؛ `ck_orders_commission_snapshot_complete` | مبلغ العمولة بالفلس كما حسبه Finance من `delivery_fee_fils`. Orders لا يحسبه ولا يقرّبه. **منفّذ في R9.** |
+| `commission_rate_effective_from_snapshot` | `timestamptz` | نعم | `ck_orders_commission_snapshot_complete` | نسخة النسبة: `finance.commission_settings.updated_at` للنسبة المستخدمة. ليس وقت إنشاء الطلب. **منفّذ في R9.** |
 | `scheduled_pickup_at` | `timestamptz` | نعم | مطلوب إذا كان kind=scheduled | موعد الاستلام المجدول؛ دلالة المنطقة الزمنية تحتاج استكمال العقد. |
 | `pickup_arrived_at` | `timestamptz` | نعم | أول وصول مثبت من السيرفر؛ لا يؤخذ من ساعة الجهاز | زر وصلت للمتجر للكابتن؛ وجوده يغلق إلغاء التاجر لهذا الطلب. |
 | `created_at` | `timestamptz` | لا | وقت السيرفر | وقت إنشاء الطلب. |
@@ -492,7 +493,7 @@ Conventions: money = `bigint` fils today, approved target Decimal (D-A117, see [
 - حالات الطلب السابقة: pending_dispatch, awaiting_captain, offered_privately, accepted, heading_to_pickup, picked_up, on_the_way, delivered, cancelled, dispatch_expired.
 - أسماء الحالات أعلاه هي القاعدة الحالية المعروفة؛ لا يغيّر العميل الحالة بـPATCH عام ولا يضيف حالات مخترعة.
 - لقطة العمولة: تُثبّت عند إنشاء الطلب بنجاح وفي نفس المعاملة، لطلبات التاجر والطلبات الخارجية (D-A116، 2026-12-12). لا ينشئها التوزيع ولا القبول ولا الإسناد ولا يعدّلها.
-- يُكتب حقلا لقطة العمولة معاً مع الطلب. يبقيان معاً NULL فقط لطلب أُنشئ قبل تنفيذ اللقطة على الخادم. لا يُحوّل NULL إلى عمولة صفر.
+- تُكتب حقول لقطة العمولة الثلاثة معاً مع الطلب. تبقى معاً NULL فقط لطلب أُنشئ قبل تنفيذ اللقطة على الخادم (R9، 2026-12-15). لا يُحوّل NULL إلى عمولة صفر، ولا تُملأ الطلبات القديمة من النسبة الحالية.
 - لا توجد أعمدة PIN/OTP أو محاولات تحقق أو قفل استلام: صاحب المشروع ألغى رمز الاستلام تماماً.
 - تم الاستلام يؤكدها السيرفر دون رمز؛ زر بدء التوصيل المنفصل يبقى، ثم إتمام التسليم.
 - الطلبات السابقة ليست نسخة في جدول ثان؛ هي قراءات من هذا السجل وإسناداته وأحداثه.

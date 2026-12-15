@@ -20,6 +20,8 @@ public sealed class MigrationTests : IAsyncLifetime
     private const string R5 = "20261209122231_FinanceWalletR5";
     private const string R6 = "20261209173021_FinanceRechargeMethodOptionalR6";
     private const string R8 = "20261212110157_FinanceCommissionSettingsR8";
+    private const string R9 = "20261215105808_OrdersCommissionSnapshotR9";
+    private const string R10 = "20261215113306_OrdersCommissionSnapshotImmutableR10";
 
     // The database is created but not migrated by the factory: each test drives the migrator itself.
     private readonly ShahmApiFactory _factory = new();
@@ -118,6 +120,10 @@ public sealed class MigrationTests : IAsyncLifetime
         Assert.Equal(Normalize(r6), Normalize(ReadSql("FinanceRechargeMethodOptionalR6.idempotent.sql")));
         var r8 = migrator.GenerateScript(R6, R8, MigrationsSqlGenerationOptions.Idempotent);
         Assert.Equal(Normalize(r8), Normalize(ReadSql("FinanceCommissionSettingsR8.idempotent.sql")));
+        var r9 = migrator.GenerateScript(R8, R9, MigrationsSqlGenerationOptions.Idempotent);
+        Assert.Equal(Normalize(r9), Normalize(ReadSql("OrdersCommissionSnapshotR9.idempotent.sql")));
+        var r10 = migrator.GenerateScript(R9, R10, MigrationsSqlGenerationOptions.Idempotent);
+        Assert.Equal(Normalize(r10), Normalize(ReadSql("OrdersCommissionSnapshotImmutableR10.idempotent.sql")));
         // The committed R1 file carries one extra trailing newline from its original save; content is otherwise identical.
         Assert.Equal(Normalize(r1), Normalize(ReadSql("AuthIdentityR1.idempotent.sql")));
         Assert.Equal(Normalize(r2), Normalize(ReadSql("CatalogueMerchantsPricingR2.idempotent.sql")));
@@ -160,7 +166,7 @@ public sealed class MigrationTests : IAsyncLifetime
             """);
 
         await migrator.MigrateAsync();
-        Assert.Equal([R1, R2, R3, R4, R5, R6, R8], await db.Database.GetAppliedMigrationsAsync());
+        Assert.Equal([R1, R2, R3, R4, R5, R6, R8, R9, R10], await db.Database.GetAppliedMigrationsAsync());
         Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM accounts.captain_registration_requests").SingleAsync());
         Assert.Equal(1500L, await db.Database.SqlQuery<long>($"SELECT balance_fils AS \"Value\" FROM finance.wallets WHERE captain_user_id = {captain}").SingleAsync());
 
@@ -390,6 +396,137 @@ public sealed class MigrationTests : IAsyncLifetime
         Assert.Equal("ck_commission_settings_rate", await RefusedBy($"UPDATE finance.commission_settings SET commission_rate_bps = 10001"));
         Assert.Equal("ck_commission_settings_rate", await RefusedBy($"UPDATE finance.commission_settings SET commission_rate_bps = -1"));
         Assert.Equal("fk_commission_settings_updated_by", await RefusedBy($"UPDATE finance.commission_settings SET updated_by_user_id = {Guid.NewGuid()}"));
+    }
+
+    /// <summary>
+    /// R8 → R9 (D-A116): an order that existed before snapshots keeps every value and gets no commission:
+    /// all three snapshot columns stay NULL (unknown, not zero), nothing is taken from the current rate, the
+    /// order stays readable, and the named constraints refuse a partial or negative snapshot.
+    /// </summary>
+    [Fact]
+    public async Task Upgrade_from_R8_keeps_existing_orders_with_no_commission_snapshot()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShahmDbContext>();
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync();
+
+        // A real order through the API, then back to R8: the row is what an R8 deployment holds today.
+        var admin = await _factory.AdminAsync();
+        var gov = await _factory.CreateGovernorateAsync(admin.AccessToken);
+        var pickup = await _factory.CreateAreaAsync(admin.AccessToken, gov, "استلام قديم");
+        var destination = await _factory.CreateAreaAsync(admin.AccessToken, gov, "توصيل قديم");
+        var (merchantId, _, username) = await _factory.CreateMerchantAsync(admin.AccessToken, pickup);
+        await _factory.CallAsync(HttpMethod.Put, $"/api/v1/admin/merchants/{merchantId}/coverage", admin.AccessToken, new { action = "enable", areaIds = new[] { destination } });
+        await _factory.CallAsync(HttpMethod.Put, $"/api/v1/admin/merchants/{merchantId}/pricing/{destination}", admin.AccessToken, new { deliveryFeeFils = 2500, isActive = true });
+        using var client = _factory.Client();
+        var merchant = await client.LoginAsync(username, ApiClient.StrongPassword, Shahm.Modules.Identity.Domain.ClientTypes.MerchantWeb);
+        var quote = await _factory.CallAsync(HttpMethod.Post, "/api/v1/merchant/delivery-quotes", merchant.AccessToken, new { destinationAreaId = destination }, key: "");
+        var created = await _factory.CallAsync(HttpMethod.Post, "/api/v1/merchant/orders", merchant.AccessToken,
+            new { quoteId = quote.Body.GetProperty("quoteId").GetGuid(), destinationAreaId = destination, goodsAmountFils = 12350 });
+        Assert.True(created.Status == System.Net.HttpStatusCode.Created, created.Raw);
+        var order = created.Body.GetProperty("orderId").GetGuid();
+        await migrator.MigrateAsync(R8);
+
+        FormattableString original = $"""
+            SELECT md5(concat_ws('|', id, order_number, merchant_id, created_by_user_id, pickup_location_id, destination_area_id, quote_id, order_kind, status,
+                merchant_name_snapshot, pickup_point_snapshot, destination_label_snapshot, customer_name, customer_phone, delivery_notes,
+                delivery_fee_fils, goods_amount_fils, created_at, updated_at)) AS "Value" FROM orders.orders WHERE id = {order}
+            """;
+        var before = await db.Database.SqlQuery<string>(original).SingleAsync();
+        await db.Database.ExecuteSqlAsync($"UPDATE finance.commission_settings SET commission_rate_bps = 3000");
+
+        var reviewed = ReadSql("OrdersCommissionSnapshotR9.idempotent.sql");
+        await db.Database.ExecuteSqlRawAsync(reviewed);
+        await db.Database.ExecuteSqlRawAsync(reviewed);
+
+        Assert.Equal([R1, R2, R3, R4, R5, R6, R8, R9], await db.Database.GetAppliedMigrationsAsync());
+        Assert.Equal(before, await db.Database.SqlQuery<string>(original).SingleAsync());
+        Assert.Equal(1, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM orders.orders").SingleAsync());
+        Assert.Equal("true|true|true", await db.Database.SqlQuery<string>($"""
+            SELECT (commission_rate_bps_snapshot IS NULL) || '|' || (commission_amount_fils_snapshot IS NULL) || '|' || (commission_rate_effective_from_snapshot IS NULL) AS "Value"
+            FROM orders.orders WHERE id = {order}
+            """).SingleAsync());
+
+        // The legacy order stays readable through the unchanged API.
+        var read = await _factory.CallAsync(HttpMethod.Get, $"/api/v1/merchant/orders/{order}", merchant.AccessToken);
+        Assert.Equal(System.Net.HttpStatusCode.OK, read.Status);
+        Assert.Equal(12350, read.Body.GetProperty("goodsAmountFils").GetInt64());
+
+        // The legacy-order report query: open orders without a snapshot, by status (OrderStatuses.Terminal = delivered, cancelled).
+        Assert.Equal("pending_dispatch:1", await db.Database.SqlQuery<string>($"""
+            SELECT status || ':' || count(*) AS "Value" FROM orders.orders
+            WHERE commission_rate_bps_snapshot IS NULL AND status NOT IN ('delivered', 'cancelled') GROUP BY status
+            """).SingleAsync());
+
+        async Task<string?> RefusedBy(FormattableString sql) => (await Assert.ThrowsAsync<Npgsql.PostgresException>(() => db.Database.ExecuteSqlAsync(sql))).ConstraintName;
+        var at = DateTimeOffset.UtcNow;
+        Assert.Equal("ck_orders_commission_snapshot_complete", await RefusedBy($"UPDATE orders.orders SET commission_rate_bps_snapshot = 2000 WHERE id = {order}"));
+        Assert.Equal("ck_orders_commission_snapshot_complete", await RefusedBy(
+            $"UPDATE orders.orders SET commission_rate_bps_snapshot = 2000, commission_amount_fils_snapshot = 500 WHERE id = {order}"));
+        Assert.Equal("ck_orders_commission_amount_non_negative", await RefusedBy(
+            $"UPDATE orders.orders SET commission_rate_bps_snapshot = 2000, commission_amount_fils_snapshot = -1, commission_rate_effective_from_snapshot = {at} WHERE id = {order}"));
+        Assert.Equal("ck_orders_commission_rate_non_negative", await RefusedBy(
+            $"UPDATE orders.orders SET commission_rate_bps_snapshot = -1, commission_amount_fils_snapshot = 0, commission_rate_effective_from_snapshot = {at} WHERE id = {order}"));
+
+        // Down to R8 keeps the order but drops the snapshot columns: destructive for snapshots taken after R9.
+        await migrator.MigrateAsync(R8);
+        Assert.Equal(before, await db.Database.SqlQuery<string>(original).SingleAsync());
+        Assert.Equal(0, await db.Database.SqlQuery<int>(
+            $"SELECT count(*)::int AS \"Value\" FROM information_schema.columns WHERE table_schema = 'orders' AND column_name LIKE 'commission%'").SingleAsync());
+        await migrator.MigrateAsync();
+    }
+
+    /// <summary>
+    /// R9 → R10 (D-A116, review F-01): the reviewed script adds only the immutability trigger and can run
+    /// twice; existing snapshot values are untouched. Down removes only the trigger: the snapshot values
+    /// stay, and the columns become updatable again (so Down is a development rollback, not a production one).
+    /// </summary>
+    [Fact]
+    public async Task R10_adds_only_the_snapshot_protection_and_down_keeps_every_value()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShahmDbContext>();
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync();
+
+        var admin = await _factory.AdminAsync();
+        var gov = await _factory.CreateGovernorateAsync(admin.AccessToken);
+        var pickup = await _factory.CreateAreaAsync(admin.AccessToken, gov, "استلام محمي");
+        var destination = await _factory.CreateAreaAsync(admin.AccessToken, gov, "توصيل محمي");
+        var (merchantId, _, username) = await _factory.CreateMerchantAsync(admin.AccessToken, pickup);
+        await _factory.CallAsync(HttpMethod.Put, $"/api/v1/admin/merchants/{merchantId}/coverage", admin.AccessToken, new { action = "enable", areaIds = new[] { destination } });
+        await _factory.CallAsync(HttpMethod.Put, $"/api/v1/admin/merchants/{merchantId}/pricing/{destination}", admin.AccessToken, new { deliveryFeeFils = 2500, isActive = true });
+        using var client = _factory.Client();
+        var merchant = await client.LoginAsync(username, ApiClient.StrongPassword, Shahm.Modules.Identity.Domain.ClientTypes.MerchantWeb);
+        var quote = await _factory.CallAsync(HttpMethod.Post, "/api/v1/merchant/delivery-quotes", merchant.AccessToken, new { destinationAreaId = destination }, key: "");
+        var created = await _factory.CallAsync(HttpMethod.Post, "/api/v1/merchant/orders", merchant.AccessToken,
+            new { quoteId = quote.Body.GetProperty("quoteId").GetGuid(), destinationAreaId = destination });
+        Assert.True(created.Status == System.Net.HttpStatusCode.Created, created.Raw);
+        var order = created.Body.GetProperty("orderId").GetGuid();
+
+        FormattableString snapshot = $"""
+            SELECT commission_rate_bps_snapshot || '|' || commission_amount_fils_snapshot || '|' || commission_rate_effective_from_snapshot AS "Value"
+            FROM orders.orders WHERE id = {order}
+            """;
+        var stored = await db.Database.SqlQuery<string>(snapshot).SingleAsync();
+        FormattableString triggers = $"SELECT count(*)::int AS \"Value\" FROM pg_trigger WHERE tgname = 'trg_orders_commission_snapshot_immutable'";
+
+        // Down to R9: only the trigger goes; the values stay.
+        await migrator.MigrateAsync(R9);
+        Assert.Equal(0, await db.Database.SqlQuery<int>(triggers).SingleAsync());
+        Assert.Equal(stored, await db.Database.SqlQuery<string>(snapshot).SingleAsync());
+
+        // The reviewed script, twice: protection back, values unchanged, a change refused.
+        var reviewed = ReadSql("OrdersCommissionSnapshotImmutableR10.idempotent.sql");
+        await db.Database.ExecuteSqlRawAsync(reviewed);
+        await db.Database.ExecuteSqlRawAsync(reviewed);
+        Assert.Equal([R1, R2, R3, R4, R5, R6, R8, R9, R10], await db.Database.GetAppliedMigrationsAsync());
+        Assert.Equal(1, await db.Database.SqlQuery<int>(triggers).SingleAsync());
+        Assert.Equal(stored, await db.Database.SqlQuery<string>(snapshot).SingleAsync());
+        var refused = await Assert.ThrowsAsync<Npgsql.PostgresException>(() =>
+            db.Database.ExecuteSqlAsync($"UPDATE orders.orders SET commission_amount_fils_snapshot = 0 WHERE id = {order}"));
+        Assert.Equal(("23514", "ck_orders_commission_snapshot_immutable"), (refused.SqlState, refused.ConstraintName));
     }
 
     /// <summary>Writes one recharge row with plain SQL, as an existing deployment would hold it.</summary>

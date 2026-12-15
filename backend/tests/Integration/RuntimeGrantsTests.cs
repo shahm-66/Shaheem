@@ -101,7 +101,45 @@ public sealed class RuntimeGrantsTests : IAsyncLifetime
         Assert.Equal("3500", wallet.Body.GetProperty("balanceFilsExact").GetString());
     }
 
+    /// <summary>
+    /// Review F-01. Today the runtime login cannot UPDATE orders at all. If a later slice grants it
+    /// table-level UPDATE (dispatch will need to change the status), the trigger still refuses any
+    /// change to the commission snapshot while other columns change normally.
+    /// </summary>
+    [Fact]
+    public async Task The_runtime_login_stores_a_snapshot_and_cannot_change_it_even_with_a_table_update_grant()
+    {
+        var token = (await _runtime.AdminAsync()).AccessToken;
+        var governorate = await _runtime.CreateGovernorateAsync(token);
+        var pickup = await _runtime.CreateAreaAsync(token, governorate, "استلام اللقطة");
+        var destination = await _runtime.CreateAreaAsync(token, governorate, "توصيل اللقطة");
+        var (merchantId, _, username) = await _runtime.CreateMerchantAsync(token, pickup);
+        await OkAsync(HttpMethod.Put, $"/api/v1/admin/merchants/{merchantId}/coverage", token, new { action = "enable", areaIds = new[] { destination } });
+        await OkAsync(HttpMethod.Put, $"/api/v1/admin/merchants/{merchantId}/pricing/{destination}", token, new { deliveryFeeFils = 2500, isActive = true });
+        using var client = _runtime.Client();
+        var merchant = await client.LoginAsync(username, ApiClient.StrongPassword, ClientTypes.MerchantWeb);
+        var quote = await _runtime.CallAsync(HttpMethod.Post, "/api/v1/merchant/delivery-quotes", merchant.AccessToken, new { destinationAreaId = destination });
+        var created = await _runtime.CallAsync(HttpMethod.Post, "/api/v1/merchant/orders", merchant.AccessToken,
+            new { quoteId = quote.Body.GetProperty("quoteId").GetGuid(), destinationAreaId = destination });
+        Assert.True(created.Status == HttpStatusCode.Created, created.Raw);
+        var order = created.Body.GetProperty("orderId").GetGuid();
+        var change = $"UPDATE orders.orders SET commission_rate_bps_snapshot = 0 WHERE id = '{order}'";
+
+        // Current grants: no UPDATE at all.
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, (await Assert.ThrowsAsync<PostgresException>(() => ExecuteAsync(RuntimeConnection, change))).SqlState);
+
+        // A future broad grant: other columns change, the snapshot does not.
+        await ExecuteAsync(_owner.ConnectionString, $"GRANT UPDATE ON orders.orders TO \"{_role}\"");
+        await ExecuteAsync(RuntimeConnection, $"UPDATE orders.orders SET delivery_notes = 'باب جانبي', updated_at = updated_at + interval '1 second' WHERE id = '{order}'");
+        var refused = await Assert.ThrowsAsync<PostgresException>(() => ExecuteAsync(RuntimeConnection, change));
+        Assert.Equal((PostgresErrorCodes.CheckViolation, "ck_orders_commission_snapshot_immutable"), (refused.SqlState, refused.ConstraintName));
+        await ExecuteAsync(_owner.ConnectionString, $"REVOKE UPDATE ON orders.orders FROM \"{_role}\"");
+    }
+
     [Theory]
+    [InlineData("ALTER TABLE orders.orders DISABLE TRIGGER trg_orders_commission_snapshot_immutable")]
+    [InlineData("DROP FUNCTION orders.orders_commission_snapshot_immutable() CASCADE")]
+    [InlineData("SET session_replication_role = replica")]
     [InlineData("DELETE FROM orders.orders")]
     [InlineData("UPDATE orders.orders SET delivery_fee_fils = 1")]
     [InlineData("INSERT INTO orders.order_assignments DEFAULT VALUES")]
