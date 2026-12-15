@@ -14,6 +14,10 @@ import { DEFAULT_COMMISSION_BP } from '@/domain/commission';
 import { clearAdminSignOut } from '@/features/auth/backendSignIn';
 import { COMMISSION_EDIT_UNAVAILABLE, COMMISSION_EXAMPLE_FEE_FILS } from '@/features/admin/live/LiveCommissionSettingsSection';
 import { ADMIN_USER, fakeSession, wiring } from './backendFakes';
+import { preloadDemoChunk } from './demoChunk';
+
+// Demo routes load lazily: load the demo chunk once, with its own budget (F5).
+preloadDemoChunk();
 
 function Where() {
   return <div data-testid="where">{useLocation().pathname}</div>;

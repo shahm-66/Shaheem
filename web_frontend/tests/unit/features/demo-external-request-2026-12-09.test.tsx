@@ -6,6 +6,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
+import { preloadDemoChunk } from './demoChunk';
+
+// Demo routes load lazily: load the demo chunk once, with its own budget (F5).
+preloadDemoChunk();
 
 vi.mock('@/app/maps', () => ({
   googleMapsConfigured: false,
@@ -38,10 +42,11 @@ beforeEach(() => {
 
 describe('demo «طلب كابتن خارجي»', () => {
   it('the demo dashboard and orders page link to the demo route only', async () => {
-    mount('/demo/admin');
+    const dashboard = mount('/demo/admin');
     expect(await screen.findByRole('link', { name: 'طلب كابتن خارجي' })).toHaveAttribute('href', '/demo/admin/orders/external/new');
+    dashboard.unmount();
     mount('/demo/admin/orders');
-    expect(screen.getByRole('link', { name: 'إنشاء توصيل خارجي' })).toHaveAttribute('href', '/demo/admin/orders/external/new');
+    expect(await screen.findByRole('link', { name: 'إنشاء توصيل خارجي' })).toHaveAttribute('href', '/demo/admin/orders/external/new');
     for (const a of document.querySelectorAll('a')) expect(a.getAttribute('href') ?? '').not.toMatch(/^\/admin/);
   });
 
@@ -49,7 +54,7 @@ describe('demo «طلب كابتن خارجي»', () => {
     const user = userEvent.setup();
     const before = useAppStore.getState().orders.length;
     mount('/demo/admin/orders/external/new');
-    await user.click(screen.getByRole('button', { name: 'مراجعة الطلب' }));
+    await user.click(await screen.findByRole('button', { name: 'مراجعة الطلب' }));
     expect(screen.getByText('اختر التاجر.')).toBeInTheDocument();
     expect(screen.getByText('اختر نتيجة بحث أو حدّد موقع العميل على الخريطة.')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -60,7 +65,7 @@ describe('demo «طلب كابتن خارجي»', () => {
     const user = userEvent.setup();
     const merchant = useAppStore.getState().merchants.find((m) => m.id === 'm-sanabel')!;
     mount('/demo/admin/orders/external/new');
-    await user.selectOptions(screen.getByLabelText(/^التاجر/), merchant.id);
+    await user.selectOptions(await screen.findByLabelText(/^التاجر/), merchant.id);
     expect(screen.getByRole('region', { name: 'تحديد موقع العميل على الخريطة' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'نقطة اختبار' }));
     await user.type(screen.getByLabelText(/تفاصيل البناية/), 'عمارة 12');
@@ -84,7 +89,7 @@ describe('demo «طلب كابتن خارجي»', () => {
     useAppStore.setState((s) => ({ orders: s.orders.map((o) => (o.id === order.id ? { ...o, origin: 'admin_external' as const } : o)) }));
     const admin = mount('/demo/admin/orders');
     // The list pages at 12; the search narrows it to this order.
-    await userEvent.setup().type(screen.getByRole('searchbox'), order.reference);
+    await userEvent.setup().type(await screen.findByRole('searchbox'), order.reference);
     const row = (await screen.findByRole('button', { name: `عرض تفاصيل الطلب ${order.reference}` })).closest('tr')!;
     expect(within(row).getByText('طلب خارجي')).toBeInTheDocument();
     expect(screen.getAllByText('طلب خارجي')).toHaveLength(1);

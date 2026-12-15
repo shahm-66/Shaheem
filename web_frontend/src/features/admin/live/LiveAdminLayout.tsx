@@ -1,5 +1,5 @@
 import { Outlet } from 'react-router-dom';
-import { LayoutDashboard, PackagePlus, Send, Settings, Store, UserCheck, UserRound, Users, Wallet } from 'lucide-react';
+import { LayoutDashboard, PackagePlus, Send, Settings, Shapes, Store, UserCheck, UserRound, Users, Wallet } from 'lucide-react';
 import { useBackend, useBackendAdmin } from '@/app/backend';
 import { REAL_ADMIN } from '@/app/routes';
 import { Logo } from '@/shared/components/Logo';
@@ -24,6 +24,8 @@ const NAV: ShellNavItem[] = [
       { to: `${REAL_ADMIN}/wallets`, label: 'محافظ الكباتن', icon: Wallet },
     ],
   },
+  // D-A125 (2026-12-14): Delivery Areas on the Catalogue API, after the Captains group as in the demo.
+  { to: `${REAL_ADMIN}/areas`, label: 'مناطق التوصيل', icon: Shapes },
   { to: `${REAL_ADMIN}/settings`, label: 'الإعدادات', icon: Settings },
 ];
 

@@ -2,6 +2,148 @@
 
 Record actual runs only, with the date, the command and the result. Planned checks are labelled as planned.
 
+## 2026-12-15 — Local-only safety, order write guard and pickup source fix
+
+[Record](../changes/2026-12-15-local-safety-order-write-guard-and-pickup-source-fix.md#11-checks-run). Local, uncommitted. Disposable PostGIS on 127.0.0.1:55501 and :55502.
+
+| Check | Result |
+|---|---|
+| Backend full / restricted | **492 / 492 passed**; 3,974 requests all as the runtime login |
+| Release, listener, copy, proxy, deploy scripts | all PASS (stripping proxy = documented residual) |
+| Web coverage / build | **1325 passed, 6 skipped**; build passes |
+| Flutter analyze / test | no issues; **1241 passed, 2 skipped** |
+
+Correction to the entry below: the installed web dependencies match `package-lock.json` (`npm ls --all` exit 0).
+
+## 2026-12-15 — Deployment threat model, hosted exposure and pickup provenance
+
+[Record](../changes/2026-12-15-deployment-threat-model-and-pickup-provenance.md#7-checks-run). Local, uncommitted. Disposable PostGIS clusters on 127.0.0.1:55497 and :55498.
+
+| Check | Command / method | Result |
+|---|---|---|
+| Backend | `dotnet test tests/Integration --no-build` | **466 passed, 0 failed, 0 skipped** |
+| Backend, restricted runtime login | same with `SHAHM_TEST_RUNTIME_ROLE=1` | **466 passed**; 3,930 requests on 218 hosts all as the runtime login |
+| Release in every environment | `scripts/real-order-gate-release.test.sh` | PASS (13 runs) |
+| Copied database and proxies | `scripts/real-order-gate-proxy-and-copy.test.sh` | PASS; stripping proxy = confirmed residual (201) |
+| Deploy artifact policy | `scripts/deploy-artifact-policy.test.sh` | PASS |
+| CI workflow | each `run:` step executed locally on a clean copy | backend, web, flutter all PASS with listed substitutions (no `npm ci`; local SDK 11.0.101; ports) |
+
+Not run: a GitHub-hosted runner, a real browser, devices, anything hosted.
+
+## 2026-12-15 — B1 layered real-order gate and stabilization follow-up
+
+[Record](../changes/2026-12-15-b1-layered-real-order-gate-and-stabilization-follow-up.md#checks-run). Local, uncommitted. Disposable PostGIS `postgis/postgis:18-3.6` (amd64 emulated) on 127.0.0.1:55496.
+
+| Check | Command / method | Result |
+|---|---|---|
+| Backend build | `dotnet build tests/Integration` | 0 warnings, 0 errors |
+| Backend | `dotnet test tests/Integration --no-build` | **416 passed, 0 failed, 0 skipped** |
+| Backend, restricted runtime login | same with `SHAHM_TEST_RUNTIME_ROLE=1`, `SHAHM_TEST_IDENTITY_SUMMARY` | **416 passed**; 3,803 requests on 188 hosts all as the runtime login; 4 unreadable (database deliberately down) |
+| Release layer | `backend/scripts/real-order-gate-release.test.sh` | PASS: Debug 201/201, Release **403/403** (Testing/Development) |
+| Backup check | `backup-restore-check.sh`; `backup-restore-check.test.sh` | PASS; 12/12 fault cases as expected |
+| Web | coverage (twice, once under full CPU load); `test:demo-repeat`; build | **1322 passed, 6 skipped**; 5 × 85 passed; build passes |
+| Flutter (no change) | `flutter analyze`; `flutter test` | No issues; **1241 passed, 2 skipped** |
+
+Not run: CI on a runner, a real browser, devices, anything hosted.
+
+## 2026-12-15 — Corrective stabilization after Codex's review
+
+[Record](../changes/2026-12-15-corrective-stabilization-after-codex-review.md#checks-run). Local, uncommitted. Disposable PostGIS `postgis/postgis:18-3.6` (amd64 emulated) on 127.0.0.1:55495.
+
+| Check | Command / method | Result |
+|---|---|---|
+| Backend plain build and audit | `dotnet build tests/Integration`; `dotnet list … --vulnerable --include-transitive` | 0 warnings, 0 errors; no vulnerable packages |
+| Backend | `dotnet test tests/Integration --no-build` | **382 passed, 0 failed, 0 skipped** |
+| Backend, restricted runtime login | same with `SHAHM_TEST_RUNTIME_ROLE=1`, `SHAHM_TEST_IDENTITY_SUMMARY` | **382 passed, 0 failed**; 3,760 requests on 127 hosts all as the runtime login; 4 unreadable (database deliberately down) |
+| D-P65 guard | `RealOrderGateTests` (Production profile, restricted login) | 10 passed; with the gate forced open 8 fail |
+| Readiness matrix | `ReadinessTests` | 7 passed; all 105 privileges revoked one by one |
+| Exception logs | `ExceptionLogRedactionTests` | 2 passed; with the old logging the id is found |
+| Backup check | `backend/scripts/backup-restore-check.test.sh` | 10 cases as expected (0 / 1 / 3); source unchanged |
+| Web | `npm run coverage` twice (default parallel) and once under full CPU load; focused demo test ×10; `npm run build` | **1320 passed, 6 skipped** every run; 95.26/91.93/95.73/97.55 %; 10/10; build passes (Node v24.14.1) |
+| Flutter (no change) | `flutter analyze`; `flutter test` | No issues; **1241 passed, 2 skipped** |
+
+Not run: a real browser, devices, anything hosted.
+
+## 2026-12-15 — Stabilization and production readiness
+
+[Task record](../changes/2026-12-15-stabilization-and-production-readiness.md#13-checks-run-this-task). Local, uncommitted. Disposable PostGIS `postgis/postgis:18-3.6` (amd64 emulated) on 127.0.0.1:55494.
+
+| Check | Command / method | Result |
+|---|---|---|
+| Backend plain build (no suppression) | `dotnet build tests/Integration` | **0 warnings, 0 errors** (was: NU1902/NU1903 errors) |
+| NuGet audit | `dotnet list <project> package --vulnerable --include-transitive` | No vulnerable packages |
+| Backend | `dotnet test tests/Integration --no-build` | **367 passed, 0 failed, 0 skipped** |
+| Backend as the runtime login | same with `SHAHM_TEST_RUNTIME_ROLE=1` | 309/367; 58 fixture-only failures; **0 permission refusals on API requests** |
+| Staging image | `docker build --file backend/Dockerfile` (temporary tag) | Built; runtimes 10.0.16 |
+| Backup/restore | `backend/scripts/backup-restore-check.sh` | **PASS**, 33 tables, 0 differences |
+| Web | `npm run coverage`; `npm run build` | **1320 passed, 6 skipped**; 95.26/91.93/95.73/97.55 %; main JS 715.12 kB (gzip 209.79 kB) |
+| Flutter | `flutter analyze`; `flutter test` | No issues; **1241 passed, 2 skipped** |
+
+Not run: a real browser (none connected), physical devices, native-architecture benchmarks, anything hosted.
+
+## 2026-12-14 — Delivery Areas hard record pagination
+
+[Task record](../changes/2026-12-14-delivery-areas-hard-record-pagination-and-self-contained-preview.md#5-tests-actual-runs). Local, uncommitted.
+
+| Check | Command / method | Result |
+|---|---|---|
+| Backend | `dotnet test tests/Integration --no-build` on a disposable PostGIS container | **357 passed, 0 failed** |
+| Web | `npm test`; `npm run build`; `npm run coverage` | **1313 passed, 6 skipped**; build passes; floors hold |
+
+Not run: a real browser, the opt-in live test, Flutter.
+
+## 2026-12-14 — Delivery Areas data boundary and preview efficiency
+
+[Task record](../changes/2026-12-14-delivery-areas-data-boundary-and-preview-efficiency.md#4-tests-actual-runs). Local, uncommitted.
+
+| Check | Command / method | Result |
+|---|---|---|
+| Backend | `dotnet test tests/Integration --no-build` on a disposable PostGIS container | **357 passed, 0 failed** |
+| Web | `npm test`; `npm run build`; `npm run coverage` | **1310 passed, 6 skipped**; build passes; floors hold |
+
+Not run: a real browser, the opt-in live test, Flutter.
+
+## 2026-12-14 — Delivery Areas pagination and async-state corrections
+
+[Task record](../changes/2026-12-14-delivery-areas-pagination-and-async-state-corrections.md#4-checks-actual-runs). Local, uncommitted.
+
+| Check | Command / method | Result |
+|---|---|---|
+| Backend | `dotnet test tests/Integration --no-build` on a disposable PostGIS container | **355 passed, 0 failed** |
+| Web | `npm test`; `npm run build`; `npm run coverage` | **1306 passed, 6 skipped**; build passes; floors hold |
+| Regression proof | The snapshot and session checks removed on backed-up copies, then restored | 4 new tests failed without them; all 20 pass with them |
+
+Not run: a real browser, the opt-in live test, Flutter.
+
+## 2026-12-14 — Delivery Areas and governorates (D-A125)
+
+[Task record](../changes/2026-12-14-delivery-areas-governorates-live-integration.md#4-checks-actual-runs). Local, uncommitted; temporary containers only.
+
+| Check | Command / method | Result |
+|---|---|---|
+| Backend | `dotnet test tests/Integration --no-build` on a disposable PostGIS container | **352 passed, 0 failed** |
+| Migration R9 | Fresh database; R8 → R9 with the reviewed SQL run twice (`psql -f`); conflict case | As expected (see the record) |
+| Local API | Port 5181, Development, disposable database | Health 200, OpenAPI 200, Swagger UI loads, catalogue flows as expected |
+| Web | `npm test`; `npm run build`; `npm run coverage` | **1297 passed, 6 skipped** (one is the new opt-in live test, skipped without a server); build passes; floors hold |
+| Web live wiring | `tests/live/catalogue-live.test.ts` against the local API | 1 passed |
+
+Not run: a real browser (the extension was not connected), screenshots, Flutter.
+
+## 2026-12-14 — Architecture separation audit
+
+[Task record](../changes/2026-12-14-architecture-separation-audit.md#5-checks). Local, uncommitted.
+
+| Check | Command / method | Result |
+|---|---|---|
+| Flutter | `flutter analyze`; `flutter test` | No issues; **1239 passed, 2 skipped** |
+| Web | `npm test`; `npm run build` | **1265 passed, 5 skipped**; build passes |
+| Backend build | `dotnet build tests/Integration/… '-p:WarningsNotAsErrors="NU1902;NU1903"'` | Succeeds |
+| Backend integration | `dotnet test tests/Integration --no-build` on a disposable PostGIS container (port 55499), removed afterwards | **345 passed, 0 failed**. An earlier run on that container, started before the database was ready, reported 310 failures |
+
+Not run: screenshots, Playwright, other browsers, devices, Lighthouse, load tests.
+
+**Follow-up after Codex's review (Web only):** `npm test` **1280 passed, 5 skipped**; `npm run build` passes. A temporary bad domain import made the real boundary scan fail, and removing it made it pass. Flutter and Backend were not run again. [Record](../changes/2026-12-14-architecture-separation-audit.md#7-follow-up-after-codexs-review-2026-12-14).
+
 ## 2026-12-14 — Documentation checks only
 
 [Task record](../changes/2026-12-14-documentation-status-and-history-corrections.md#5-checks). **No application tests, builds or Google calls were run.**

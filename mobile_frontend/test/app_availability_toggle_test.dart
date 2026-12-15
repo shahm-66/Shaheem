@@ -11,7 +11,7 @@ import 'package:mobile_frontend/view/widget/toggle/app_availability_toggle.dart'
 
 import 'test_app.dart';
 
-const label = 'استقبال عروض الطلبات الجديدة';
+const label = 'متاح / غير متاح';
 const status = 'أنت غير متاح، ولن تصلك عروض طلبات جديدة.';
 
 void main() {

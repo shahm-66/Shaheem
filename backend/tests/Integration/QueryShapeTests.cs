@@ -248,4 +248,63 @@ public sealed class QueryShapeTests(ShahmApiFactory factory) : IClassFixture<Sha
         await SendAsync(HttpMethod.Put, mine.Branch + "/coverage", mine.Admin, new { action = "enable", areaIds = new[] { mine.Area } }, HttpStatusCode.OK);
         await MerchantOrderAsync(mine, own, mine.Area);
     }
+
+    /// <summary>
+    /// Stabilization 2026-12-15, Phase 7.3: a stored location report is the session check plus one upsert that returns
+    /// the stored time; only a report that stores nothing (a repeat) reads the current row back, as before.
+    /// </summary>
+    [Fact]
+    public async Task A_stored_location_report_is_two_statements_and_a_repeat_reads_the_row_back()
+    {
+        var admin = await factory.AdminAsync();
+        var username = ApiClient.NewUsername("cap");
+        var created = await factory.CallAsync(HttpMethod.Post, "/api/v1/admin/captains", admin.AccessToken,
+            new { username, password = ApiClient.StrongPassword, fullName = "كابتن عبارات", phoneNumber = "0791234567" });
+        Assert.Equal(HttpStatusCode.Created, created.Status);
+        using var client = factory.Client();
+        var captain = await client.LoginAsync(username, ApiClient.StrongPassword, ClientTypes.CaptainMobile);
+        var at = factory.Clock.GetUtcNow();
+        Task<ApiResult> ReportAsync() => factory.CallAsync(HttpMethod.Put, "/api/v1/captain/location", captain.AccessToken,
+            new { latitude = CatalogueFixtures.Latitude, longitude = CatalogueFixtures.Longitude, accuracyMeters = 10, capturedAt = at }, key: "");
+
+        using var probe = new SqlProbe(factory);
+        var stored = await ReportAsync();
+        var storedStatements = probe.Take();
+        var repeat = await ReportAsync();
+        var repeatStatements = probe.Take();
+
+        Assert.True(stored.Body.GetProperty("accepted").GetBoolean());
+        Assert.Equal(factory.Clock.GetUtcNow(), stored.Body.GetProperty("receivedAt").GetDateTimeOffset());
+        Assert.False(repeat.Body.GetProperty("accepted").GetBoolean());
+        Assert.Equal(stored.Body.GetProperty("receivedAt").GetDateTimeOffset(), repeat.Body.GetProperty("receivedAt").GetDateTimeOffset());
+        Assert.Equal(2, storedStatements.Count);
+        Assert.Contains("RETURNING received_at", storedStatements[1].Text, StringComparison.Ordinal);
+        Assert.Equal(3, repeatStatements.Count);
+    }
+
+    /// <summary>
+    /// Concurrent reports, including the very first ones for a Captain: every request is answered 200 (never a false
+    /// 404 from a snapshot that predates a concurrent first insert), and the row ends at the newest sample.
+    /// </summary>
+    [Fact]
+    public async Task Concurrent_first_reports_all_succeed_and_the_newest_sample_wins()
+    {
+        var admin = await factory.AdminAsync();
+        var username = ApiClient.NewUsername("cap");
+        var created = await factory.CallAsync(HttpMethod.Post, "/api/v1/admin/captains", admin.AccessToken,
+            new { username, password = ApiClient.StrongPassword, fullName = "كابتن تزامن", phoneNumber = "0791234567" });
+        var captainId = created.Body.GetProperty("userId").GetGuid();
+        using var client = factory.Client();
+        var captain = await client.LoginAsync(username, ApiClient.StrongPassword, ClientTypes.CaptainMobile);
+        var start = factory.Clock.GetUtcNow().AddSeconds(-30);
+
+        var results = await Task.WhenAll(Enumerable.Range(1, 20).Select(i => factory.CallAsync(HttpMethod.Put, "/api/v1/captain/location", captain.AccessToken,
+            new { latitude = CatalogueFixtures.Latitude, longitude = CatalogueFixtures.Longitude, accuracyMeters = i, capturedAt = start.AddSeconds(i) }, key: "")));
+
+        Assert.All(results, r => Assert.True(r.Status == HttpStatusCode.OK, r.Raw));
+        Assert.Contains(results, r => r.Body.GetProperty("accepted").GetBoolean());
+        var row = await factory.WithDbAsync(db => db.Set<CaptainLatestLocation>().SingleAsync(l => l.CaptainUserId == captainId));
+        Assert.Equal(start.AddSeconds(20), row.CapturedAt);
+        Assert.Equal(20, row.AccuracyMeters);
+    }
 }

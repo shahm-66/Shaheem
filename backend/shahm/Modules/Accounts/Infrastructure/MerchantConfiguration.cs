@@ -41,9 +41,13 @@ internal sealed class MerchantPickupLocationConfiguration : IEntityTypeConfigura
         {
             t.HasCheckConstraint("ck_merchant_pickups_not_null_island", "NOT (ST_X(pickup_point::geometry) = 0 AND ST_Y(pickup_point::geometry) = 0)");
             t.HasCheckConstraint("ck_merchant_pickups_coordinates", "ST_X(pickup_point::geometry) BETWEEN -180 AND 180 AND ST_Y(pickup_point::geometry) BETWEEN -90 AND 90");
+            // Provenance (D-A128): only the known categories can be stored, whatever writes the row.
+            t.HasCheckConstraint("ck_merchant_pickups_source",
+                "source IN (" + string.Join(", ", PickupSources.All.Select(v => $"'{v}'")) + ")");
         });
         b.HasKey(p => p.Id);
         b.Property(p => p.PickupPoint).HasColumnType("geography(Point,4326)").IsRequired();
+        b.Property(p => p.Source).HasColumnName("source").HasColumnType("text").IsRequired();
         b.HasIndex(p => p.MerchantId).IsUnique().HasDatabaseName("uq_merchant_pickups_merchant");
         // E4: lets a future order reference (pickup id, merchant id) so the pickup always belongs to the order's Merchant.
         b.HasAlternateKey(p => new { p.Id, p.MerchantId }).HasName("uq_merchant_pickups_id_merchant");

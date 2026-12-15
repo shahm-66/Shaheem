@@ -206,6 +206,38 @@ Transactions:
 
 R7 checks: `ck_orders_origin`, `ck_orders_admin_external_shape`, `ck_orders_destination_address_not_blank`, `ck_orders_destination_building_not_blank`. C2 checks: `ck_orders_cancelled_at`, `ck_orders_cancel_before_arrival`, `ck_orders_arrival_after_created`, `ck_orders_cancelled_after_created`. [Dictionary](DATA_DICTIONARY.md#implemented-c1c2r7-dispatchprivateofferc1-orderarrivalcancellationc2-ordersadminexternalr7--2026-12-11-localtest).
 
+## Implemented R11 (`OrderWriteGuardR11`, 2026-12-15, local/test)
+
+Database-side part of the real-order restriction (D-P65 open; D-A129). Triggers, not constraints: they fire for every login,
+including the owner, and only a table owner or superuser can disable them (the runtime login cannot).
+
+| Trigger | Table | Refuses on an unmarked database |
+|---|---|---|
+| `trg_orders_real_order_guard` | `orders.orders` | insert; a status change other than to `cancelled`, `dispatch_expired`, or back to `pending_dispatch` from `offered_privately`/`awaiting_captain`; setting `pickup_arrived_at` |
+| `trg_order_offers_real_order_guard` | `dispatch.order_offers` | insert; a status change other than to `expired` or `withdrawn` |
+| `trg_order_assignments_real_order_guard` | `orders.order_assignments` | insert; any change except setting `ended_at` |
+| `trg_order_events_real_order_guard` | `orders.order_events` | inserting `offered_privately`, `offer_accepted`, `pickup_arrived` |
+
+The database only knows the marker layer; build, environment, listener and request layers stay in the API. A dump restored
+into a new database loads its data before the triggers exist (pg_dump post-data), so restores still work. [Task record](../changes/2026-12-15-local-safety-order-write-guard-and-pickup-source-fix.md).
+
+## Implemented R10 (`PickupSourceR10`, 2026-12-15, local/test)
+
+No foreign key added: still 64, all `ON DELETE RESTRICT`. The column has no default after the migration, so a write that names no source fails (`23502`); the API answers before that with `400 pickup_source_required`.
+
+| Rule | Definition |
+|---|---|
+| `ck_merchant_pickups_source` | `source IN ('google_places', 'google_map_tap', 'openstreetmap', 'photon', 'manual', 'legacy_unknown')` |
+
+## Implemented R9 (`GovernorateCatalogueR9`, 2026-12-14, local/test)
+
+No foreign key added: still 64, all `ON DELETE RESTRICT`. Down drops the column and keeps the seeded rows, because areas may reference them.
+
+| Rule | Definition |
+|---|---|
+| `uq_governorates_sort_order` | Unique index on `reference.governorates.sort_order`; NULLs are distinct, so any number of unordered governorates is allowed |
+| `ck_governorates_sort_order_positive` | `sort_order IS NULL OR sort_order > 0` |
+
 ## Implemented R8 (`CaptainNumberR8`, 2026-12-13, local/test)
 
 No foreign key added: still 64, all `ON DELETE RESTRICT`.

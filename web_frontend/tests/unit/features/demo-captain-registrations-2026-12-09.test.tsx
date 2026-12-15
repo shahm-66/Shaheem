@@ -8,6 +8,10 @@ import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '@/app/App';
 import { useAppStore } from '@/app/state';
 import { useSession } from '@/app/session';
+import { preloadDemoChunk } from './demoChunk';
+
+// Demo routes load lazily: load the demo chunk once, with its own budget (F5).
+preloadDemoChunk();
 
 beforeEach(() => {
   useAppStore.getState().resetDemo();

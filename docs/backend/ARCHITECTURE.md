@@ -16,7 +16,7 @@ Neither full CQRS nor microservices is required.
 
 ## One deployable: a modular monolith (implemented)
 
-- **The backend is one ASP.NET Core Web project**, [`backend/shahm/shahm.csproj`](../../backend/shahm/shahm.csproj): `Microsoft.NET.Sdk.Web`, `net10.0`. EF Core 10.0.15 / Npgsql 10.0.4 per the [R1 record](../changes/2026-12-04-auth-identity.md).
+- **The backend is one ASP.NET Core Web project**, [`backend/shahm/shahm.csproj`](../../backend/shahm/shahm.csproj): `Microsoft.NET.Sdk.Web`, `net10.0`. EF Core 10.0.16 / Npgsql 10.0.4 (EF Core 10.0.15 until 2026-12-15, raised with the Identity security fix: [record](../changes/2026-12-15-stabilization-and-production-readiness.md#3-nuget-advisories-phase-3)). Operational behaviour (health, telemetry, connection budget, per-process rate limits): [`OPERATIONS.md`](OPERATIONS.md).
   - Entry point: `backend/shahm/Program.cs`. It runs the API, or runs the offline `bootstrap-admin` command when that is the first argument.
 - **One shared PostgreSQL database and one `ShahmDbContext`.** Each module contributes `IEntityTypeConfiguration` classes for the schema it owns.
 - **The code shape follows the R4.1 class design** ([walkthrough](../../backend/shahm/docs/02_CLASS_DIAGRAM_R4_1.md)): module folders, feature folders per use case, and narrow `Contracts/` ports.
@@ -41,7 +41,7 @@ backend/
 ├── Dockerfile, .dockerignore  # Staging image
 ├── dotnet-tools.json, global.json
 └── tests/
-    ├── Architecture/          # placeholder: boundary tests not written
+    ├── Architecture/          # placeholder; the first boundary check is Integration/ArchitectureBoundaryTests.cs (2026-12-14)
     └── Integration/           # Shahm.IntegrationTests (real disposable PostgreSQL)
 ```
 
@@ -57,10 +57,10 @@ Subfolders appear when a use case needs them.
 | `Tracking` | `tracking.captain_availability`, `tracking.captain_latest_locations` | **Implemented (R1, C1)** | Captain availability command and latest accepted location. Planned: Admin and Merchant tracking reads (D-A57, D-A96). The once-planned pickup route is dropped: the Captain app opens Google Maps (D-A123) |
 | `Locations` | None | **Implemented (D-A124)** | Admin-only address lookup for a tapped map point: `POST /admin/point-address-lookups` through Google Geocoding v4. No table or migration; nothing is stored |
 | `Orders` | `orders.*` | **Implemented in part (R4, C2, R7)** | Honored quotes, Merchant and Admin external orders, own-branch and Captain reads, first arrival, Merchant cancellation, order events. Planned: pickup and delivery transitions, Admin cancellation, scheduled commitments |
-| `Catalogue` | `reference.*` | **Implemented (R2)** | Governorate → Area → Subdivision, one child level (trigger), Admin-managed (**D-A94**); seeded Merchant categories (read only); aliases/notes; sibling-scoped normalized names enforced by a unique index; area bundles with preview/commit (D-A100). `AreaNames` serializes area writes per governorate with an advisory lock |
+| `Catalogue` | `reference.*` | **Implemented (R2)** | Governorate → Area → Subdivision, one child level (trigger), Admin-managed (**D-A94**); the twelve Jordanian governorates seeded by R9 in the product's order (**D-A125**); seeded Merchant categories (read only); aliases/notes; sibling-scoped normalized names enforced by a unique index; area bundles with preview/commit (D-A100). `AreaNames` serializes area writes per governorate with an advisory lock |
 | `Pricing` | `pricing.*` | **Implemented (R2)** | Coverage and price as independent facts, unified counters, price copy with preview/commit, the Merchant's orderable destinations (D-A95). Separate folder from `Catalogue`, same deployable |
 | `Dispatch` | `dispatch.order_offers` | **Implemented in part (C1)** | Shared Admin queue, eligibility, one open two-minute private offer per order, acceptance. Planned: public rounds and worker (D-A93) |
-| `Platform/` | `system.*` | **Implemented (R1 parts; later additions)** | Persistence (`ShahmDbContext`, ten migrations through R8, reviewed SQL, `CatalogueSql`), `Hosting/RequestHelpers` (path id parsing, plan versions), Problems (catalog and exception mapping), Idempotency, Audit, Hosting (pipeline, health, OpenAPI, trusted proxies, team access), Cli. Planned: outbox, realtime transport, observability |
+| `Platform/` | `system.*` | **Implemented (R1 parts; later additions)** | Persistence (`ShahmDbContext`, eleven migrations through R9, reviewed SQL, `CatalogueSql`), `Hosting/RequestHelpers` (path id parsing, plan versions), Problems (catalog and exception mapping), Idempotency, Audit, Hosting (pipeline, health, OpenAPI, trusted proxies, team access), Cli. Planned: outbox, realtime transport, observability |
 
 ## Cross-module rules
 
@@ -70,9 +70,10 @@ Subfolders appear when a use case needs them.
   - Create Captain writes the identity, role, profile, username reservation, Captain row, wallet, availability, audit and idempotency record in it, and they commit or roll back together.
   - Ports receive the same scoped `ShahmDbContext`. None opens a second connection.
 - **Other modules are reached only through `Contracts/` ports** (listed in the table above). R1 has no architecture tests enforcing this yet (`tests/Architecture/` is empty).
+  - **2026-12-14:** `ArchitectureBoundaryTests` (in `tests/Integration/`, source scan, no database) fails when a module calls another module's `*Endpoints` class. Logic two modules share lives in a non-endpoint class: `Pricing/Features/MerchantOrdering` (orderability, used by Orders for quotes), `Orders/Features/CaptainOrderViews` and `MerchantOrderViews` (order views, used by Dispatch commands). Reading another module's entities through the shared `ShahmDbContext` stays allowed, as above. [Audit](../changes/2026-12-14-architecture-separation-audit.md).
 - **Deny by default:** every `/api/v1` route requires an authenticated session unless it is explicitly `AllowAnonymous` (login and refresh). `/api/v1/admin` requires the Admin role.
 - **Errors and logging:** `ShahmExceptionHandler` maps named constraints and PostgreSQL error codes to stable problem codes, and an unavailable database to 503. Logs never contain request bodies, passwords, tokens, cookies, `Authorization` headers or connection strings.
-- **R2 additions:** the Merchant and Captain role groups (`/api/v1/merchant`, `/api/v1/captain`) with own-resource reads resolved from the session. Read queries in `Pricing` and `Accounts` read Catalogue and Identity entities through the shared `ShahmDbContext` (joins for display and checks); account creation and renames go through the Identity port `IAccountProvisioning`. A read-only port layer between modules is not built yet. Named constraint and trigger violations from R2 map to `area_name_conflict` or `concurrent_update`.
+- **R2 additions:** the Merchant and Captain role groups (`/api/v1/merchant`, `/api/v1/captain`) with own-resource reads resolved from the session. Read queries in `Pricing` and `Accounts` read Catalogue and Identity entities through the shared `ShahmDbContext` (joins for display and checks). Since 2026-12-14 the Admin area read in `Catalogue` also counts `pricing.merchant_area_coverage` and `orders.orders` rows per area, by the same read-only convention ([task](../changes/2026-12-14-delivery-areas-governorates-live-integration.md)); account creation and renames go through the Identity port `IAccountProvisioning`. A read-only port layer between modules is not built yet. Named constraint and trigger violations from R2 map to `area_name_conflict` or `concurrent_update`.
 - **Migrations never run inside the Web process.** They are applied as an operator step from reviewed SQL or `dotnet ef`.
 
 ### Planned (R4.1 design material, not implemented)
@@ -105,7 +106,7 @@ The rating route is implemented as PUT. The final method for each remaining rout
 
 | Material | Status |
 |---|---|
-| R4.1 ERD, class diagram, 80-operation API catalog (2026-12-03) | Proposed design baseline for later slices. The implemented database is R8 ([physical diagram](../database/erd/README.md)); R3 and R4.1 are dated designs. R4.1 drift is listed in the [alignment record](../changes/2026-12-05-backend-docs-alignment.md#mismatches-for-a-future-versioned-artifact) |
+| R4.1 ERD, class diagram, 80-operation API catalog (2026-12-03) | Proposed design baseline for later slices. The implemented database is R9 ([physical diagram](../database/erd/README.md)); R3 and R4.1 are dated designs. R4.1 drift is listed in the [alignment record](../changes/2026-12-05-backend-docs-alignment.md#mismatches-for-a-future-versioned-artifact) |
 | [Maintainability, scaling and cost](../../backend/shahm/docs/04_ARCHITECTURE_RESEARCH_AND_OPERATIONS.md) and the [full scaling study](../../backend/shahm/docs/studies/SCALING_RESEARCH_FULL.md) | Research. The capacity figures (about 3.3 / 16.7 / 66.7 GPS requests per second for 100 / 500 / 2,000 senders at 30 s) are **scenario inputs, not measurements**. The cost examples ($48/month for one VM plus basic managed PostgreSQL; $78/month plus realtime scale-out for two VMs) are **historical 2–3 December 2026 vendor examples**, partial and before tax and extras. A $308/month HA example was withdrawn. No vendor, region, budget or SLA has been selected |
 | [Study index and reviews](../../backend/shahm/docs/07_STUDIES_AND_SOURCES.md) | Dated review history. Recommendations are superseded where the [R4.1 decision register](../../backend/shahm/docs/05_DECISIONS_AND_REVIEWS.md) says so |
 

@@ -53,9 +53,16 @@ class ApiResponse {
 /// It never logs and never retries on its own: retrying is a per-operation
 /// decision (only with the same idempotency key and payload). The native
 /// client sends no `Origin`, which the session contract requires.
-/// `package:http` has no per-request cancellation; a request abandoned by
-/// the caller simply completes unobserved, and closing the client surfaces
-/// as [ApiConnectivityFailure].
+/// When the time limit passes the request is aborted
+/// ([http.AbortableRequest], stabilization 2026-12-15): the connection is
+/// closed, not left running in the background, and the caller gets
+/// [ApiTimeoutFailure] as before. A timed-out command stays *unconfirmed*
+/// (the server may have applied it); callers retry with the same idempotency
+/// key. There is no caller-side cancellation yet: a request whose screen
+/// closes, whose app goes to the background or whose session changes still
+/// runs to its answer or its time limit, and its result is ignored by the
+/// session-guarded caller. Closing the client surfaces as
+/// [ApiConnectivityFailure].
 class ShahmApiTransport {
   ShahmApiTransport({
     required this.baseUri,
@@ -78,9 +85,13 @@ class ShahmApiTransport {
     Object? jsonBody,
     Map<String, String>? query,
   }) async {
-    final request = http.Request(
+    // Completed only when the time limit passes; it aborts the in-flight
+    // request (socket and response stream) instead of abandoning it.
+    final abort = Completer<void>();
+    final request = http.AbortableRequest(
       method,
       ApiConfig.endpoint(baseUri, operationPath, query: query),
+      abortTrigger: abort.future,
     );
     request.headers['Accept'] = 'application/json';
     request.headers.addAll(headers);
@@ -96,6 +107,7 @@ class ShahmApiTransport {
           .then(http.Response.fromStream)
           .timeout(timeout);
     } on TimeoutException {
+      abort.complete();
       throw const ApiTimeoutFailure();
     } on SocketException {
       throw const ApiConnectivityFailure();

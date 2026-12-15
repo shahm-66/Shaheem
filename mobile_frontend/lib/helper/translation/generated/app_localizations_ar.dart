@@ -738,7 +738,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get walletBalanceUnknownValue => '—';
 
   @override
-  String get availabilityToggleLabel => 'استقبال عروض الطلبات الجديدة';
+  String get availabilityToggleLabel => 'متاح / غير متاح';
 
   @override
   String get availabilityStatusAvailable =>

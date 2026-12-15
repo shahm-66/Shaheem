@@ -40,6 +40,8 @@ export function writeFailureMessage(f: AdminWriteFailure): string {
       return 'تغيّرت الأسعار بعد المعاينة. راجع المعاينة المحدّثة قبل التأكيد.';
     case 'key_conflict':
       return 'أُرسل طلب مختلف بالمعرّف نفسه. أغلق النافذة وأعد المحاولة.';
+    case 'pickup_source_not_permitted':
+      return 'لا يمكن حالياً حفظ موقع محدَّد من خرائط Google أو من نتائج بحثها، بانتظار قرار الإدارة بشأن بيانات Google. لم يُحفظ شيء.';
     case 'in_progress':
     case 'network':
     case 'unavailable':
@@ -103,6 +105,8 @@ const FIELD_MESSAGES: Record<string, string> = {
   area_inactive: 'المنطقة أو المحافظة موقوفة. اختر منطقة مفعّلة',
   pickup_required: 'حدّد موقع الاستلام',
   coordinates_required: 'حدّد موقع المتجر على الخريطة',
+  pickup_source_required: 'حدّد موقع المتجر على الخريطة',
+  pickup_source_unknown: 'حدّد موقع المتجر على الخريطة',
   coordinates_invalid: 'موقع غير صالح. حدّده من الخريطة مجدداً',
   coordinates_out_of_range: 'موقع خارج النطاق المسموح. حدّده من الخريطة مجدداً',
   coordinates_null_island: 'حدّد موقع المتجر على الخريطة',

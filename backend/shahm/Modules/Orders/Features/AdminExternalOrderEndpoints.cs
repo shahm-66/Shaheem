@@ -67,10 +67,12 @@ public static class AdminExternalOrderEndpoints
         admin.MapPost("/orders/external", CreateAsync).WithTags("Admin external orders").WithName("CreateAdminExternalOrder").WithBodyLimit()
             .WithSummary("Create an immediate order on a branch's behalf with the Admin's quote (the quoted fee is honored)")
             .Produces<AdminExternalOrderDto>(StatusCodes.Status201Created)
-            .WithProblems(ApiProblems.InvalidRequest, ApiProblems.ValidationFailed, ApiProblems.InvalidIdempotencyKey, ApiProblems.AuthenticationRequired,
+            .WithProblems(ApiProblems.OrdersNotEnabled, ApiProblems.InvalidRequest, ApiProblems.ValidationFailed, ApiProblems.InvalidIdempotencyKey, ApiProblems.AuthenticationRequired,
                 ApiProblems.InvalidSession, ApiProblems.Forbidden, ApiProblems.NotFound, ApiProblems.OrderingUnavailable, ApiProblems.QuoteExpired,
                 ApiProblems.QuoteAlreadyUsed, ApiProblems.IdempotencyConflict, ApiProblems.ConcurrentUpdate, ApiProblems.PayloadTooLarge,
-                ApiProblems.UnsupportedMediaType, ApiProblems.ServiceUnavailable);
+                ApiProblems.UnsupportedMediaType, ApiProblems.ServiceUnavailable)
+            // D-P65: refused outside the local synthetic environments (RealOrderGate).
+            .RequireRealOrderGate();
     }
 
     private static async Task<IResult> QuoteAsync(string merchantId, DeliveryQuoteRequest? body, HttpContext http, ShahmDbContext db,

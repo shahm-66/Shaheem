@@ -1,4 +1,4 @@
-# Local development runbook (backend R1–R8 and Slice C)
+# Local development runbook (backend R1–R9 and Slice C)
 
 - Everything here is local and disposable. Production deployment, production migration and production secrets need separate instructions.
 - Checked against `backend/scripts/local-postgres.sh`, `backend/shahm/Properties/launchSettings.json`, `appsettings.Development.json` and the test factory on 2026-12-05.
@@ -184,10 +184,47 @@ In `local-test` the registration and review routes are always mapped ([contract]
     SHAHM_LIVE_MERCHANT_PASSWORD_FILE=<file with a synthetic Merchant password that meets D-P53> npx vitest run tests/live
   ```
   Add `--no-file-parallelism`: the files share one Admin, and two sign-ins to the same account at the same moment can answer `409 concurrent_update` (seen 2026-12-13). `tests/live/merchant-live.test.ts` (Slice A) also provisions a governorate, two areas, two Merchant branches, coverage and a price through the Admin routes, and then deactivates one branch. Use a scratch database only. The page origin it sends is `http://localhost:5173`, which must be in `Auth:Browser:AllowedOrigins`.
+- **Live Delivery Areas (2026-12-14, D-A125):** apply migration `GovernorateCatalogueR9` first; it seeds the twelve governorates. `/admin/areas` then lists them, and `tests/live/catalogue-live.test.ts` drives the real catalogue wiring (bundle preview and commit, edit, subdivision, name conflict). It creates synthetic areas, so use a scratch database:
+  ```bash
+  SHAHM_LIVE_API=http://127.0.0.1:5181 SHAHM_LIVE_ADMIN_USER=<local admin> \
+    SHAHM_LIVE_ADMIN_PASSWORD_FILE=<file with that password> npx vitest run tests/live/catalogue-live.test.ts
+  ```
+  The dated run used an API on port 5181 against a disposable database ([task](../changes/2026-12-14-delivery-areas-governorates-live-integration.md)).
 - **React Merchant (live, Slice A):** with the same `.env.local`, open `http://localhost:5173/merchant/connect` and sign in with a Merchant created by an Admin (`POST /admin/merchants`). Prices need coverage **and** a price in steps of 500 fils.
 - **Merchant orders (Slice B, R4):** apply migration `OrdersR4` first. In `/merchant/live`, choosing an area requests a quote; confirming creates an immediate order that waits in the Admin queue at `/admin/dispatch` (C1). The quote lifetime is `Orders:QuoteLifetimeMinutes` (default 15, 1–1440; set it in user secrets or `appsettings.Development.json` to test expiry). The Slice B block of `tests/live/merchant-live.test.ts` also changes a price after quoting and checks the honored fee; use a scratch database. The dated run (API on port 5149 against scratch database `shahm_slice_b`) is in [`../quality/VERIFICATION.md`](../quality/VERIFICATION.md).
 - **Retry check (2026-12-07):** `tests/live/merchant-retry-live.test.ts` runs with the same variables; it provisions its own branch, drops the first order answer after the server has saved it, and checks that the retry returns the same order. Scratch database only.
 - **Captain order read:** `GET /captain/orders/{orderRef}` answers only for an active assignment. Since C1, accepting a private offer creates one.
+
+## Local development mode and creating orders locally (D-A127, D-A128)
+
+**Local development mode** needs a Debug build, `Development` or `Testing`, and the explicit opt-in
+`LocalDevelopment__Enabled=true` (set in `launchSettings.json` and `debug-web.sh`). Only then are Swagger UI and the OpenAPI
+document served, the team gate optional and the `local-test` auth profile allowed. Without the opt-in a `Development` run
+behaves like a hosted one: it needs `TeamAccess:Members`, HTTPS browser origins and a non-local auth profile, and serves no
+Swagger. A Release build refuses to start with either local opt-in ([operations](OPERATIONS.md#2a-real-order-gate-and-hosted-configuration-d-p65-open-d-a127-d-a128)).
+
+**Orders** are refused unless every layer of the real-order gate holds: a Debug build run on this machine listening on
+loopback only, `Development`, `LocalDevelopment__Enabled=true` and `LocalSynthetic__Enabled=true`, a loopback database, the
+v2 synthetic marker on that database, set by its owner on a **new throwaway database holding synthetic data only**:
+
+```sql
+-- as the database owner; the identifier binds the marker to this PostgreSQL cluster
+SELECT 'shahm-synthetic-v2:' || current_database() || ':' || system_identifier FROM pg_control_system();
+COMMENT ON DATABASE <db> IS '<the value above>';
+```
+
+and requests to `localhost`/`127.0.0.1` with no proxy in between. Never mark `shahm_debug_r7` (owner decision D-A128). The
+Docker Debug API does not meet the database-host, listener and local-request layers; every other feature works there.
+Pickup points declare their `source` ([API contracts](API_CONTRACTS.md#implemented--catalogue-merchants-pricing-and-captain-administration-r2)); since D-A129 the live
+Web screens send the provider that produced the point. With a Google key configured the picker only offers Google, whose
+sources are refused while D-P65 is open; without a key (OpenStreetMap and Photon) saves work.
+
+**Listeners (D-A129):** local development mode also needs the API configured to listen on loopback only, explicitly:
+`ASPNETCORE_URLS=http://127.0.0.1:5147` (the `http` launch profile sets `localhost:5147`). With either local opt-in and
+`ASPNETCORE_HTTP_PORTS`, an all-interfaces address (`0.0.0.0`, `*`, `[::]`), a LAN address or no listener at all, the API
+refuses to start; after start it stops if it is bound beyond loopback. A reverse proxy in front of a local run must listen
+on loopback too (the API cannot see where a proxy listens). The Docker Debug API listens on all interfaces inside its
+container, so a rebuilt Debug image cannot run in local development mode (owner decision pending).
 
 ## Integration tests (safe target)
 

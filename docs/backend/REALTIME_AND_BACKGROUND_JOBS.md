@@ -19,7 +19,7 @@
 
 Three things are easy to misread:
 
-- **Private dispatch is plain REST.** The Captain app reads offers when Home opens, when the app returns to the foreground, and on refresh. Nothing is pushed to it.
+- **Private dispatch is plain REST.** The Captain app reads offers when Home opens, when the app returns to the foreground, and on refresh. Nothing is pushed to it, so an unattended Captain can miss a two-minute offer: open question **D-P66** (push credentials, or an interim bounded foreground poll), recorded 2026-12-15.
 - **Storing the latest location is not live tracking.** It serves offer eligibility. No route returns a Captain's point to an Admin or a Merchant.
 - **Offers expire without a worker.** Reads treat an offer past its time as expired. The stored status changes only when a later command locks the order.
 
@@ -112,3 +112,25 @@ Scale on measured evidence, not anticipation ([R4.1 research](../../backend/shah
 - Add replicas or a separate worker when outbox age, offer visibility delay, hub connections or pool waits justify it.
 - A SignalR backplane or managed service is needed once there is more than one instance.
 - The figures for 100 / 500 / 2,000 senders (about 3.3 / 16.7 / 66.7 location requests per second) are scenario inputs, not measurements.
+
+## Requirements before any Realtime implementation (2026-12-15)
+
+Owner decision **D-A126** sets the first scope and the delivery rules; the architecture placement is still a proposal
+(Stage A assessment, outside the repository) and **no Realtime code is authorized yet**. Any implementation must meet:
+
+- **Scope:** order-status hints for the existing real Admin and Merchant screens only; no new screen or UI change; no
+  location, GPS broadcast or live tracking (D-A96).
+- **Content-free hints:** identifiers and a version only; the client re-reads authorized REST. No coordinates, customer
+  data, tokens or order DTOs over the hub.
+- **Durability:** a Transactional Outbox for important business events, written in the business transaction; GPS hints
+  (later) best-effort after persistence, never in the outbox. Server-side dispatch is not guaranteed client delivery.
+- **Access token in the URL (F6):** browsers send the JWT as `?access_token=` on the hub path. It must be read only on
+  that path, **redacted from every application log, request log, trace and reverse-proxy access log**, and a test must
+  prove no token appears in captured logs at any level. `Microsoft.AspNetCore` request logging stays at `Warning` or
+  stricter, and the proxy's log format is checked before rollout (D-P67).
+- **Session revocation:** a connection does not revalidate itself; close it at token expiry
+  (`CloseOnAuthenticationExpiration`) and re-check sessions before each send and on a periodic sweep.
+- **Authorization:** groups are interest, never permission; recipients come from the owning module at send time.
+- **Origin:** explicit allow-list from `Auth:Browser:AllowedOrigins` on the hub path; whether SignalR honours
+  `WebSocketOptions.AllowedOrigins`, and how a missing `Origin` (native app) is treated, must be proved by test.
+- **D-P65:** the real-order gate (D-A127) stays in force; Realtime never creates or advances orders.

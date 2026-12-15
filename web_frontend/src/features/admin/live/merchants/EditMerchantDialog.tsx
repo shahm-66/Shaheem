@@ -38,7 +38,7 @@ export function EditMerchantDialog({ merchant, onClose, onSaved }: { merchant: A
   const backend = useBackend();
   const [base, setBase] = useState<AdminMerchantView | null>(merchant);
   const [profile, setProfile] = useState({ storeName: '', categoryCode: null as string | null, phone: '' });
-  const [location, setLocation] = useState<LivePickupValue>({ governorateId: null, areaId: null, pickup: null });
+  const [location, setLocation] = useState<LivePickupValue>({ governorateId: null, areaId: null, pickup: null, pickupSource: null });
   const [profileErrors, setProfileErrors] = useState<Partial<Record<'storeName' | 'categoryCode' | 'phone', string>>>({});
   const [pickupErrors, setPickupErrors] = useState<{ areaId?: string; pickup?: string }>({});
   const [profileStatus, setProfileStatus] = useState<Status>(null);
@@ -51,7 +51,7 @@ export function EditMerchantDialog({ merchant, onClose, onSaved }: { merchant: A
   const load = (m: AdminMerchantView) => {
     setBase(m);
     setProfile({ storeName: m.storeName, categoryCode: m.categoryCode, phone: m.phone });
-    setLocation({ governorateId: m.pickup?.governorateId ?? null, areaId: m.pickup?.areaId ?? null, pickup: m.pickup ? { lat: m.pickup.lat, lng: m.pickup.lng } : null });
+    setLocation({ governorateId: m.pickup?.governorateId ?? null, areaId: m.pickup?.areaId ?? null, pickup: m.pickup ? { lat: m.pickup.lat, lng: m.pickup.lng } : null, pickupSource: null });
   };
 
   useEffect(() => {
@@ -118,7 +118,10 @@ export function EditMerchantDialog({ merchant, onClose, onSaved }: { merchant: A
     setSavingPickup(true);
     setPickupStatus(null);
     const point = location.pickup!;
-    const out = await pickupAttempt.run({ areaId: location.areaId!, lat: point.lat, lng: point.lng }, (body, key) => port.updatePickup(base.merchantId, body, key));
+    // A point chosen in this form carries its source; the loaded point is sent unchanged without one (the server keeps
+    // its recorded provenance and refuses a moved point that has none).
+    const out = await pickupAttempt.run({ areaId: location.areaId!, lat: point.lat, lng: point.lng, source: location.pickupSource },
+      (body, key) => port.updatePickup(base.merchantId, body, key));
     setSavingPickup(false);
     if (out.ok) {
       setBase(out.value);
@@ -128,7 +131,7 @@ export function EditMerchantDialog({ merchant, onClose, onSaved }: { merchant: A
     }
     const f = out.failure;
     if (f.kind === 'session') void backend.client.signOut();
-    if (f.kind === 'invalid') setPickupErrors({ areaId: fieldMessage(f.fields.areaId), pickup: fieldMessage(f.fields.coordinates) });
+    if (f.kind === 'invalid') setPickupErrors({ areaId: fieldMessage(f.fields.areaId), pickup: fieldMessage(f.fields.coordinates ?? f.fields.source) });
     setPickupStatus({ tone: pickupAttempt.unresolved() ? 'warn' : 'error', text: writeFailureMessage(f) });
   };
 

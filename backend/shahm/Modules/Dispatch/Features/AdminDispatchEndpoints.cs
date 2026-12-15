@@ -80,9 +80,11 @@ public static class AdminDispatchEndpoints
         admin.MapPost("/orders/{orderRef}/private-offer", OfferAsync).WithTags("Admin dispatch").WithName("SendPrivateOffer").WithBodyLimit()
             .WithSummary("Offer the order to one eligible Captain for two minutes (server time)")
             .Produces<AdminQueueOrderDto>(StatusCodes.Status201Created)
-            .WithProblems(ApiProblems.InvalidRequest, ApiProblems.ValidationFailed, ApiProblems.InvalidIdempotencyKey, ApiProblems.AuthenticationRequired,
+            .WithProblems(ApiProblems.OrdersNotEnabled, ApiProblems.InvalidRequest, ApiProblems.ValidationFailed, ApiProblems.InvalidIdempotencyKey, ApiProblems.AuthenticationRequired,
                 ApiProblems.InvalidSession, ApiProblems.Forbidden, ApiProblems.NotFound, ApiProblems.OrderNotDispatchable, ApiProblems.CaptainNotEligible,
-                ApiProblems.IdempotencyConflict, ApiProblems.ConcurrentUpdate, ApiProblems.PayloadTooLarge, ApiProblems.UnsupportedMediaType, ApiProblems.ServiceUnavailable);
+                ApiProblems.IdempotencyConflict, ApiProblems.ConcurrentUpdate, ApiProblems.PayloadTooLarge, ApiProblems.UnsupportedMediaType, ApiProblems.ServiceUnavailable)
+            // D-P65: refused outside the local synthetic environments (RealOrderGate).
+            .RequireRealOrderGate();
     }
 
     private static async Task<IResult> QueueAsync(string? status, HttpContext http, ShahmDbContext db, TimeProvider clock, CancellationToken ct)

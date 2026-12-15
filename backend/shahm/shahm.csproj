@@ -14,14 +14,22 @@
     <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
 
-  <!-- Versions are pinned exactly. ASP.NET Core packages match the installed 10.0.14 shared runtime; EF Core resolves to 10.0.15 through Npgsql 10.0.4, so the EF design package and dotnet-ef tool use 10.0.15. -->
+  <!-- Versions are pinned exactly. ASP.NET Core packages are 10.0.14, except Identity, which is 10.0.16 for the
+       December 2026 security fixes (GHSA-47j5-f64q-w7xc, GHSA-fq9x-gv3c-8fxr; stabilization task 2026-12-15).
+       Identity 10.0.16 requires EF Core Relational 10.0.16, so EF Core resolves to 10.0.16 (Npgsql 10.0.4 accepts it)
+       and the EF design package and dotnet-ef tool use 10.0.16 too.
+       NuGet audit stays on: never silence NU1901–NU1904 to get a build through. -->
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.14" />
-    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.14" />
+    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.16" />
+    <!-- Transitive through JwtBearer → Microsoft.IdentityModel.Tokens 8.19.2, which asks for >= 10.0.2 (8.25.0 still
+         does). Referenced directly only to lift it to the patched 10.0.16 (GHSA-jhxf-6qff-p2jg). Remove this line once
+         IdentityModel itself depends on a patched version. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.14" />
     <!-- Swagger UI only (static assets + middleware); the document itself stays Microsoft.AspNetCore.OpenApi's /openapi/v1.json. Local Development/Testing only. -->
     <PackageReference Include="Swashbuckle.AspNetCore.SwaggerUI" Version="11.0.1" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15">
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>

@@ -18,11 +18,12 @@ function NodeLine({ node }: { node: BundlePlanNode }) {
  * «مراجعة حزمة المناطق»: the read-only summary computed by `planAreaBundle` — governorate, tree,
  * and separate counts for new areas, new subdivisions and reused records. Nothing is written here.
  */
-export function AreaBundleReview({ plan }: { plan: BundlePlan }) {
+export function AreaBundleReview({ plan, governorate }: { plan: BundlePlan; governorate?: string }) {
   return (
     <div className="space-y-4">
       <p className="text-sm">
-        المحافظة: <b>{governorateName(plan.governorateId)}</b>
+        {/* `governorate`: the live page's server name; the demo looks its code up in the static list. */}
+        المحافظة: <b>{governorate ?? governorateName(plan.governorateId)}</b>
       </p>
       <dl className="grid grid-cols-3 gap-2 text-center" aria-label="ملخص الحزمة">
         {[

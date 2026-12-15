@@ -47,7 +47,8 @@ public static class BootstrapAdminCommand
         var auth = host.Services.GetRequiredService<IOptions<AuthOptions>>().Value;
         var env = host.Services.GetRequiredService<IHostEnvironment>();
         // Same policy gate as the API: the password policy must be authorized for this environment.
-        var policyErrors = AuthOptionsValidator.PolicyErrors(auth, env);
+        // The operator command listens on nothing, so the listener layer does not apply to it.
+        var policyErrors = AuthOptionsValidator.PolicyErrors(auth, env, LocalDevelopment.IsActive(host.Services));
         if (policyErrors.Count > 0)
         {
             Console.Error.WriteLine($"Refused: the auth policy is not authorized for environment '{env.EnvironmentName}':");

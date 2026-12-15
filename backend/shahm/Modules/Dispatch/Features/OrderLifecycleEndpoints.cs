@@ -41,8 +41,10 @@ public static class OrderLifecycleEndpoints
         captain.MapPost("/orders/{orderRef}/arrival", ArriveAsync).WithTags("Captain").WithName("RecordPickupArrival")
             .WithSummary("Record the first arrival at the pickup; a repeat returns the first time")
             .Produces<CaptainOrderDto>()
-            .WithProblems(ApiProblems.InvalidIdempotencyKey, ApiProblems.AuthenticationRequired, ApiProblems.InvalidSession, ApiProblems.Forbidden,
-                ApiProblems.NotFound, ApiProblems.OrderCancelled, ApiProblems.IdempotencyConflict, ApiProblems.ConcurrentUpdate, ApiProblems.ServiceUnavailable);
+            .WithProblems(ApiProblems.OrdersNotEnabled, ApiProblems.InvalidIdempotencyKey, ApiProblems.AuthenticationRequired, ApiProblems.InvalidSession, ApiProblems.Forbidden,
+                ApiProblems.NotFound, ApiProblems.OrderCancelled, ApiProblems.IdempotencyConflict, ApiProblems.ConcurrentUpdate, ApiProblems.ServiceUnavailable)
+            // D-P65: refused outside the local synthetic environments (RealOrderGate).
+            .RequireRealOrderGate();
 
     /// <summary>Maps the Merchant cancellation route.</summary>
     public static void MapMerchant(RouteGroupBuilder merchant) =>
@@ -75,7 +77,7 @@ public static class OrderLifecycleEndpoints
 
             // A repeat (or a later stage) keeps the first arrival time and writes nothing.
             if (order.PickupArrivedAt is not null || !ArrivalStatuses.Contains(order.Status))
-                return CaptainOrderEndpoints.CaptainCommandSuccess(order);
+                return CaptainOrderViews.CaptainCommandSuccess(order);
 
             var now = clock.GetUtcNow();
             order.PickupArrivedAt = now;
@@ -89,14 +91,14 @@ public static class OrderLifecycleEndpoints
                 resourceType: "order", resourceId: order.Id.ToString("D"),
                 changes: new { orderNumber = OrderReferences.Format(order.OrderNumber), assignmentId = assignment.Id });
             await db.SaveChangesAsync(ct);
-            return CaptainOrderEndpoints.CaptainCommandSuccess(order);
-        }, (stored, ct) => CaptainOrderEndpoints.CaptainReplayBodyAsync(db, orderId.Value, actor.UserId, stored, ct));
+            return CaptainOrderViews.CaptainCommandSuccess(order);
+        }, (stored, ct) => CaptainOrderViews.CaptainReplayBodyAsync(db, orderId.Value, actor.UserId, stored, ct));
     }
 
     private static async Task<IResult> CancelAsync(string orderRef, HttpContext http, IdempotentCommandRunner runner, ShahmDbContext db,
         AuditWriter audit, TimeProvider clock)
     {
-        var merchantId = await MerchantOrderEndpoints.OwnMerchantIdAsync(db, http, http.RequestAborted);
+        var merchantId = await MerchantOrderViews.OwnMerchantIdAsync(db, http, http.RequestAborted);
         if (merchantId is null || !OrderReferences.TryParse(orderRef, out var id, out var number)) return ApiProblems.Result(ApiProblems.NotFound, http);
         // Ownership is part of the lookup: another branch's order is "not found".
         var orderId = await OrderLookup.ByReference(db.Set<Order>().AsNoTracking(), id, number)
@@ -145,7 +147,7 @@ public static class OrderLifecycleEndpoints
                     orderNumber = OrderReferences.Format(order.OrderNumber), withdrawnOfferId = withdrawn?.Id, endedAssignmentId = assignment?.Id,
                 });
             await db.SaveChangesAsync(ct);
-            return new CommandSuccess(StatusCodes.Status200OK, MerchantOrderEndpoints.ToMerchantDto(order, null));
+            return new CommandSuccess(StatusCodes.Status200OK, MerchantOrderViews.ToMerchantDto(order, null));
         });
     }
 }

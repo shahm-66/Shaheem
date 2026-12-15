@@ -82,9 +82,10 @@ public static class ApiClient
         return request;
     }
 
-    public static async Task<SignedIn> LoginAsync(this HttpClient client, string username, string password, string clientType)
+    /// <summary>Signs in; browser client types send <paramref name="browserOrigin"/> (default: the local test origin).</summary>
+    public static async Task<SignedIn> LoginAsync(this HttpClient client, string username, string password, string clientType, string? browserOrigin = null)
     {
-        var origin = clientType == ClientTypes.CaptainMobile ? null : ShahmApiFactory.AdminOrigin;
+        var origin = clientType == ClientTypes.CaptainMobile ? null : browserOrigin ?? ShahmApiFactory.AdminOrigin;
         using var response = await client.SendAsync(LoginRequest(username, password, clientType, origin));
         var text = await response.Content.ReadAsStringAsync();
         if (response.StatusCode != HttpStatusCode.OK) throw new InvalidOperationException($"Login failed: {(int)response.StatusCode} {text}");

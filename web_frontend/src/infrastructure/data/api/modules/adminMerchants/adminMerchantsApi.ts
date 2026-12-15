@@ -72,7 +72,7 @@ export interface CreateMerchantBody {
   phoneNumber: string;
   username: string;
   password: string;
-  pickup: { areaId: string; latitude: number; longitude: number };
+  pickup: { areaId: string; latitude: number; longitude: number; source: string };
 }
 
 export interface MerchantProfileBody { storeName: string; categoryCode: string | null; phoneNumber: string; isActive: boolean; expectedUpdatedAt: string }
@@ -257,7 +257,8 @@ export function createAdminMerchantsApi(session: Pick<BackendSession, 'request'>
     async updateProfile(merchantId: string, body: MerchantProfileBody, key: string) {
       return typed(await session.request(`/admin/merchants/${id(merchantId)}`, { method: 'PATCH', body, headers: write(key) }), parseAdminMerchant);
     },
-    async updatePickup(merchantId: string, body: { areaId: string; latitude: number; longitude: number }, key: string) {
+    /** `source` is omitted only for the unchanged stored point (the server then keeps its recorded provenance). */
+    async updatePickup(merchantId: string, body: { areaId: string; latitude: number; longitude: number; source?: string }, key: string) {
       return typed(await session.request(`/admin/merchants/${id(merchantId)}/pickup`, { method: 'PATCH', body, headers: write(key) }), parseAdminMerchant);
     },
     async rename(merchantId: string, username: string, key: string) {

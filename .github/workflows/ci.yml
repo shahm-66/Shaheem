@@ -1,0 +1,116 @@
+# SHAHM CI (prepared 2026-12-15, stabilization correction F4; deployment threat checks added the same day, D-A128).
+# Temporary infrastructure only: throwaway PostGIS containers on the runner, synthetic data, no secrets, no deployment,
+# no hosted database, no image pushed. Read-only repository access.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main, merge/yousef-omar]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+      # Throwaway database on the runner (trust auth, loopback only). Never a hosted or shared database.
+      SHAHM_TEST_POSTGRES: Host=127.0.0.1;Port=5432;Username=postgres;Database=postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.405
+      - name: Start a throwaway PostGIS
+        run: |
+          docker run -d --name ci-pg -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1:5432:5432 postgis/postgis:18-3.6
+          # A second, separate cluster: the target of the "synthetic database copied elsewhere" check.
+          docker run -d --name ci-pg-copy -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1:5433:5432 postgis/postgis:18-3.6
+          for c in ci-pg ci-pg-copy; do
+            for i in $(seq 1 60); do docker exec $c pg_isready -U postgres -q && docker logs $c 2>&1 | grep -q "init process complete" && break; sleep 2; done
+            docker exec $c pg_isready -U postgres
+          done
+      - name: Plain build (NuGet audit on, no warning suppression)
+        working-directory: backend
+        run: dotnet build tests/Integration
+      - name: Advisory audit
+        working-directory: backend
+        run: |
+          dotnet list shahm/shahm.csproj package --vulnerable --include-transitive | tee audit-app.txt
+          dotnet list tests/Integration/Shahm.IntegrationTests.csproj package --vulnerable --include-transitive | tee audit-tests.txt
+          ! grep -q "has the following vulnerable packages" audit-app.txt audit-tests.txt
+      - name: Integration suite (owner login)
+        working-directory: backend
+        run: dotnet test tests/Integration --no-build
+      - name: Integration suite (restricted runtime login; every request must run as it)
+        working-directory: backend
+        env:
+          SHAHM_TEST_RUNTIME_ROLE: "1"
+          SHAHM_TEST_IDENTITY_SUMMARY: ${{ runner.temp }}/identity-summary.tsv
+        run: |
+          dotnet test tests/Integration --no-build
+          awk -F'\t' '{m+=$2; w+=$3; u+=$4} END {print "runtime-identity requests", m, "other", w, "unreadable", u; exit (w > 0)}' "$SHAHM_TEST_IDENTITY_SUMMARY"
+      - name: D-P65 gate, Debug and Release in every environment (only the local Debug control may create orders)
+        working-directory: backend
+        run: CONTAINER=ci-pg PG_PORT=5432 scripts/real-order-gate-release.test.sh
+      - name: D-P65 gate, copied synthetic database and same-machine proxies
+        working-directory: backend
+        run: CONTAINER=ci-pg PG_PORT=5432 CONTAINER_B=ci-pg-copy PG_PORT_B=5433 scripts/real-order-gate-proxy-and-copy.test.sh
+      - name: Deployment artifact policy (Release-only deploy image; built locally, never pushed)
+        working-directory: backend
+        run: scripts/deploy-artifact-policy.test.sh
+      - name: Backup/restore checker fault injection
+        working-directory: backend
+        run: |
+          SHAHM_TEST_KEEP_DATABASE=1 dotnet test tests/Integration --no-build --filter-method "*Every_module_works_through_the_API_as_the_restricted_runtime_login"
+          DB=$(docker exec ci-pg psql -U postgres -tAc "select datname from pg_database where datname like 'shahm_it_%' order by oid desc limit 1")
+          CONTAINER=ci-pg SRC="$DB" RUNTIME_ROLE="${DB}_rt" scripts/backup-restore-check.test.sh
+      - name: Remove the throwaway database container
+        if: always()
+        run: docker rm -f ci-pg ci-pg-copy || true
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: web_frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web_frontend/package-lock.json
+      - run: npm ci
+      - name: Tests with coverage floors (default parallel workers)
+        run: npm run coverage
+      - name: Type check and production build
+        run: npm run build
+      - name: Demo-route tests, five shuffled repeats (F5)
+        run: npm run test:demo-repeat
+
+  flutter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: mobile_frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.44.6
+          channel: stable
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test

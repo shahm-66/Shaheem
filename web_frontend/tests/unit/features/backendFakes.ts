@@ -5,6 +5,7 @@ import { vi } from 'vitest';
 import type { BackendRole, BackendSession, BackendUser, BackendWiring, RestoreOutcome } from '@/app/backend';
 import type { AdminCaptainWalletsPort } from '@/application/adminCaptainWallets';
 import type { AdminCaptainsPort } from '@/application/adminCaptains';
+import type { AdminCataloguePort } from '@/application/adminCatalogue';
 import type { AdminDispatchPort } from '@/application/adminDispatch';
 import type { AdminMerchantsPort } from '@/application/adminMerchants';
 import type { CaptainRegistrationReviewPort } from '@/application/captainRegistrations';
@@ -71,6 +72,12 @@ export const unusedAdminDispatch: AdminDispatchPort = {
 
 export const unusedPointAddress: PointAddressPort = { lookup: never('point address') };
 
+/** Every live Catalogue call fails loudly unless a test supplies it. */
+export const unusedAdminCatalogue: AdminCataloguePort = {
+  governorates: never('admin governorates'), areaDirectory: never('admin area directory'), createArea: never('admin create area'),
+  updateArea: never('admin update area'), previewBundle: never('admin bundle preview'), commitBundle: never('admin bundle commit'),
+};
+
 /** A full wiring from the parts a test cares about. */
 export const wiring = (parts: Partial<BackendWiring> & Pick<BackendWiring, 'client'>): BackendWiring => ({
   registrations: unusedRegistrations,
@@ -80,6 +87,7 @@ export const wiring = (parts: Partial<BackendWiring> & Pick<BackendWiring, 'clie
   adminCaptains: unusedAdminCaptains,
   adminDispatch: unusedAdminDispatch,
   pointAddress: unusedPointAddress,
+  adminCatalogue: unusedAdminCatalogue,
   ...parts,
 });
 

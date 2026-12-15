@@ -13,7 +13,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "coverage": "vitest run --coverage"
+    "coverage": "vitest run --coverage",
+    "test:demo-repeat": "for i in 1 2 3 4 5; do vitest run --sequence.shuffle tests/unit/features/demo-external-request-2026-12-09.test.tsx tests/unit/features/admin-login.test.tsx tests/unit/features/demo-captain-registrations-2026-12-09.test.tsx tests/unit/features/admin-live-commission-settings.test.tsx tests/unit/features/admin-merchants.test.tsx tests/unit/features/demo-clock-scope.test.tsx tests/unit/features/demo-lazy-slow-chunk.test.tsx || exit 1; done"
   },
   "dependencies": {
     "clsx": "2.1.1",

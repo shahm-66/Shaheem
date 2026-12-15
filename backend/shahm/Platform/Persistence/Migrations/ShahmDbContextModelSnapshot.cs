@@ -18,7 +18,7 @@ namespace Shahm.Platform.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "postgis");
@@ -413,6 +413,11 @@ namespace Shahm.Platform.Persistence.Migrations
                         .HasColumnType("geography(Point,4326)")
                         .HasColumnName("pickup_point");
 
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("source");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
@@ -442,6 +447,8 @@ namespace Shahm.Platform.Persistence.Migrations
                             t.HasCheckConstraint("ck_merchant_pickups_coordinates", "ST_X(pickup_point::geometry) BETWEEN -180 AND 180 AND ST_Y(pickup_point::geometry) BETWEEN -90 AND 90");
 
                             t.HasCheckConstraint("ck_merchant_pickups_not_null_island", "NOT (ST_X(pickup_point::geometry) = 0 AND ST_Y(pickup_point::geometry) = 0)");
+
+                            t.HasCheckConstraint("ck_merchant_pickups_source", "source IN ('google_places', 'google_map_tap', 'openstreetmap', 'photon', 'manual', 'legacy_unknown')");
                         });
                 });
 
@@ -555,6 +562,10 @@ namespace Shahm.Platform.Persistence.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("name_en");
 
+                    b.Property<int?>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("sort_order");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
@@ -562,9 +573,15 @@ namespace Shahm.Platform.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_governorates");
 
+                    b.HasIndex("SortOrder")
+                        .IsUnique()
+                        .HasDatabaseName("uq_governorates_sort_order");
+
                     b.ToTable("governorates", "reference", t =>
                         {
                             t.HasCheckConstraint("ck_governorates_name_not_blank", "btrim(name_ar) <> ''");
+
+                            t.HasCheckConstraint("ck_governorates_sort_order_positive", "sort_order IS NULL OR sort_order > 0");
                         });
                 });
 

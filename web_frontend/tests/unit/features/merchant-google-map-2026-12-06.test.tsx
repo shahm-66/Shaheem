@@ -41,6 +41,8 @@ const mocks = vi.hoisted(() => ({
   lookup: vi.fn<PointAddressPort['lookup']>(),
   search: vi.fn(),
   refused: new Set<() => void>(),
+  /** The OpenStreetMap map's click handler, so a test can tap it. */
+  osmClick: undefined as ((p: LatLng) => void) | undefined,
 }));
 
 vi.mock('@/app/maps', () => ({
@@ -53,7 +55,7 @@ vi.mock('@/shared/components/map/BaseMap', () => ({
   BaseMap: ({ label, children }: { label: string; children?: ReactNode }) => <div aria-label={label}>{children}</div>,
   FitBounds: () => null,
   InvalidateSize: () => null,
-  MapClickHandler: () => null,
+  MapClickHandler: ({ onClick }: { onClick: (p: LatLng) => void }) => { mocks.osmClick = onClick; return null; },
 }));
 vi.mock('react-leaflet', () => ({
   Marker: () => null,
@@ -85,14 +87,14 @@ function DemoHarness({ onPickup }: { onPickup?: (p: LatLng | null) => void }) {
 }
 
 const ok = <T,>(value: T) => ({ ok: true as const, value });
-function LiveHarness({ onPickup }: { onPickup?: (p: LatLng | null) => void }) {
-  const [value, setValue] = useState<LivePickupValue>({ governorateId: null, areaId: null, pickup: null });
+function LiveHarness({ onPickup, onSource }: { onPickup?: (p: LatLng | null) => void; onSource?: (s: LivePickupValue['pickupSource']) => void }) {
+  const [value, setValue] = useState<LivePickupValue>({ governorateId: null, areaId: null, pickup: null, pickupSource: null });
   return (
     <MemoryRouter>
       <LivePickupFields
         value={value}
         errors={{}}
-        onChange={(patch) => setValue((v) => { const next = { ...v, ...patch }; onPickup?.(next.pickup); return next; })}
+        onChange={(patch) => setValue((v) => { const next = { ...v, ...patch }; onPickup?.(next.pickup); onSource?.(next.pickupSource); return next; })}
       />
     </MemoryRouter>
   );
@@ -242,6 +244,39 @@ describe('live /admin/merchants pickup fields', () => {
     expect(screen.queryByRole('region', { name: 'تحديد موقع المتجر على خريطة Google' })).toBeNull();
     await userEvent.type(screen.getByRole('combobox', { name: 'ابحث باسم المتجر أو المنطقة أو العنوان' }), 'خلدا');
     await waitFor(() => expect(photon).toHaveBeenCalled());
+    expect(mocks.load).not.toHaveBeenCalled();
+  });
+});
+
+// D-A129: the live form sends where each point came from, decided by the provider that produced it (never a default);
+// nothing on screen changes. The API refuses the two Google sources while D-P65 is open.
+describe('live pickup fields report the source of each chosen point', () => {
+  it('with a key: a Places result is google_places and a map tap is google_map_tap', async () => {
+    withLiveBackend();
+    const fake = withGoogle();
+    mocks.lookup.mockResolvedValue({ ok: true, address: 'دوار الداخلية، عمّان' });
+    mocks.search.mockResolvedValue([{ id: 'p3', name: 'مخبز الحي', context: 'جبل عمّان', locate: async () => ({ lat: 31.95, lng: 35.91 }) }]);
+    const sources: LivePickupValue['pickupSource'][] = [];
+    render(<LiveHarness onSource={(s) => sources.push(s)} />);
+    await userEvent.type(screen.getByRole('combobox', { name: 'ابحث باسم المتجر أو المنطقة أو العنوان' }), 'مخبز');
+    await userEvent.click(await screen.findByRole('option', { name: /مخبز الحي/ }));
+    await waitFor(() => expect(sources.at(-1)).toBe('google_places'));
+    await waitFor(() => expect(fake.state.click).toBeDefined());
+    act(() => fake.state.click!({ latLng: { lat: () => 31.96, lng: () => 35.88 } }));
+    expect(sources.at(-1)).toBe('google_map_tap');
+  });
+
+  it('without a key: a Photon result is photon and an OpenStreetMap tap is openstreetmap', async () => {
+    withLiveBackend();
+    mocks.configured = false;
+    photon.mockResolvedValueOnce([{ id: 'o1', name: 'شارع الجامعة', context: 'عمّان', locate: async () => ({ lat: 32.01, lng: 35.87 }) }] as never);
+    const sources: LivePickupValue['pickupSource'][] = [];
+    render(<LiveHarness onSource={(s) => sources.push(s)} />);
+    await userEvent.type(screen.getByRole('combobox', { name: 'ابحث باسم المتجر أو المنطقة أو العنوان' }), 'الجامعة');
+    await userEvent.click(await screen.findByRole('option', { name: /شارع الجامعة/ }));
+    await waitFor(() => expect(sources.at(-1)).toBe('photon'));
+    act(() => mocks.osmClick!({ lat: 31.97, lng: 35.86 }));
+    expect(sources.at(-1)).toBe('openstreetmap');
     expect(mocks.load).not.toHaveBeenCalled();
   });
 });

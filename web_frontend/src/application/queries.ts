@@ -10,6 +10,21 @@ export type ZoneFeeResolution =
   | { kind: 'not_covered'; area: ServiceArea }
   | { kind: 'no_price'; area: ServiceArea };
 
+/** How much one area is in use: Merchants covering it and orders sent to it (any status). */
+export interface AreaUsage {
+  merchants: number;
+  orders: number;
+}
+
+/**
+ * The usage counts shown in the Delivery Areas table and the activate/deactivate dialog. One rule for
+ * both, so a screen never counts on its own; the counts are for information and never block a change.
+ */
+export const areaUsage = (data: Pick<AppData, 'coverage' | 'orders'>, areaId: ID): AreaUsage => ({
+  merchants: data.coverage.filter((c) => c.areaId === areaId).length,
+  orders: data.orders.filter((o) => o.areaId === areaId).length,
+});
+
 export const isCovered = (data: Pick<AppData, 'coverage'>, merchantId: ID, areaId: ID) =>
   data.coverage.some((c) => c.merchantId === merchantId && c.areaId === areaId);
 

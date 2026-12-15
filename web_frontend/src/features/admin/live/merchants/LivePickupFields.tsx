@@ -1,5 +1,5 @@
 import { useBackend } from '@/app/backend';
-import { areaOptionLabel, selectablePickupAreas, type AdminReadFailure } from '@/application/adminMerchants';
+import { areaOptionLabel, selectablePickupAreas, type AdminReadFailure, type PickupSource } from '@/application/adminMerchants';
 import type { LatLng } from '@/domain/types';
 import { Button, Field, FormRow, FormSection, Select } from '@/shared/components/ui';
 import { PickupPointPicker } from '../../merchants/PickupPointPicker';
@@ -10,6 +10,8 @@ export interface LivePickupValue {
   governorateId: string | null;
   areaId: string | null;
   pickup: LatLng | null;
+  /** Where `pickup` came from when chosen in this form; null for a point loaded from the server (unchanged). */
+  pickupSource: PickupSource | null;
 }
 
 /** (0,0) and anything outside the coordinate ranges is "not set" (`PICKUP_REQUIRED` rule; the server refuses it too). */
@@ -31,7 +33,8 @@ function ReadError({ failure, onRetry }: { failure: AdminReadFailure; onRetry: (
  * geofence). Place search is a convenience: when it fails, tapping the map still works. The server
  * derives the governorate from the area; the governorate picker only narrows the area list.
  * Map and search: Google when a key is configured, otherwise OpenStreetMap/Photon (`PickupPointPicker`,
- * D-A113). Only the coordinates are sent.
+ * D-A113). The coordinates are sent with the provider that produced them (D-A129); a stored point that is not
+ * changed is sent without one, so the server keeps its recorded provenance.
  */
 export function LivePickupFields({
   value,
@@ -106,7 +109,7 @@ export function LivePickupFields({
             value={isUsablePoint(value.pickup) ? value.pickup : null}
             resetKey={value.governorateId}
             fallbackName={current ? areaOptionLabel(current, areaList) : 'نقطة على الخريطة'}
-            onChange={(p) => onChange({ pickup: p })}
+            onChange={(p, source) => onChange({ pickup: p, pickupSource: source })}
             addressLookup={backend?.pointAddress}
           />
         </div>

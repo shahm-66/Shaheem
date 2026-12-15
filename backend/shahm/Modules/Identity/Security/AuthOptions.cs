@@ -6,7 +6,8 @@ namespace Shahm.Modules.Identity.Security;
 /// Authentication configuration (section <c>Auth</c>). Session, password and username-reservation
 /// values are POLICY and must always be configured explicitly (no silent defaults):
 /// <list type="bullet">
-/// <item><c>local-test</c>: technical proposals (D-P44, D-P53, D-P45); Development/Testing only.</item>
+/// <item><c>local-test</c>: technical proposals (D-P44, D-P53, D-P45); a local development run only (Debug build,
+/// Development/Testing and <c>LocalDevelopment:Enabled</c>, D-A128).</item>
 /// <item><c>staging</c>: the shared Staging environment only; needs the owner's written authorization of
 /// the Staging values (<see cref="PolicyApprovals.StagingScopeAuthorization"/>). It is scoped to Staging
 /// and never stands in for, or records, a product-wide decision.</item>
@@ -180,11 +181,11 @@ public sealed class PolicyApprovals
 }
 
 /// <summary>Fails startup when the authentication configuration is unsafe or unapproved.</summary>
-public sealed class AuthOptionsValidator(IHostEnvironment environment) : IValidateOptions<AuthOptions>
+public sealed class AuthOptionsValidator(IHostEnvironment environment, IServiceProvider services) : IValidateOptions<AuthOptions>
 {
     public ValidateOptionsResult Validate(string? name, AuthOptions o)
     {
-        var errors = new List<string>(PolicyErrors(o, environment));
+        var errors = new List<string>(PolicyErrors(o, environment, Shahm.Platform.Hosting.LocalDevelopment.IsActive(services)));
 
         if (string.IsNullOrWhiteSpace(o.Jwt.Issuer)) errors.Add("Auth:Jwt:Issuer is required.");
         if (string.IsNullOrWhiteSpace(o.Jwt.Audience)) errors.Add("Auth:Jwt:Audience is required.");
@@ -225,15 +226,15 @@ public sealed class AuthOptionsValidator(IHostEnvironment environment) : IValida
     /// Whether the session and password policy may run in this environment, and whether its values
     /// are explicit and in range. Shared by the API's startup validation and the bootstrap command.
     /// </summary>
-    public static IReadOnlyList<string> PolicyErrors(AuthOptions o, IHostEnvironment environment)
+    public static IReadOnlyList<string> PolicyErrors(AuthOptions o, IHostEnvironment environment, bool localDevelopment)
     {
         var errors = new List<string>();
         if (string.IsNullOrWhiteSpace(o.PolicyProfile))
             errors.Add("Auth:PolicyProfile is required.");
         else if (o.IsLocalTestProfile)
         {
-            if (!(environment.IsDevelopment() || environment.IsEnvironment("Testing")))
-                errors.Add("The local-test auth policy profile is allowed only in Development or Testing.");
+            if (!localDevelopment)
+                errors.Add("The local-test auth policy profile is allowed only in a local development run (Debug build, Development or Testing, LocalDevelopment:Enabled=true, loopback-only listeners).");
         }
         else if (o.IsStagingProfile)
         {

@@ -31,6 +31,13 @@ public static class ApiProblems
     public static readonly ProblemKind Forbidden = new("forbidden", 403, "You do not have permission for this action.");
     public static readonly ProblemKind CsrfFailed = new("csrf_failed", 403, "The request origin could not be verified.");
     public static readonly ProblemKind TeamAccessDenied = new("team_access_denied", 403, "Team access is required for this environment.");
+    /// <summary>
+    /// Order creation and progression are refused on this deployment while D-P65 is open (<c>RealOrderGate</c>): only the
+    /// local synthetic environments allow them. Reads, quotes and cancellation are unaffected.
+    /// </summary>
+    public static readonly ProblemKind OrdersNotEnabled = new("orders_not_enabled", 403, "Order operations are not enabled on this deployment.");
+    /// <summary>The declared pickup-point source may not be stored while D-P65 is open (Google Places, Google map tap; D-A128).</summary>
+    public static readonly ProblemKind PickupSourceNotPermitted = new("pickup_source_not_permitted", 403, "Pickup points from this source cannot be stored yet.");
     public static readonly ProblemKind AccountNotFound = new("account_not_found", 404, "The account was not found.");
     public static readonly ProblemKind NotFound = new("not_found", 404, "The resource was not found.");
     public static readonly ProblemKind MethodNotAllowed = new("method_not_allowed", 405, "The HTTP method is not allowed for this resource.");
@@ -82,7 +89,7 @@ public static class ApiProblems
     public static readonly IReadOnlyList<ProblemKind> All =
     [
         InvalidRequest, ValidationFailed, InvalidIdempotencyKey, InvalidCredentials, AuthenticationRequired,
-        InvalidSession, InvalidRefreshToken, InvalidRegistrationProof, Forbidden, CsrfFailed, TeamAccessDenied, AccountNotFound, NotFound, MethodNotAllowed,
+        InvalidSession, InvalidRefreshToken, InvalidRegistrationProof, Forbidden, CsrfFailed, TeamAccessDenied, OrdersNotEnabled, PickupSourceNotPermitted, AccountNotFound, NotFound, MethodNotAllowed,
         UsernameUnavailable, IdempotencyConflict, AccountHasActiveDelivery, AreaNameConflict, PreviewOutdated, RegistrationAlreadyDecided, OrderingUnavailable, QuoteExpired, QuoteAlreadyUsed, ConcurrentUpdate, OfferUnavailable, CaptainNotEligible, OrderNotDispatchable, CaptainArrived, OrderCancelled, OrderNotCancellable, PayloadTooLarge,
         UnsupportedMediaType, PasswordPolicyViolation, RateLimited, InternalError,
         AddressLookupFailed, AddressLookupUnavailable, AddressLookupQuotaExhausted,

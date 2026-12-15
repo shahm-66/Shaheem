@@ -1,5 +1,9 @@
 # SHAHM Flutter — Project Status
 
+**2026-12-14 — Governorates in the database (D-A125, migration R9): no Flutter change.** The Captain app shows no governorate or area list, so nothing changes here. [Task](../../../docs/changes/2026-12-14-delivery-areas-governorates-live-integration.md).
+
+**2026-12-14 — Architecture audit: one internal move, no behaviour change.** The Google Maps links moved from `StringApi` to `PickupNavigationLauncher`, with the same links; `string_api_test.dart` now checks that `StringApi` holds API routes only. Local, uncommitted. [Task](../../../docs/changes/2026-12-14-architecture-separation-audit.md).
+
 **2026-12-14 — Documentation corrections: no Flutter code change.** All app work is committed in `723fcd3`; nothing is released to a store. The sections from §0 down are dated. For what works today, use the [integration status](../../../docs/frontend/mobile/INTEGRATION_AND_STATUS.md). [Task](../../../docs/changes/2026-12-14-documentation-status-and-history-corrections.md).
 
 **2026-12-13 — External navigation only (D-A123): implemented, in `723fcd3`.** The embedded map, route and captain-position code, their placeholders, the native Maps key setup and two packages are removed. «فتح في خرائط Google» opens the Google Maps app; an order without a usable point stays visible with the button disabled. `flutter analyze` clean; `flutter test` **1239 passed, 2 skipped**. The launcher opened Google Maps on an Android emulator; no physical phone was used. A plain Android build fails on compile SDK 37, as before. [Task](../../../docs/changes/2026-12-13-google-maps-audit-and-navigation.md).
@@ -7,6 +11,16 @@
 **2026-12-13 — Password symbol buttons removed (D-A122): implemented, in `52c4ba0`.** Sign-in and registration no longer have a button that inserts `_` or `ـ`. Sign-in now uses the normal text keyboard, because iOS offered only Latin letters with the old type. Older passwords still work. The Captain number (D-A120) is Admin only, so the app does not show it. `flutter analyze` clean; `flutter test` **1237 passed, 2 skipped**. Keyboard checked on an iOS simulator only. [Task](../../../docs/changes/2026-12-13-admin-merchant-captain-number-password-ui.md).
 
 **2026-12-13 — Captain and Merchant lists by name (D-A119): no Flutter code change.** The sorted routes are Admin only. [Task](../../../docs/changes/2026-12-13-directory-name-order.md).
+
+**2026-12-15 — Local safety and order write guard (D-A129): no Flutter code change.** `flutter analyze`: no issues; `flutter test`: **1241 passed, 2 skipped**. [Task](../../../docs/changes/2026-12-15-local-safety-order-write-guard-and-pickup-source-fix.md).
+
+**2026-12-15 — Deployment threat model and pickup provenance (D-A128): no Flutter code change.** The Captain API is unchanged; a hosted API now requires team access unless it is Production. `flutter analyze`: no issues; `flutter test`: **1241 passed, 2 skipped**. [Task](../../../docs/changes/2026-12-15-deployment-threat-model-and-pickup-provenance.md).
+
+**2026-12-15 — B1 layered gate: no Flutter code change.** The API now allows order operations only in local synthetic mode (Debug build, `Development`/`Testing`, explicit opt-in, loopback and marked synthetic database, local request; D-A127); elsewhere the earlier answer below still applies. `flutter analyze`: no issues; `flutter test`: **1241 passed, 2 skipped**. [Task](../../../docs/changes/2026-12-15-b1-layered-real-order-gate-and-stabilization-follow-up.md).
+
+**2026-12-15 — Server guard for D-P65: no Flutter code change.** Outside the local `Development`/`Testing` API, accepting an offer or recording arrival answers `403 orders_not_enabled`; the app shows its generic failure until a specific message is added. `flutter analyze`: no issues; `flutter test`: **1241 passed, 2 skipped**. [Task](../../../docs/changes/2026-12-15-corrective-stabilization-after-codex-review.md).
+
+**2026-12-15 — Timed-out requests are aborted (stabilization), uncommitted.** `ShahmApiTransport` sends an `http.AbortableRequest` and aborts it when the 15-second limit passes, so the connection closes instead of running in the background; the caller still gets `ApiTimeoutFailure` (an unconfirmed command, retried with the same key). Requests are not cancelled when a screen closes, the app goes to the background or the session changes; their late answers are ignored as before. No UI change; no device run. `flutter analyze`: no issues; `flutter test`: **1241 passed, 2 skipped**. Offer delivery to an unattended Captain is open (D-P66). [Task](../../../docs/changes/2026-12-15-stabilization-and-production-readiness.md#10-flutter-phase-82).
 
 **2026-12-13 — Session fixes: implemented, in `52c4ba0`.** A late refresh or sign-in no longer restores a closed session, and a late answer never ends or reaches the next account. `flutter test`: **1235 passed, 2 skipped**. [Task](../../../docs/changes/2026-12-13-query-search-and-sessions.md).
 

@@ -122,6 +122,35 @@ void main() {
     );
   });
 
+  test(
+    'a timed-out request is aborted, not left running, and is still a timeout',
+    () async {
+      final client = _HangingClient();
+      final t = ShahmApiTransport(
+        baseUri: Uri.parse('http://api.test'),
+        timeout: const Duration(milliseconds: 10),
+        client: client,
+      );
+      expect(await failureOf(t.send('GET', '/x')), isA<ApiTimeoutFailure>());
+      // The transport completed the request's abort trigger, which makes
+      // `IOClient` close the connection (package:http 1.5+).
+      await client.aborted.future.timeout(const Duration(seconds: 1));
+      expect(client.aborted.isCompleted, isTrue);
+    },
+  );
+
+  test('an answered request is never aborted', () async {
+    final client = _HangingClient(answer: true);
+    final t = ShahmApiTransport(
+      baseUri: Uri.parse('http://api.test'),
+      timeout: const Duration(milliseconds: 200),
+      client: client,
+    );
+    expect((await t.send('GET', '/x')).statusCode, 200);
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(client.aborted.isCompleted, isFalse);
+  });
+
   test('an unreadable success body is ApiMalformedResponse', () {
     const response = ApiResponse(200, {}, 'not json');
     expect(response.jsonObject, throwsA(isA<ApiMalformedResponse>()));
@@ -136,4 +165,30 @@ void main() {
     );
     expect(ApiProblem.parseRetryAfter('soon'), isNull);
   });
+}
+
+/// A client that never answers (or answers at once with [answer]) and records
+/// whether the request's abort trigger fired.
+class _HangingClient extends http.BaseClient {
+  _HangingClient({this.answer = false});
+
+  final bool answer;
+
+  /// Completes when the transport aborts the request.
+  final Completer<void> aborted = Completer<void>();
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) {
+    if (request case http.Abortable(:final abortTrigger?)) {
+      abortTrigger.whenComplete(() {
+        if (!aborted.isCompleted) aborted.complete();
+      });
+    }
+    if (answer) {
+      return Future.value(
+        http.StreamedResponse(Stream.value(utf8.encode('{}')), 200),
+      );
+    }
+    return Completer<http.StreamedResponse>().future;
+  }
 }

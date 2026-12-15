@@ -17,7 +17,6 @@ import 'package:mobile_frontend/data/api/modules/captain_orders/captain_orders_a
 import 'package:mobile_frontend/data/api/modules/captain_profile/captain_profile_api.dart';
 import 'package:mobile_frontend/data/api/modules/captain_registration/captain_registration_api.dart';
 import 'package:mobile_frontend/data/api/modules/captain_tracking/captain_tracking_api.dart';
-import 'package:mobile_frontend/data/api/string_api.dart';
 
 import 'api_test_support.dart';
 
@@ -304,23 +303,13 @@ void main() {
     expect(found.toSet(), {'lib/data/api/string_api.dart'});
   });
 
-  test('Google Maps links: literal app targets, coordinates only', () {
-    const latitude = 31.9539;
-    const longitude = 35.9106;
-    expect(
-      StringApi.googleMapsAndroidNavigation(
-        latitude: latitude,
-        longitude: longitude,
-      ).toString(),
-      'google.navigation:q=31.9539000,35.9106000&mode=d',
-    );
-    expect(
-      StringApi.googleMapsIosNavigation(
-        latitude: latitude,
-        longitude: longitude,
-      ).toString(),
-      'comgooglemaps://?daddr=31.9539000,35.9106000&directionsmode=driving',
-    );
+  test('StringApi holds SHAHM API routes only, no links to other apps', () {
+    // Architecture boundary: external links (Google Maps) are built by the
+    // feature that opens them, `PickupNavigationLauncher`, not here.
+    final source = File('lib/data/api/string_api.dart').readAsStringSync();
+    for (final foreign in ['google', 'comgooglemaps', 'Uri ', 'import ']) {
+      expect(source.contains(foreign), isFalse, reason: foreign);
+    }
   });
 
   test('the app has no embedded Google map, SDK key or Maps package', () {

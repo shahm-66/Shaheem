@@ -151,6 +151,31 @@ Each Down refuses while data that depends on it exists. Catalogue: 29 → **32 t
 
 New ERD: [`erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-11_R7-dispatch-external.drawio`](erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-11_R7-dispatch-external.drawio). [Task record](../changes/2026-12-11-slice-c-r7-implementation.md).
 
+## 2026-12-15 — thirteenth migration `OrderWriteGuardR11` (database-side real-order guard, D-A129, local/test)
+
+- **Adds** two functions in `system` and four BEFORE row triggers on the order tables (see RELATIONSHIPS_AND_CONSTRAINTS). No table, column, FK or constraint; ERD unchanged (R10 diagram current).
+- **Effect:** on a database not marked synthetic in its own cluster, no writer (EF, bulk update, raw SQL, owner) can create or advance orders; cancelling and expiry still work.
+- **Down** drops the triggers and functions.
+- Checked on disposable databases (trigger and API rules over every transition, raw SQL, `ExecuteUpdate`, owner and runtime login). Not applied to the Debug database.
+
+## 2026-12-15 — twelfth migration `PickupSourceR10` (pickup-point provenance, D-A128, local/test)
+
+- **Adds** `accounts.merchant_pickup_locations.source` (`text`, not null) with the CHECK `ck_merchant_pickups_source`. No new table or FK. 238 → **239 columns**, 69 → **70** CHECK.
+- **Existing points** become `legacy_unknown` (their source was never recorded; nothing is guessed). The default is then dropped, so every later write states a source.
+- **Down** drops the constraint and the column.
+- Checked on an R9 database with an existing pickup point (`MigrationTests`); the reviewed SQL equals the generated script. Grants are table-level and unchanged.
+
+Applied to disposable local databases only. **Not applied to the Debug database** (`backend/scripts/debug-web.sh` would apply it on its next run; see the task record). ERD: [`erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-15_R10-pickup-source.drawio`](erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-15_R10-pickup-source.drawio). [Task record](../changes/2026-12-15-deployment-threat-model-and-pickup-provenance.md).
+
+## 2026-12-14 — eleventh migration `GovernorateCatalogueR9` (the twelve governorates, D-A125, local/test)
+
+- **Adds** `reference.governorates.sort_order` (`integer`, optional, positive, unique). No new table or FK. 237 → **238 columns**, 26 → **27** UNIQUE, 68 → **69** CHECK.
+- **Seeds** the twelve Jordanian governorates in the product's order, active, with fixed IDs. A governorate already entered with the same name keeps its ID, spelling, status and areas, and only gets its position. Two matches stop the migration; nothing is merged or deleted.
+- **Down** drops the column and keeps every row.
+- Checked on a fresh database and on an R8 database with an existing «عمان» and its area, running the reviewed SQL twice.
+
+Applied to disposable local databases only. ERD: [`erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-14_R9-governorates.drawio`](erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-14_R9-governorates.drawio). [Task record](../changes/2026-12-14-delivery-areas-governorates-live-integration.md).
+
 ## 2026-12-13 — tenth migration `CaptainNumberR8` (Captain registration number, D-A120, local/test)
 
 - **Adds** `accounts.captain_number_seq` and `accounts.captains.captain_number` (`bigint`, not null, unique, positive). No new table or FK. 236 → **237 columns**, 25 → **26** UNIQUE, 67 → **68** CHECK.
@@ -164,6 +189,6 @@ Applied to disposable local databases only. ERD: [`erd/SHAHM_DATABASE_IMPLEMENTE
 
 | Item | Status |
 |---|---|
-| PostgreSQL schema / migrations | **R1–R8** (plus C1/C2): `AuthIdentityR1` (16 tables), `CatalogueMerchantsPricingR2` (+7 tables, PostGIS), `CaptainRegistrationR3` (+1 table), `OrdersR4` (+3 tables, +1 column), `FinanceWalletR5` (+2 tables), `FinanceRechargeMethodOptionalR6` (one column made nullable), and since 2026-12-11 `DispatchPrivateOfferC1` (+3 tables, schema `dispatch`), `OrderArrivalCancellationC2` (+2 columns) and `OrdersAdminExternalR7` (+6 columns), and since 2026-12-13 `CaptainNumberR8` (+1 column and a sequence), applied to disposable local/test databases only. No hosted or production migration (the R3–R5 hosted rollouts are separate tasks) |
-| Seed/reference data | Roles (R1) and Merchant categories (R2, 4 selectable + 6 legacy). Governorates and areas: none; the owner enters them manually (no official list invented) |
+| PostgreSQL schema / migrations | **R1–R11** (plus C1/C2): `AuthIdentityR1` (16 tables), `CatalogueMerchantsPricingR2` (+7 tables, PostGIS), `CaptainRegistrationR3` (+1 table), `OrdersR4` (+3 tables, +1 column), `FinanceWalletR5` (+2 tables), `FinanceRechargeMethodOptionalR6` (one column made nullable), and since 2026-12-11 `DispatchPrivateOfferC1` (+3 tables, schema `dispatch`), `OrderArrivalCancellationC2` (+2 columns) and `OrdersAdminExternalR7` (+6 columns), and since 2026-12-13 `CaptainNumberR8` (+1 column and a sequence), and since 2026-12-14 `GovernorateCatalogueR9` (+1 column and the governorate seed), and since 2026-12-15 `PickupSourceR10` (+1 column, D-A128) and `OrderWriteGuardR11` (triggers only, D-A129), applied to disposable local/test databases only. No hosted or production migration (the R3–R5 hosted rollouts are separate tasks) |
+| Seed/reference data | Roles (R1), Merchant categories (R2, 4 selectable + 6 legacy) and, since R9 (2026-12-14, D-A125), the twelve Jordanian governorates. Areas and subdivisions: none; the official area list is still open, so Admins enter them |
 | Legacy data migration (web prototype localStorage → DB) | Not applicable yet; the prototype's saved data is browser-only demo data |

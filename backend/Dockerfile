@@ -5,11 +5,12 @@
 # a valid auth configuration the process refuses to start. Migrations and the first Admin are never
 # applied by this image; they are separate operator steps.
 #
-# Base images pinned by tag and multi-arch digest (verified 2026-12-05: SDK 10.0.404, ASP.NET Core
-# runtime 10.0.15; the app's ASP.NET packages are 10.0.14 and roll forward to the 10.0.15 runtime).
+# Base images pinned by tag and multi-arch digest (verified 2026-12-15: SDK 10.0.405, ASP.NET Core
+# runtime 10.0.16, the .NET 10 security release of 2026-12-08; runtimes up to 10.0.15 are covered by
+# CVE-2026-128145 / CVE-2026-133289 / CVE-2026-136581). The app's ASP.NET packages roll forward to it.
 # Bump both deliberately for security patches.
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0.404@sha256:cf3f65c82e25016f002204a1940137934f5a368b4fa7084b6b744b08a4832eff AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0.405@sha256:90e7fd8e883c907d946b623372587fbca8c4f89e10823881f38409610c907fde AS build
 ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 WORKDIR /src
 COPY shahm/shahm.csproj shahm/
@@ -17,7 +18,7 @@ RUN dotnet restore shahm/shahm.csproj
 COPY shahm/ shahm/
 RUN dotnet publish shahm/shahm.csproj -c Release --no-restore -p:UseAppHost=false -o /app/publish
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.15@sha256:446dbac5f41166b69462c29c109999b5bfc893993c4fe112cfe4a25e953272c5 AS final
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.16@sha256:db6fcdd710c211641d62440426fc18c60a374901a3d50a9861efb033d09dfd5c AS final
 WORKDIR /app
 ENV ASPNETCORE_HTTP_PORTS=10000 \
     DOTNET_CLI_TELEMETRY_OPTOUT=1

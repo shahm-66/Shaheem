@@ -2,9 +2,12 @@ using Microsoft.EntityFrameworkCore;
 using Shahm.Modules.Catalogue.Domain;
 using Shahm.Modules.Catalogue.Infrastructure;
 using Shahm.Modules.Identity.Security;
+using Shahm.Modules.Orders.Domain;
+using Shahm.Modules.Pricing.Domain;
 using Shahm.Platform.Audit;
 using Shahm.Platform.Hosting;
 using Shahm.Platform.Idempotency;
+using Shahm.Platform.Paging;
 using Shahm.Platform.Persistence;
 using Shahm.Platform.Problems;
 
@@ -26,10 +29,32 @@ public sealed record AreaCreateRequest(Guid? GovernorateId, Guid? ParentAreaId, 
 /// <summary>Update body for an area: the full editable set (name, English name, aliases, notes, activity).</summary>
 public sealed record AreaUpdateRequest(string? NameAr, string? NameEn, string?[]? Aliases, string? AdminNotes, bool? IsActive);
 
-/// <summary>Admin view of an area or subdivision. Admin notes appear only in Admin DTOs.</summary>
+/// <summary>
+/// Admin view of an area or subdivision. Admin notes appear only in Admin DTOs. The three counts are for information
+/// and never block a change: <see cref="SubdivisionCount"/> direct subdivisions, <see cref="MerchantCoverageCount"/>
+/// Merchant branches covering this destination (coverage rows, priced or not), <see cref="OrderCount"/> orders sent
+/// to this destination in any status. A subdivision counts only its own rows; nothing is added up from children.
+/// </summary>
 public sealed record AdminAreaDto(
     Guid AreaId, Guid GovernorateId, Guid? ParentAreaId, string NameAr, string? NameEn, bool IsActive,
-    IReadOnlyList<string> Aliases, string? AdminNotes, int SubdivisionCount, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
+    IReadOnlyList<string> Aliases, string? AdminNotes, int SubdivisionCount, int MerchantCoverageCount, int OrderCount,
+    DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
+
+/// <summary>
+/// One persisted area or subdivision on a page of the Admin Delivery Areas table (2026-12-14, Codex review): the fields of
+/// <see cref="AdminAreaDto"/>, flat, plus two scalars of parent context for a subdivision (its area's Arabic name and
+/// status), so a subdivision whose area is on another page still shows where it belongs. Null for an area. No child list.
+/// </summary>
+public sealed record AdminAreaDirectoryItem(
+    Guid AreaId, Guid GovernorateId, Guid? ParentAreaId, string NameAr, string? NameEn, bool IsActive,
+    IReadOnlyList<string> Aliases, string? AdminNotes, int SubdivisionCount, int MerchantCoverageCount, int OrderCount,
+    DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, string? ParentAreaNameAr, bool? ParentAreaIsActive);
+
+/// <summary>
+/// One page of the Admin Delivery Areas table: at most ten persisted area and subdivision records in <see cref="Items"/>
+/// (each item is one record), in tree order. <see cref="Total"/> counts matching records. The shared <c>TablePage</c> shape.
+/// </summary>
+public sealed record AdminAreaDirectoryPage(IReadOnlyList<AdminAreaDirectoryItem> Items, int Page, int PageSize, int ReturnedCount, int Total);
 
 /// <summary>One Merchant category. <see cref="IsSelectable"/> false marks a legacy code kept only for old records.</summary>
 public sealed record MerchantCategoryDto(string Code, string NameAr, int SortOrder, bool IsSelectable);
@@ -61,6 +86,9 @@ public static class CatalogueEndpoints
 
         var areas = admin.MapGroup("/areas").WithTags("Admin catalogue");
         areas.MapGet("", ListAreasAsync).WithName("ListAreas").Produces<AdminAreaDto[]>().WithProblems(ReadProblems);
+        areas.MapGet("/directory", AreaDirectoryAsync).WithName("ListAreaDirectory")
+            .WithSummary("Paged Delivery Areas table: at most ten area and subdivision records per page, each area followed by its subdivisions, by Arabic name then ID (governorateId, q, status, page, pageSize)")
+            .Produces<AdminAreaDirectoryPage>().WithProblems(ReadProblems);
         areas.MapGet("/{areaId}", GetAreaAsync).WithName("GetArea").Produces<AdminAreaDto>().WithProblems(ReadProblems);
         areas.MapPost("", CreateAreaAsync).WithName("CreateArea").WithBodyLimit()
             .Produces<AdminAreaDto>(StatusCodes.Status201Created).WithProblems(AreaWriteProblems);
@@ -74,7 +102,9 @@ public static class CatalogueEndpoints
     // ---- Governorates -------------------------------------------------------------------------
 
     private static async Task<IResult> ListGovernoratesAsync(ShahmDbContext db, CancellationToken ct) =>
-        TypedResults.Ok(await GovernorateQuery(db, db.Set<Governorate>().AsNoTracking().OrderBy(g => g.NameAr)).ToListAsync(ct));
+        // D-A125: the twelve seeded governorates in the product's order, then any added later, by name.
+        TypedResults.Ok(await GovernorateQuery(db, db.Set<Governorate>().AsNoTracking()
+            .OrderBy(g => g.SortOrder == null).ThenBy(g => g.SortOrder).ThenBy(g => g.NameAr)).ToListAsync(ct));
 
     private static async Task<IResult> GetGovernorateAsync(string governorateId, HttpContext http, ShahmDbContext db, CancellationToken ct)
     {
@@ -159,6 +189,80 @@ public static class CatalogueEndpoints
         var query = db.Set<Area>().AsNoTracking();
         if (governorateId is { } gov) query = query.Where(a => a.GovernorateId == gov);
         return TypedResults.Ok(await AreaQuery(db, query.OrderBy(a => a.GovernorateId).ThenBy(a => a.NameAr)).ToListAsync(ct));
+    }
+
+    /// <summary>Largest directory page, in area and subdivision records (D-A119).</summary>
+    public const int MaxDirectoryPageSize = TablePaging.PageSize;
+
+    /// <summary>
+    /// The Admin Delivery Areas table (D-A119; Codex review 2026-12-14): a page holds at most ten <b>records</b>, areas and
+    /// subdivisions counted alike, enforced here. Records are in tree order: each top-level area (by Arabic name with
+    /// <see cref="TablePaging.NameCollation"/>, then ID) followed by its subdivisions (same order), so a record is on
+    /// exactly one page and nothing is skipped. An area's subdivisions may continue on the next page; each subdivision item
+    /// carries its area's name and status (<see cref="AdminAreaDirectoryItem.ParentAreaNameAr"/>), never the area's record.
+    /// Filters choose areas: <c>governorateId</c>; <c>status</c> (<c>active</c> / <c>inactive</c>) on the area; <c>q</c> on the
+    /// name or any alias of the area or of one of its subdivisions. A chosen area brings all its subdivisions, or with
+    /// <c>q</c> only the matching ones (the demo's search). <see cref="AdminAreaDirectoryPage.Total"/> counts those records.
+    /// At most four statements: total, page IDs, rows with their counts, and the parents' names and statuses. A bad
+    /// <c>page</c> or a <c>pageSize</c> above ten is refused, never clamped.
+    /// </summary>
+    private static async Task<IResult> AreaDirectoryAsync(HttpContext http, ShahmDbContext db, CancellationToken ct,
+        Guid? governorateId = null, string? q = null, string? status = null, string? page = null, string? pageSize = null)
+    {
+        var errors = new Dictionary<string, string[]>();
+        var pageNumber = TablePaging.ParsePage(page, errors);
+        var size = TablePaging.ParsePositive(pageSize, MaxDirectoryPageSize, MaxDirectoryPageSize, "pageSize", errors);
+        var statusFilter = RequestHelpers.Clean(status);
+        if (statusFilter is not null and not ("active" or "inactive")) errors["status"] = ["status_invalid"];
+        var search = RequestHelpers.Clean(q);
+        if (search is { Length: > CatalogueLimits.NameMaxLength }) errors["q"] = ["q_too_long"];
+        if (errors.Count > 0) return ApiProblems.Result(ApiProblems.ValidationFailed, http, errors);
+
+        var areas = db.Set<Area>().AsNoTracking();
+        var roots = areas.Where(a => a.ParentAreaId == null);
+        if (governorateId is { } gov) roots = roots.Where(a => a.GovernorateId == gov);
+        if (statusFilter is not null) roots = roots.Where(a => a.IsActive == (statusFilter == "active"));
+        IQueryable<Area> records;
+        if (search is null)
+        {
+            var rootIds = roots.Select(r => r.Id);
+            records = areas.Where(a => rootIds.Contains(a.Id) || (a.ParentAreaId != null && rootIds.Contains(a.ParentAreaId.Value)));
+        }
+        else
+        {
+            var pattern = TablePaging.Contains(search);
+            var matching = areas.Where(a => EF.Functions.ILike(a.NameAr, pattern, "\\") || a.Aliases.Any(x => EF.Functions.ILike(x, pattern, "\\")));
+            var rootIds = roots.Where(r => matching.Any(m => m.Id == r.Id || m.ParentAreaId == r.Id)).Select(r => r.Id);
+            records = areas.Where(a => rootIds.Contains(a.Id)
+                || (a.ParentAreaId != null && rootIds.Contains(a.ParentAreaId.Value) && matching.Any(m => m.Id == a.Id)));
+        }
+
+        var total = await records.CountAsync(ct);
+        // Tree order: the area's name and ID (its own for an area, its parent's for a subdivision), the area before its
+        // subdivisions, then the subdivision's own name and ID.
+        var ids = await (
+            from a in records
+            join p in areas on a.ParentAreaId equals p.Id into parentRows
+            from p in parentRows.DefaultIfEmpty()
+            orderby EF.Functions.Collate(p == null ? a.NameAr : p.NameAr, TablePaging.NameCollation),
+                p == null ? a.Id : p.Id,
+                a.ParentAreaId == null ? 0 : 1,
+                EF.Functions.Collate(a.NameAr, TablePaging.NameCollation),
+                a.Id
+            select a.Id).Skip((pageNumber - 1) * size).Take(size).ToListAsync(ct);
+        var rows = (await AreaQuery(db, areas.Where(a => ids.Contains(a.Id))).ToListAsync(ct)).ToDictionary(r => r.AreaId);
+        // Parent context: the name and status of each subdivision's area (at most ten scalar pairs, one statement).
+        var parentIds = rows.Values.Where(r => r.ParentAreaId is not null).Select(r => r.ParentAreaId!.Value).Distinct().ToList();
+        var parentsById = parentIds.Count == 0 ? [] : await areas.Where(a => parentIds.Contains(a.Id))
+            .Select(a => new { a.Id, a.NameAr, a.IsActive }).ToDictionaryAsync(a => a.Id, ct);
+        var items = ids.Where(rows.ContainsKey).Select(id =>
+        {
+            var r = rows[id];
+            var parent = r.ParentAreaId is { } pid && parentsById.TryGetValue(pid, out var found) ? found : null;
+            return new AdminAreaDirectoryItem(r.AreaId, r.GovernorateId, r.ParentAreaId, r.NameAr, r.NameEn, r.IsActive, r.Aliases, r.AdminNotes,
+                r.SubdivisionCount, r.MerchantCoverageCount, r.OrderCount, r.CreatedAt, r.UpdatedAt, parent?.NameAr, parent?.IsActive);
+        }).ToList();
+        return TypedResults.Ok(new AdminAreaDirectoryPage(items, pageNumber, size, items.Count, total));
     }
 
     private static async Task<IResult> GetAreaAsync(string areaId, HttpContext http, ShahmDbContext db, CancellationToken ct)
@@ -252,8 +356,8 @@ public static class CatalogueEndpoints
                 await db.SaveChangesAsync(ct);
                 await db.Entry(row).ReloadAsync(ct); // Refreshes the generated normalized_name.
             }
-            var children = await db.Set<Area>().CountAsync(a => a.ParentAreaId == id, ct);
-            return new CommandSuccess(StatusCodes.Status200OK, ToDto(row, children));
+            // The answer carries the same counts as the list, read in one statement.
+            return new CommandSuccess(StatusCodes.Status200OK, await AreaQuery(db, db.Set<Area>().AsNoTracking().Where(a => a.Id == id)).SingleAsync(ct));
         });
     }
 
@@ -295,13 +399,24 @@ public static class CatalogueEndpoints
         return errors.Count > 0 ? new ApiFailure(ApiProblems.AreaNameConflict, errors) : null;
     }
 
+    /// <summary>
+    /// The Admin area read with its three counts as correlated subqueries in one SQL statement: no query per area,
+    /// and no join that could multiply rows. Coverage and orders are read through the shared <c>ShahmDbContext</c>
+    /// (the documented R2 read convention; nothing in Pricing or Orders is written or called). Each count uses an
+    /// existing index: <c>ix_areas_parent_area_id</c>, <c>ix_merchant_area_coverage_area_id</c>,
+    /// <c>ix_orders_destination_area_id</c>.
+    /// </summary>
     private static IQueryable<AdminAreaDto> AreaQuery(ShahmDbContext db, IQueryable<Area> source) =>
         source.Select(a => new AdminAreaDto(
             a.Id, a.GovernorateId, a.ParentAreaId, a.NameAr, a.NameEn, a.IsActive, a.Aliases, a.AdminNotes,
-            db.Set<Area>().Count(c => c.ParentAreaId == a.Id), a.CreatedAt, a.UpdatedAt));
+            db.Set<Area>().Count(c => c.ParentAreaId == a.Id),
+            db.Set<MerchantAreaCoverage>().Count(c => c.AreaId == a.Id),
+            db.Set<Order>().Count(o => o.DestinationAreaId == a.Id),
+            a.CreatedAt, a.UpdatedAt));
 
+    /// <summary>A just-created area: nothing can use it yet, so every count is zero.</summary>
     private static AdminAreaDto ToDto(Area a, int children) =>
-        new(a.Id, a.GovernorateId, a.ParentAreaId, a.NameAr, a.NameEn, a.IsActive, a.Aliases, a.AdminNotes, children, a.CreatedAt, a.UpdatedAt);
+        new(a.Id, a.GovernorateId, a.ParentAreaId, a.NameAr, a.NameEn, a.IsActive, a.Aliases, a.AdminNotes, children, 0, 0, a.CreatedAt, a.UpdatedAt);
 
     // ---- Merchant categories ------------------------------------------------------------------
 

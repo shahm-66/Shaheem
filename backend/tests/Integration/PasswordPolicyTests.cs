@@ -162,7 +162,7 @@ public sealed class PasswordPolicyRouteTests(ShahmApiFactory factory) : IClassFi
         object Merchant(string username, string password) => new
         {
             storeName = "متجر " + username, categoryCode = "restaurant", phoneNumber = "0791234567", username, password,
-            pickup = new { areaId = area, latitude = CatalogueFixtures.Latitude, longitude = CatalogueFixtures.Longitude },
+            pickup = new { areaId = area, latitude = CatalogueFixtures.Latitude, longitude = CatalogueFixtures.Longitude, source = "openstreetmap" },
         };
 
         foreach (var (path, body, clientType) in new (string, Func<string, string, object>, string)[]

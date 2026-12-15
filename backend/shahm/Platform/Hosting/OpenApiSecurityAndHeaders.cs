@@ -85,10 +85,10 @@ internal sealed class OpenApiOperationSecurityAndHeaders : IOpenApiOperationTran
 }
 
 /// <summary>
-/// Swagger UI over the generated <c>/openapi/v1.json</c>, served at <c>/swagger</c>. Mapped only where
-/// the document itself is public to the caller without a team token: Development and Testing.
-/// Staging keeps the Postman-only arrangement; hosted browser access to Swagger UI needs its own
-/// approval (docs/backend/STAGING_RENDER.md).
+/// Swagger UI over the generated <c>/openapi/v1.json</c>, served at <c>/swagger</c>. Mapped only in a local
+/// development run (<see cref="LocalDevelopment"/>: Debug build, Development/Testing and the explicit opt-in, D-A128);
+/// the environment name alone never maps it. Hosted servers never serve it; hosted browser access to Swagger UI needs
+/// its own approval (docs/backend/STAGING_RENDER.md).
 /// </summary>
 internal static class SwaggerUiHosting
 {

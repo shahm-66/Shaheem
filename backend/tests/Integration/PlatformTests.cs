@@ -120,7 +120,7 @@ public sealed class ContractTests(ShahmApiFactory factory) : IClassFixture<Shahm
         var paths = doc.GetProperty("paths").EnumerateObject().Select(p => p.Name).OrderBy(p => p).ToList();
         Assert.Equal(
             ["/api/v1/admin/accounts/{userId}/password-reset", "/api/v1/admin/accounts/{userId}/status",
-             "/api/v1/admin/areas", "/api/v1/admin/areas/{areaId}", "/api/v1/admin/areas/bundles", "/api/v1/admin/areas/bundles/preview",
+             "/api/v1/admin/areas", "/api/v1/admin/areas/{areaId}", "/api/v1/admin/areas/bundles", "/api/v1/admin/areas/bundles/preview", "/api/v1/admin/areas/directory",
              "/api/v1/admin/captain-registration-requests", "/api/v1/admin/captain-registration-requests/{requestId}/approve",
              "/api/v1/admin/captain-registration-requests/{requestId}/reject", "/api/v1/admin/captain-registration-requests/directory",
              "/api/v1/admin/captain-registration-requests/summary",

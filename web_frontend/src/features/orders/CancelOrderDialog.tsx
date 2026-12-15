@@ -1,8 +1,9 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { useAppStore } from '@/app/state';
 import type { DeliveryOrder, ID } from '@/domain/types';
-import { Button, Dialog, Field, Textarea } from '@/shared/components/ui';
+import { Field, Textarea } from '@/shared/components/ui';
 import { reportResult } from '@/shared/components/toast';
+import { CancelOrderFrame } from './CancelOrderFrame';
 
 /**
  * Cancellation with confirmation, for Admin (default) or for the Merchant that owns the order
@@ -43,45 +44,5 @@ export function CancelOrderDialog({ order, merchantId, onClose }: { order: Deliv
         </p>
       </div>
     </CancelOrderFrame>
-  );
-}
-
-/**
- * The shared confirmation frame of every cancellation: «إلغاء الطلب …؟», «تراجع» and «تأكيد الإلغاء»
- * (danger). Used by the demo dialog above and by the live Merchant dialog (Slice C2), so both read the
- * same. Open while `reference` is set; the confirm button shows `submitting`.
- */
-export function CancelOrderFrame({
-  reference,
-  submitting,
-  onClose,
-  onConfirm,
-  children,
-}: {
-  reference: string | null;
-  submitting: boolean;
-  onClose: () => void;
-  onConfirm: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <Dialog
-      open={reference !== null}
-      onClose={onClose}
-      size="sm"
-      title={reference !== null ? `إلغاء الطلب ${reference}؟` : ''}
-      footer={
-        <>
-          <Button variant="outline" onClick={onClose} disabled={submitting}>
-            تراجع
-          </Button>
-          <Button variant="danger" onClick={onConfirm} loading={submitting}>
-            تأكيد الإلغاء
-          </Button>
-        </>
-      }
-    >
-      {children}
-    </Dialog>
   );
 }

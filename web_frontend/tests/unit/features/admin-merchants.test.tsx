@@ -16,6 +16,10 @@ import { clearAdminSignOut } from '@/features/auth/backendSignIn';
 import { formatMoney } from '@/domain/money';
 import { copyRowEffect, stopsOrders } from '@/features/admin/live/merchants/CopyPlanReview';
 import { ADMIN_USER, fakeSession, tablePage, wiring } from './backendFakes';
+import { preloadDemoChunk } from './demoChunk';
+
+// Demo routes load lazily: load the demo chunk once, with its own budget (F5).
+preloadDemoChunk();
 
 vi.mock('@/shared/components/map/BaseMap', () => ({
   BaseMap: ({ label, children }: { label: string; children?: ReactNode }) => <div aria-label={label}>{children}</div>,
@@ -271,7 +275,8 @@ describe('creating a branch', () => {
     const [draft, key] = vi.mocked(port.create).mock.calls[0];
     expect(draft).toEqual({
       storeName: 'متجر جديد', categoryCode: 'restaurant', phone: '0791112223', username: 'new.branch', password: 'SilverLantern73_',
-      pickup: { areaId: 'a-2', lat: 31.9539, lng: 35.9106 },
+      // The tap came from the OpenStreetMap map (no Google key in tests): that is the declared source (D-A129).
+      pickup: { areaId: 'a-2', lat: 31.9539, lng: 35.9106, source: 'openstreetmap' },
     });
     expect(key).toMatch(/^[0-9a-f-]{36}$/);
     expect(await screen.findByText(/تم إنشاء «متجر جديد»/)).toBeInTheDocument();
@@ -471,7 +476,24 @@ describe('editing a branch', () => {
     expect(await within(dialog).findByText(/المنطقة أو المحافظة موقوفة/)).toBeInTheDocument();
     // The business save result is still shown next to the pickup failure.
     expect(within(dialog).getByText('تم حفظ بيانات النشاط التجاري.')).toBeInTheDocument();
-    expect(port.updatePickup).toHaveBeenCalledWith('m-1', { areaId: 'a-1', lat: 31.95, lng: 35.9 }, expect.any(String));
+    // The stored point was not changed, so no source is sent; the server keeps its recorded provenance (D-A129).
+    expect(port.updatePickup).toHaveBeenCalledWith('m-1', { areaId: 'a-1', lat: 31.95, lng: 35.9, source: null }, expect.any(String));
+  });
+
+  it('a newly chosen point is saved with its source; a refused Google source says why and saves nothing', async () => {
+    const port = fakePort();
+    vi.mocked(port.updatePickup).mockResolvedValueOnce({ ok: false, failure: { kind: 'pickup_source_not_permitted' } });
+    mount('/admin/merchants', port);
+    const user = userEvent.setup();
+    await user.click((await screen.findAllByRole('button', { name: 'تعديل البيانات' }))[0]);
+    const dialog = await screen.findByRole('dialog', { name: 'تعديل بيانات مطعم الفرع الأول' });
+    await waitFor(() => expect(within(dialog).getByRole('option', { name: 'خلدا' })).toBeInTheDocument());
+    await user.click(within(dialog).getByRole('button', { name: 'اختيار نقطة على الخريطة' }));
+    await user.click(within(dialog).getByRole('button', { name: 'حفظ موقع الاستلام' }));
+    expect(await within(dialog).findByText(/لا يمكن حالياً حفظ موقع محدَّد من خرائط Google/)).toBeInTheDocument();
+    expect(port.updatePickup).toHaveBeenCalledWith('m-1', { areaId: 'a-1', lat: 31.9539, lng: 35.9106, source: 'openstreetmap' }, expect.any(String));
+    // Not the misleading "no permission" message a plain 403 shows.
+    expect(within(dialog).queryByText('هذا الحساب لا يملك صلاحية إدارة التجار.')).not.toBeInTheDocument();
   });
 
   it('a legacy category is kept unless replaced, and a branch without a pickup can get one', async () => {

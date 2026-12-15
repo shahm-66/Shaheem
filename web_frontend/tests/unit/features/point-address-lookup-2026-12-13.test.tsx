@@ -9,6 +9,7 @@ import { setBackendForTests, useBackend } from '@/app/backend';
 import type { AdminMerchantsPort } from '@/application/adminMerchants';
 import type { DestinationPoint } from '@/application/externalDelivery';
 import type { LatLng } from '@/domain/types';
+import type { LivePickupValue } from '@/features/admin/live/merchants/LivePickupFields';
 import type { ApiFailure } from '@/infrastructure/data/api/errors';
 import { createPointAddressApi } from '@/infrastructure/data/api/modules/pointAddress/pointAddressApi';
 import type { ApiRequest, ApiResult } from '@/infrastructure/data/api/transport';
@@ -40,7 +41,7 @@ interface Control { rerender: () => void; changeScope: () => void; clear: () => 
 const control = {} as Control;
 
 function Pickup() {
-  const [value, setValue] = useState<{ governorateId: string | null; areaId: string | null; pickup: LatLng | null }>({ governorateId: 'g-1', areaId: null, pickup: null });
+  const [value, setValue] = useState<LivePickupValue>({ governorateId: 'g-1', areaId: null, pickup: null, pickupSource: null });
   const [, tick] = useState(0);
   control.rerender = () => tick((n) => n + 1);
   control.changeScope = () => setValue((v) => ({ ...v, governorateId: 'g-2' }));

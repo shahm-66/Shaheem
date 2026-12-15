@@ -172,11 +172,11 @@ public sealed class MerchantTests(ShahmApiFactory factory) : IClassFixture<Shahm
 
         var nextArea = await factory.CreateAreaAsync(admin.AccessToken, gov, "العبدلي");
         var moved = await factory.CallAsync(HttpMethod.Patch, $"/api/v1/admin/merchants/{merchant.MerchantId}/pickup", admin.AccessToken,
-            new { areaId = nextArea, latitude = 31.96, longitude = 35.91 });
+            new { areaId = nextArea, latitude = 31.96, longitude = 35.91, source = "manual" });
         Assert.Equal(HttpStatusCode.OK, moved.Status);
         Assert.Equal(nextArea, moved.Body.GetProperty("pickup").GetProperty("areaId").GetGuid());
         var nullIsland = await factory.CallAsync(HttpMethod.Patch, $"/api/v1/admin/merchants/{merchant.MerchantId}/pickup", admin.AccessToken,
-            new { areaId = nextArea, latitude = 0, longitude = 0 });
+            new { areaId = nextArea, latitude = 0, longitude = 0, source = "manual" });
         Assert.Equal("coordinates_null_island", nullIsland.Body.GetProperty("errors").GetProperty("coordinates")[0].GetString());
         Assert.True(await factory.WithDbAsync(db => db.Set<AuditEvent>().AnyAsync(e => e.EventType == "merchant.pickup_updated" && e.ResourceId == merchant.MerchantId.ToString())));
     }

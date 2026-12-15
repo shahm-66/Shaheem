@@ -1373,7 +1373,7 @@ abstract class AppLocalizations {
   /// Accessible name and label of the captain availability switch. Copy pending owner review (Task 24).
   ///
   /// In ar, this message translates to:
-  /// **'استقبال عروض الطلبات الجديدة'**
+  /// **'متاح / غير متاح'**
   String get availabilityToggleLabel;
 
   /// Shown only when the backend confirmed the captain is Available. Copy pending owner review (Task 24).

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import type { MerchantOrderView, MerchantWriteFailure, MerchantWriteOutcome } from '@/application/merchantPortal';
-import { CancelOrderFrame } from '@/features/orders/CancelOrderDialog';
+import { CancelOrderFrame } from '@/features/orders/CancelOrderFrame';
 import { CANCEL_OUTCOME_UNKNOWN, merchantWriteMessage } from './messages';
 
 /** Failures after which the cancellation may already be applied: keep the key and retry it unchanged. */

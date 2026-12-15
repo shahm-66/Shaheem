@@ -5,7 +5,8 @@ using Shahm.Platform.Persistence;
 namespace Shahm.Modules.Catalogue.Infrastructure;
 
 /// <summary>Match keys of one existing area: its name key and its alias keys.</summary>
-public sealed record AreaKey(Guid Id, Guid? ParentAreaId, string NameKey, IReadOnlyList<string> AliasKeys, bool IsActive);
+/// <summary>An area's matching keys, its status and its display name (the name only labels preview messages).</summary>
+public sealed record AreaKey(Guid Id, Guid? ParentAreaId, string NameKey, IReadOnlyList<string> AliasKeys, bool IsActive, string NameAr);
 
 /// <summary>
 /// Area-name matching backed by the database function <c>reference.normalize_area_name</c>, so the
@@ -35,14 +36,14 @@ public sealed class AreaNames(ShahmDbContext db)
     public async Task<List<AreaKey>> KeysAsync(Guid governorateId, CancellationToken ct)
     {
         var rows = await db.Set<Area>().AsNoTracking().Where(a => a.GovernorateId == governorateId)
-            .Select(a => new { a.Id, a.ParentAreaId, a.NormalizedName, a.Aliases, a.IsActive }).ToListAsync(ct);
+            .Select(a => new { a.Id, a.ParentAreaId, a.NormalizedName, a.Aliases, a.IsActive, a.NameAr }).ToListAsync(ct);
         var aliasInputs = rows.SelectMany(r => r.Aliases).ToList();
         var aliasKeys = await NormalizeAsync(aliasInputs, ct);
         var result = new List<AreaKey>(rows.Count);
         var offset = 0;
         foreach (var r in rows)
         {
-            result.Add(new AreaKey(r.Id, r.ParentAreaId, r.NormalizedName, aliasKeys[offset..(offset + r.Aliases.Length)], r.IsActive));
+            result.Add(new AreaKey(r.Id, r.ParentAreaId, r.NormalizedName, aliasKeys[offset..(offset + r.Aliases.Length)], r.IsActive, r.NameAr));
             offset += r.Aliases.Length;
         }
         return result;

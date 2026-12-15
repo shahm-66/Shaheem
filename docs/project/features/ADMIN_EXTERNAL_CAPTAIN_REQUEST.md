@@ -44,7 +44,7 @@ All eight steps work on `/admin/orders/external/new` since 2026-12-11 (local/tes
 | R1 | Only an Admin creates it; the Admin id and time come from the session and the server clock | D-A114, D-A56 |
 | R2 | One registered branch = one pickup. The pickup is loaded and snapshotted by the server, never sent by the browser | D-A94 |
 | R3 | The branch must be commercially active, its login must be active, and its pickup must be active, valid and not (0,0) | D-A114, D-A94 |
-| R4 | The destination area is required and must be orderable for the branch: active along its chain, covered, active positive price | D-A95, `EvaluateOrderingAsync` |
+| R4 | The destination area is required and must be orderable for the branch: active along its chain, covered, active positive price | D-A95, `MerchantOrdering.EvaluateAsync` (named `PricingEndpoints.EvaluateOrderingAsync` before 2026-12-14) |
 | R5 | The fee is an unused server quote for the same issuer, authorized channel, branch and area. Honor it while valid, even when price changes. Retain the configured provisional 15 minutes (D-P55). The browser omits the fee. | D-A104 |
 | R6 | The exact customer point is required. It comes from a search result or a map tap, is finite, in range and not (0,0), and is never guessed from text. Address text or building details are required | D-A114 (the Merchant form keeps D-A88) |
 | R7 | The Admin confirms the zone review. The server stores the time; there is no geographic containment check | D-A114, D-A94 |

@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using Shahm.Platform.Observability;
 using Microsoft.EntityFrameworkCore;
 using Shahm.Modules.Identity.Infrastructure;
 using Shahm.Modules.Identity.Security;
@@ -103,11 +105,20 @@ public static class CaptainTrackingEndpoints
         else if (captured > now + MaxClockAhead) errors["capturedAt"] = ["captured_at_in_future"];
         // (0,0) is the app's "no position" value, never a real fix in Jordan.
         if (errors.Count == 0 && body.Latitude == 0 && body.Longitude == 0) errors["latitude"] = ["location_not_set"];
-        if (errors.Count > 0) return ApiProblems.Result(ApiProblems.ValidationFailed, http, errors);
+        if (errors.Count > 0)
+        {
+            ShahmTelemetry.LocationReports.Add(1, new KeyValuePair<string, object?>("shahm.result", "invalid"));
+            return ApiProblems.Result(ApiProblems.ValidationFailed, http, errors);
+        }
 
         var actor = http.Current();
-        // One statement: replace the row for a new session, or for a strictly newer sample of the same session.
-        var stored = await db.Database.ExecuteSqlInterpolatedAsync($"""
+        var started = Stopwatch.GetTimestamp();
+        // One statement: replace the row for a new session, or for a strictly newer sample of the same session. When it
+        // stores the sample it returns the stored time, so the usual report needs no second statement (stabilization
+        // 2026-12-15). When it stores nothing (an older or repeated sample, or not a Captain), the current row is read in
+        // a separate statement exactly as before: a later statement sees a concurrent first report that this one's
+        // snapshot cannot, so that case keeps answering 200, never 404.
+        var written = await db.Database.SqlQuery<DateTimeOffset>($"""
             INSERT INTO tracking.captain_latest_locations (captain_user_id, session_id, point, accuracy_m, captured_at, received_at)
             SELECT {actor.UserId}, {actor.SessionId}, ST_SetSRID(ST_MakePoint({body.Longitude!.Value}, {body.Latitude!.Value}), 4326)::geography,
                    {body.AccuracyMeters!.Value}, {body.CapturedAt!.Value}, {now}
@@ -117,9 +128,15 @@ public static class CaptainTrackingEndpoints
                    captured_at = EXCLUDED.captured_at, received_at = EXCLUDED.received_at
              WHERE captain_latest_locations.session_id <> EXCLUDED.session_id
                 OR EXCLUDED.captured_at > captain_latest_locations.captured_at
-            """, ct);
-        var current = await db.Set<CaptainLatestLocation>().AsNoTracking()
+            RETURNING received_at AS "Value"
+            """).ToListAsync(ct);
+        var stored = written.Count;
+        var current = stored > 0 ? written[0] : await db.Set<CaptainLatestLocation>().AsNoTracking()
             .Where(l => l.CaptainUserId == actor.UserId).Select(l => (DateTimeOffset?)l.ReceivedAt).SingleOrDefaultAsync(ct);
+        // Metric tags are the result word only: never the Captain, the session or the coordinates.
+        var result = new KeyValuePair<string, object?>("shahm.result", current is null ? "not_captain" : stored > 0 ? "stored" : "ignored");
+        ShahmTelemetry.LocationReports.Add(1, result);
+        ShahmTelemetry.LocationReportDuration.Record(Stopwatch.GetElapsedTime(started).TotalSeconds, result);
         if (current is null) return ApiProblems.Result(ApiProblems.NotFound, http);
         return TypedResults.Ok(new CaptainLocationReceipt(stored > 0, current.Value));
     }

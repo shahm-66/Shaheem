@@ -1,7 +1,6 @@
 // Opens the native Google Maps app with driving directions to the merchant.
 
 import 'package:flutter/foundation.dart';
-import 'package:mobile_frontend/data/api/string_api.dart';
 import 'package:mobile_frontend/domain/entities/active_order.dart';
 import 'package:url_launcher/url_launcher.dart' as url_launcher;
 
@@ -49,7 +48,8 @@ class UrlLauncherExternalAppLauncher implements ExternalAppLauncher {
 /// (D-A123). Separate from the in-app legal-page launcher on purpose.
 ///
 /// It accepts a merchant [GeoPoint], never a free-form URL, validates it and
-/// opens the platform's Google Maps link from [StringApi]:
+/// opens the platform's Google Maps link, built here (these links are not
+/// SHAHM API routes, so they stay out of `StringApi`):
 /// - Android: `google.navigation:q=<lat>,<lng>&mode=d` (handled only by the
 ///   Google Maps app; driving mode). Needs the matching `<queries>` entry.
 /// - iOS: `comgooglemaps://?daddr=<lat>,<lng>&directionsmode=driving`.
@@ -72,18 +72,30 @@ class PickupNavigationLauncher {
 
   /// The Google Maps navigation URI for [destination] on [platform], or
   /// null when the platform has no supported Google Maps URI.
-  static Uri? googleMapsUri(GeoPoint destination, TargetPlatform platform) =>
-      switch (platform) {
-        TargetPlatform.android => StringApi.googleMapsAndroidNavigation(
-          latitude: destination.latitude,
-          longitude: destination.longitude,
-        ),
-        TargetPlatform.iOS => StringApi.googleMapsIosNavigation(
-          latitude: destination.latitude,
-          longitude: destination.longitude,
-        ),
-        _ => null,
-      };
+  ///
+  /// The links take coordinates only, so an order, a customer or an account
+  /// value cannot end up in them. They never use the SHAHM API origin, the
+  /// transport or the session, and need no API key.
+  static Uri? googleMapsUri(GeoPoint destination, TargetPlatform platform) {
+    final coordinates = _coordinates(destination);
+    return switch (platform) {
+      // Starts driving navigation; only the Google Maps app handles it.
+      TargetPlatform.android => Uri.parse(
+        'google.navigation:q=$coordinates&mode=d',
+      ),
+      // Driving directions from the current location to the point.
+      TargetPlatform.iOS => Uri.parse(
+        'comgooglemaps://?daddr=$coordinates&directionsmode=driving',
+      ),
+      _ => null,
+    };
+  }
+
+  /// `latitude,longitude`, the order Google Maps expects. Seven fixed
+  /// decimals (about 1 cm) keep very small values out of exponent notation.
+  static String _coordinates(GeoPoint point) =>
+      '${point.latitude.toStringAsFixed(7)},'
+      '${point.longitude.toStringAsFixed(7)}';
 
   /// Opens Google Maps with driving directions to [destination].
   Future<PickupNavigationOutcome> open(GeoPoint? destination) async {

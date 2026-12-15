@@ -16,8 +16,11 @@ using Shahm.Platform.Problems;
 
 namespace Shahm.Modules.Accounts.Features.Merchants;
 
-/// <summary>Pickup coordinates as sent by clients: latitude/longitude in WGS 84, never (0,0).</summary>
-public sealed record PickupInput(Guid? AreaId, double? Latitude, double? Longitude);
+/// <summary>
+/// Pickup coordinates as sent by clients: latitude/longitude in WGS 84, never (0,0), and the declared
+/// <see cref="Source"/> of the coordinates (required; one of <see cref="PickupSources.Declarable"/>, D-A128).
+/// </summary>
+public sealed record PickupInput(Guid? AreaId, double? Latitude, double? Longitude, string? Source = null);
 
 /// <summary>Admin creates a Merchant branch with its single sign-in account and pickup point.</summary>
 public sealed record CreateMerchantRequest(string? StoreName, string? CategoryCode, string? PhoneNumber, string? Username, string? Password, PickupInput? Pickup)
@@ -38,8 +41,12 @@ public sealed record MerchantProfileRequest(string? StoreName, string? CategoryC
 /// <summary>Admin rename of a Merchant account (2026-12-08). The user id and number stay; the old name stays reserved.</summary>
 public sealed record MerchantUsernameRequest(string? Username);
 
-/// <summary>Pickup edit: area and exact coordinates.</summary>
-public sealed record MerchantPickupRequest(Guid? AreaId, double? Latitude, double? Longitude);
+/// <summary>
+/// Pickup edit: area, exact coordinates and their declared source (D-A128). The source may be omitted only when the
+/// coordinates equal the stored point exactly (an area-only edit): the stored provenance is then kept, never replaced by a
+/// default (D-A129). A new or moved point needs a declared source.
+/// </summary>
+public sealed record MerchantPickupRequest(Guid? AreaId, double? Latitude, double? Longitude, string? Source = null);
 
 /// <summary>Pickup as returned to Admin and to the owning Merchant.</summary>
 public sealed record PickupDto(Guid AreaId, Guid GovernorateId, double Latitude, double Longitude, bool IsActive, DateTimeOffset UpdatedAt);
@@ -96,14 +103,16 @@ public static class AdminMerchantEndpoints
             .WithSummary("Edit store name, category, phone and the commercial status (optionally guarded by expectedUpdatedAt)")
             .Produces<AdminMerchantDto>().WithProblems(WriteProblems);
         merchants.MapPatch("/{merchantId}/pickup", UpdatePickupAsync).WithName("UpdateMerchantPickup").WithBodyLimit()
-            .WithSummary("Set the pickup area and point (creates it for an older branch that has none)")
-            .Produces<AdminMerchantDto>().WithProblems(WriteProblems);
+            .WithSummary("Set the pickup area, point and declared source (creates it for an older branch that has none)")
+            .WithDescription("source is required: google_places, google_map_tap, openstreetmap, photon or manual. Both Google sources answer 403 pickup_source_not_permitted while D-P65 is open (D-A128).")
+            .Produces<AdminMerchantDto>().WithProblems([.. WriteProblems, ApiProblems.PickupSourceNotPermitted]);
         if (provisioningEnabled)
         {
             merchants.MapPost("", CreateAsync).WithName("CreateMerchant").WithBodyLimit()
                 .WithSummary("Create a Merchant branch with its sign-in account and pickup point in one transaction")
                 .Produces<AdminMerchantDto>(StatusCodes.Status201Created)
-                .WithProblems([.. WriteProblems.Where(k => k != ApiProblems.NotFound), ApiProblems.UsernameUnavailable, ApiProblems.PasswordPolicyViolation]);
+                .WithProblems([.. WriteProblems.Where(k => k != ApiProblems.NotFound), ApiProblems.UsernameUnavailable, ApiProblems.PasswordPolicyViolation,
+                    ApiProblems.PickupSourceNotPermitted]);
             // Renaming writes a permanent username reservation, so it follows the Merchant provisioning
             // gate (D-P45 mechanism still open; never mapped under the staging profile).
             merchants.MapPut("/{merchantId}/username", RenameAsync).WithName("RenameMerchantAccount").WithBodyLimit()
@@ -229,12 +238,15 @@ public static class AdminMerchantEndpoints
         {
             if (body.Pickup.AreaId is null) errors["pickup.areaId"] = ["area_required"];
             if (MerchantRules.ValidateCoordinates(body.Pickup.Latitude, body.Pickup.Longitude) is { } coordError) errors["pickup"] = [coordError];
+            if (PickupSources.Validate(body.Pickup.Source) is { } sourceError) errors["pickup.source"] = [sourceError];
         }
         if (errors.Count > 0) return ApiProblems.Result(ApiProblems.ValidationFailed, http, errors);
 
         var pickup = body.Pickup!;
+        // D-P65 open: a declared Google source is refused before anything is reserved or written (D-A128).
+        if (PickupSources.IsBlocked(pickup.Source!)) return ApiProblems.Result(ApiProblems.PickupSourceNotPermitted, http);
         var actor = http.Current();
-        var fingerprint = new { username = UsernameRules.Normalize(username), body.Password, storeName, phone, category, pickup.AreaId, pickup.Latitude, pickup.Longitude };
+        var fingerprint = new { username = UsernameRules.Normalize(username), body.Password, storeName, phone, category, pickup.AreaId, pickup.Latitude, pickup.Longitude, pickup.Source };
         return await runner.RunAsync(http, actor.UserId, "admin.merchant.create", fingerprint, async ct =>
         {
             if (await CategoryErrorAsync(db, category!, currentCode: null, ct) is { } categoryFailure) return categoryFailure;
@@ -255,10 +267,11 @@ public static class AdminMerchantEndpoints
             {
                 Id = Guid.NewGuid(), MerchantId = merchant.Id, AreaId = pickup.AreaId!.Value,
                 PickupPoint = MerchantRules.ToPoint(pickup.Latitude!.Value, pickup.Longitude!.Value),
-                IsActive = true, CreatedAt = now, UpdatedAt = now, UpdatedByUserId = actor.UserId,
+                IsActive = true, CreatedAt = now, UpdatedAt = now, UpdatedByUserId = actor.UserId, Source = pickup.Source!,
             });
+            // The declared pickup source is recorded with its author (the audit actor), never the coordinates.
             audit.Add(AuditTypes.AccountCreated, AuditTypes.Success, actor: actor.UserId, subject: identity.UserId, session: actor.SessionId,
-                resourceType: "merchant", resourceId: merchant.Id.ToString("D"));
+                resourceType: "merchant", resourceId: merchant.Id.ToString("D"), changes: new { pickupSource = pickup.Source });
             await db.SaveChangesAsync(ct);
 
             var dto = (await MerchantViews.SingleOrDefaultAsync(db, orders, db.Set<Merchant>().AsNoTracking().Where(m => m.Id == merchant.Id), ct))!;
@@ -331,18 +344,27 @@ public static class AdminMerchantEndpoints
         var errors = new Dictionary<string, string[]>();
         if (body.AreaId is null) errors["areaId"] = ["area_required"];
         if (MerchantRules.ValidateCoordinates(body.Latitude, body.Longitude) is { } coordError) errors["coordinates"] = [coordError];
+        // Omitted is checked against the stored point below; anything sent must be a declarable value.
+        if (body.Source is not null && PickupSources.Validate(body.Source) is { } sourceError) errors["source"] = [sourceError];
         if (errors.Count > 0) return ApiProblems.Result(ApiProblems.ValidationFailed, http, errors);
+        var declared = body.Source;
+        // D-P65 open: a declared Google source is refused before any lock or write (D-A128).
+        if (declared is not null && PickupSources.IsBlocked(declared)) return ApiProblems.Result(ApiProblems.PickupSourceNotPermitted, http);
 
         var areaId = body.AreaId!.Value;
         var (lat, lng) = (body.Latitude!.Value, body.Longitude!.Value);
         var actor = http.Current();
-        return await runner.RunAsync(http, actor.UserId, "admin.merchant.pickup", new { id, areaId, lat, lng }, async ct =>
+        return await runner.RunAsync(http, actor.UserId, "admin.merchant.pickup", new { id, areaId, lat, lng, source = declared }, async ct =>
         {
             var merchant = await db.Set<Merchant>().FromSql($"SELECT * FROM accounts.merchants WHERE id = {id} FOR UPDATE").SingleOrDefaultAsync(ct);
             if (merchant is null) return new ApiFailure(ApiProblems.NotFound);
             var pickup = await db.Set<MerchantPickupLocation>().SingleOrDefaultAsync(p => p.MerchantId == id, ct);
             var point = MerchantRules.ToPoint(lat, lng);
             var now = clock.GetUtcNow();
+            // No declaration: allowed only for the unchanged stored point, whose recorded provenance (even legacy_unknown) stays.
+            if (declared is null && (pickup is null || !pickup.PickupPoint.EqualsExact(point)))
+                return ApiFailure.Field(ApiProblems.ValidationFailed, "source", "pickup_source_required");
+            var source = declared ?? pickup!.Source;
             if (pickup is null)
             {
                 // An older branch created before pickups were required: this edit gives it its first pickup.
@@ -350,25 +372,29 @@ public static class AdminMerchantEndpoints
                 db.Add(new MerchantPickupLocation
                 {
                     Id = Guid.NewGuid(), MerchantId = id, AreaId = areaId, PickupPoint = point,
-                    IsActive = true, CreatedAt = now, UpdatedAt = now, UpdatedByUserId = actor.UserId,
+                    IsActive = true, CreatedAt = now, UpdatedAt = now, UpdatedByUserId = actor.UserId, Source = source,
                 });
                 audit.Add(AuditTypes.MerchantPickupUpdated, AuditTypes.Success, actor: actor.UserId, subject: merchant.UserId, session: actor.SessionId,
                     resourceType: "merchant", resourceId: id.ToString("D"),
-                    changes: new { areaId = new { from = (Guid?)null, to = areaId }, coordinatesChanged = true, created = true });
+                    changes: new { areaId = new { from = (Guid?)null, to = areaId }, coordinatesChanged = true, created = true,
+                        source = new { from = (string?)null, to = source } });
                 await db.SaveChangesAsync(ct);
                 var created = (await MerchantViews.SingleOrDefaultAsync(db, orders, db.Set<Merchant>().AsNoTracking().Where(m => m.Id == id), ct))!;
                 return new CommandSuccess(StatusCodes.Status200OK, created);
             }
             if (pickup.AreaId != areaId && await PickupAreaErrorAsync(db, areaId, ct) is { } areaFailure) return areaFailure;
 
-            if (pickup.AreaId != areaId || !pickup.PickupPoint.EqualsExact(point))
+            if (pickup.AreaId != areaId || !pickup.PickupPoint.EqualsExact(point) || pickup.Source != source)
             {
                 // Later orders keep their own pickup snapshot; changing the point never rewrites history (D-A94).
+                // A new declaration for the same point (e.g. a legacy point re-confirmed) is a change of its own, audited.
                 audit.Add(AuditTypes.MerchantPickupUpdated, AuditTypes.Success, actor: actor.UserId, subject: merchant.UserId, session: actor.SessionId,
                     resourceType: "merchant", resourceId: id.ToString("D"),
-                    changes: new { areaId = new { from = pickup.AreaId, to = areaId }, coordinatesChanged = !pickup.PickupPoint.EqualsExact(point) });
+                    changes: new { areaId = new { from = pickup.AreaId, to = areaId }, coordinatesChanged = !pickup.PickupPoint.EqualsExact(point),
+                        source = new { from = pickup.Source, to = source } });
                 pickup.AreaId = areaId;
                 pickup.PickupPoint = point;
+                pickup.Source = source;
                 pickup.UpdatedAt = now;
                 pickup.UpdatedByUserId = actor.UserId;
                 await db.SaveChangesAsync(ct);

@@ -20,11 +20,11 @@ interface Form {
 }
 type Errors = Partial<Record<'storeName' | 'categoryCode' | 'phone' | 'username' | 'password' | 'areaId' | 'pickup', string>>;
 
-const EMPTY: Form = { storeName: '', categoryCode: null, phone: '', username: '', password: '', location: { governorateId: null, areaId: null, pickup: null } };
+const EMPTY: Form = { storeName: '', categoryCode: null, phone: '', username: '', password: '', location: { governorateId: null, areaId: null, pickup: null, pickupSource: null } };
 
 /** Server field keys → form fields. */
 const SERVER_FIELD: Record<string, keyof Errors> = {
-  storeName: 'storeName', categoryCode: 'categoryCode', phoneNumber: 'phone', username: 'username', password: 'password', 'pickup.areaId': 'areaId', pickup: 'pickup',
+  storeName: 'storeName', categoryCode: 'categoryCode', phoneNumber: 'phone', username: 'username', password: 'password', 'pickup.areaId': 'areaId', pickup: 'pickup', 'pickup.source': 'pickup',
 };
 
 /**
@@ -76,7 +76,8 @@ export function CreateMerchantDialog({ open, onClose, onCreated }: { open: boole
     if (!form.phone.trim()) e.phone = 'رقم الهاتف مطلوب';
     else if (!isValidPhone(form.phone)) e.phone = PHONE_ERROR;
     if (!form.location.areaId) e.areaId = fieldMessage('area_required');
-    if (!isUsablePoint(form.location.pickup)) e.pickup = fieldMessage('coordinates_required');
+    // A new branch's point always comes from the picker, which reports its source; without one nothing is sent.
+    if (!isUsablePoint(form.location.pickup) || !form.location.pickupSource) e.pickup = fieldMessage('coordinates_required');
     if (!form.username.trim()) e.username = fieldMessage('username_required');
     else if (!isValidUsername(form.username)) e.username = USERNAME_INVALID;
     const passwordError = newPasswordError(form.password, form.username);
@@ -89,7 +90,7 @@ export function CreateMerchantDialog({ open, onClose, onCreated }: { open: boole
     const point = form.location.pickup!;
     return {
       storeName: form.storeName.trim(), categoryCode: form.categoryCode!, phone: normalizePhone(form.phone), username: form.username.trim(),
-      password: form.password, pickup: { areaId: form.location.areaId!, lat: point.lat, lng: point.lng },
+      password: form.password, pickup: { areaId: form.location.areaId!, lat: point.lat, lng: point.lng, source: form.location.pickupSource! },
     };
   };
 

@@ -50,6 +50,8 @@ export function adminWriteFailureOf(failure: ApiFailure): AdminWriteFailure {
         return { kind: 'preview_outdated' };
       case 'idempotency_conflict':
         return { kind: 'key_conflict' };
+      case 'pickup_source_not_permitted':
+        return { kind: 'pickup_source_not_permitted' };
       case 'method_not_allowed':
         return { kind: 'not_available' };
       case 'account_has_active_delivery':
@@ -122,7 +124,7 @@ export function createAdminMerchantsRepository(api: AdminMerchantsApi): AdminMer
     async create(draft, key) {
       const body = {
         storeName: draft.storeName, categoryCode: draft.categoryCode, phoneNumber: draft.phone, username: draft.username, password: draft.password,
-        pickup: { areaId: draft.pickup.areaId, latitude: draft.pickup.lat, longitude: draft.pickup.lng },
+        pickup: { areaId: draft.pickup.areaId, latitude: draft.pickup.lat, longitude: draft.pickup.lng, source: draft.pickup.source },
       };
       return written(await api.create(body, key), merchantView);
     },
@@ -131,7 +133,8 @@ export function createAdminMerchantsRepository(api: AdminMerchantsApi): AdminMer
       return written(await api.updateProfile(merchantId, body, key), merchantView);
     },
     async updatePickup(merchantId, draft, key) {
-      return written(await api.updatePickup(merchantId, { areaId: draft.areaId, latitude: draft.lat, longitude: draft.lng }, key), merchantView);
+      const body = { areaId: draft.areaId, latitude: draft.lat, longitude: draft.lng, ...(draft.source ? { source: draft.source } : {}) };
+      return written(await api.updatePickup(merchantId, body, key), merchantView);
     },
     async rename(merchantId, username, key) {
       // Where Merchant provisioning is off the route is not mapped, so its 404 reads as `not_found` (the UI says so).

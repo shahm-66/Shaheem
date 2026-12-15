@@ -33,7 +33,7 @@ public static class CatalogueFixtures
         phoneNumber = "0791234567",
         username,
         password = ApiClient.StrongPassword,
-        pickup = new { areaId, latitude, longitude },
+        pickup = new { areaId, latitude, longitude, source = "openstreetmap" },
     };
 
     /// <summary>Creates a Merchant through the Admin API and returns its ids and username.</summary>

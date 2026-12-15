@@ -149,12 +149,17 @@ fi
 say "Starting the API on ${API_ORIGIN}…"
 (
   export ASPNETCORE_ENVIRONMENT=Development
+  # The explicit local opt-in (D-A128). Since D-A129 local development mode also needs loopback-only listeners, which a
+  # container published through Docker does not have (it listens on all interfaces), so a Debug image rebuilt from the
+  # current source refuses to start with this opt-in. Run the API on the host instead (dotnet run, ASPNETCORE_URLS on
+  # 127.0.0.1); the owner decides how the Docker Debug environment continues.
+  export LocalDevelopment__Enabled=true
   export ConnectionStrings__Shahm="Host=postgres;Port=5432;Username=$DB_USER;Database=$DB_NAME;GSS Encryption Mode=Disable"
   export Auth__Jwt__SigningKey="$jwt_key" Auth__IdempotencyFingerprintKey="$fingerprint_key"
   export Maps__GeocodingApiKey="$maps_key"
   docker create --init --name "$API_CONTAINER" --label shahm=local-web-debug --network "$NETWORK" \
     --publish 127.0.0.1:5149:10000 \
-    -e ASPNETCORE_ENVIRONMENT -e ConnectionStrings__Shahm \
+    -e ASPNETCORE_ENVIRONMENT -e LocalDevelopment__Enabled -e ConnectionStrings__Shahm \
     -e Auth__Jwt__SigningKey -e Auth__IdempotencyFingerprintKey -e Maps__GeocodingApiKey "$API_IMAGE" >/dev/null
 )
 unset maps_key

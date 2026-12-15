@@ -4,6 +4,7 @@ import { useAppStore, captainActiveOrder, captainBalance, captainEligibility, el
 import { liveMapPresence, locationFreshness, type LocationFreshness, type MapPresence } from '@/domain/location';
 import type { Captain, ID } from '@/domain/types';
 import type { Eligibility } from '@/domain/eligibility';
+import type { CaptainOpStatus } from '@/shared/components/StatusBadge';
 
 /** Re-renders on an interval so countdowns and freshness labels stay current. */
 export function useNow(intervalMs = 1000): number {
@@ -22,7 +23,7 @@ export interface CaptainView {
   activeOrderId?: ID;
   freshness: LocationFreshness;
   /** Derived operational status for display. */
-  opStatus: 'inactive' | 'offline' | 'busy' | 'available';
+  opStatus: CaptainOpStatus;
   /** Whether and how the Captain appears on the live map (`liveMapPresence`). */
   presence: MapPresence;
 }
@@ -64,11 +65,7 @@ export function useEligibleCaptainCount(): number {
   return useMemo(() => eligibleCaptains(useAppStore.getState()).length, [captains, orders, walletTx, demo]);
 }
 
-export const OP_STATUS_LABEL: Record<CaptainView['opStatus'], string> = {
-  available: 'متاح',
-  busy: 'في توصيل',
-  offline: 'غير متاح',
-  inactive: 'موقوف',
-};
+// The label map lives with the shared badge (no demo store there); re-exported for the demo screens.
+export { OP_STATUS_LABEL } from '@/shared/components/StatusBadge';
 
 export function useSimulationClock() { useEffect(() => startDemoClock(), []); }

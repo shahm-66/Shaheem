@@ -112,7 +112,7 @@ exists: the folder was deleted in R05.
 | `domain/repositories` | `OrderWorkflowRepository` (confirm pickup, start, complete, outcome — contract TO SPECIFY), `OrderHistoryRepository.getCompletedDeliveries` |
 | `domain/use_cases` | `order_workflow.dart` (`ConfirmPickup`, `StartDelivery`, `CompleteDelivery`, `GetOrderOutcome`, `secureOperationKey`), `get_completed_deliveries.dart` |
 | `data/repositories` | `order_workflow_repository_placeholder.dart` ("not configured") |
-| `helper/navigation` | `PickupNavigationLauncher` (Google Maps app only, merchant point only; independent of the in-app legal launcher) |
+| `helper/navigation` | `PickupNavigationLauncher` (Google Maps app only, merchant point only; independent of the in-app legal launcher). It also builds the two Google Maps links: they are not SHAHM API routes, so `StringApi` holds API routes only (2026-12-14, [audit](../../../docs/changes/2026-12-14-architecture-separation-audit.md)) |
 | `view/screens/current_order_screen` | Cubit (one owner), page, `ActiveOrderPickupView`, `ActiveOrderDeliveryView`, `CustomerContactCard`, `PickupVerificationForm`, `OrderCommandNotice` (no map, D-A123) |
 | `view/screens/order_history_screen` | `CompletedDeliveriesCubit`, `CompletedDeliveryTile` |
 

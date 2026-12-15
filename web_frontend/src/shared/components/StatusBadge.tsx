@@ -1,7 +1,6 @@
 import type { OrderStatus } from '@/domain/types';
 import { orderStatusLabel, orderStatusTone, type StatusAudience } from '@/domain/orderStatus';
 import { FRESHNESS_LABEL, type LocationFreshness } from '@/domain/location';
-import { OP_STATUS_LABEL, type CaptainView } from '@/shared/hooks/application';
 import { Badge } from './ui';
 
 /** `scheduled` swaps in the scheduled-order wording while it waits for Admin coordination. */
@@ -19,9 +18,23 @@ export function FreshnessBadge({ freshness }: { freshness: LocationFreshness }) 
   return <Badge tone={FRESHNESS_TONE[freshness]}>{FRESHNESS_LABEL[freshness]}</Badge>;
 }
 
+/** A Captain's derived operational status, as shown on badges and map markers. */
+export type CaptainOpStatus = 'inactive' | 'offline' | 'busy' | 'available';
+
+/**
+ * The Arabic label of each operational status. Defined here, with the badge that shows it, so shared
+ * presentation code never loads the demo store (`@/shared/hooks/application` re-exports it for demo screens).
+ */
+export const OP_STATUS_LABEL: Record<CaptainOpStatus, string> = {
+  available: 'متاح',
+  busy: 'في توصيل',
+  offline: 'غير متاح',
+  inactive: 'موقوف',
+};
+
 const OP_TONE = { available: 'success', busy: 'primary', offline: 'neutral', inactive: 'danger' } as const;
 
-export function CaptainStatusBadge({ status }: { status: CaptainView['opStatus'] }) {
+export function CaptainStatusBadge({ status }: { status: CaptainOpStatus }) {
   return (
     <Badge tone={OP_TONE[status]} dot>
       {OP_STATUS_LABEL[status]}

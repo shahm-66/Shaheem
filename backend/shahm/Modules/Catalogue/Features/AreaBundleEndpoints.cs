@@ -22,11 +22,20 @@ public sealed record AreaBundleDraft(Guid? GovernorateId, AreaBundleAreaDraft?[]
 /// <summary>Confirm body: the same draft plus the version returned by the preview.</summary>
 public sealed record CommitAreaBundleRequest(Guid? GovernorateId, AreaBundleAreaDraft?[]? Areas, string? CatalogueVersion);
 
-/// <summary>A planned subdivision: <c>new</c>, <c>existing</c> (reused unchanged) or <c>error</c>.</summary>
-public sealed record AreaBundleSubdivisionPlan(string NameAr, string Status, Guid? ExistingAreaId, IReadOnlyList<string> Errors);
+/// <summary>
+/// A planned subdivision: <c>new</c>, <c>existing</c> (reused unchanged) or <c>error</c>. For display only (2026-12-14):
+/// <see cref="ExistingIsActive"/> is the reused record's status (null unless <c>existing</c>); <see cref="MatchedAreaName"/>
+/// names the record whose alias the entry matched (<c>alias_only_match</c>), otherwise null.
+/// </summary>
+public sealed record AreaBundleSubdivisionPlan(string NameAr, string Status, Guid? ExistingAreaId, IReadOnlyList<string> Errors,
+    bool? ExistingIsActive = null, string? MatchedAreaName = null);
 
-/// <summary>A planned area. <see cref="DetailsIgnored"/> is true when aliases/notes were given for an existing record (it stays unchanged).</summary>
-public sealed record AreaBundleAreaPlan(string NameAr, string Status, Guid? ExistingAreaId, bool DetailsIgnored, IReadOnlyList<string> Errors, IReadOnlyList<AreaBundleSubdivisionPlan> Subdivisions);
+/// <summary>
+/// A planned area. <see cref="DetailsIgnored"/> is true when aliases/notes were given for an existing record (it stays
+/// unchanged). <see cref="ExistingIsActive"/> and <see cref="MatchedAreaName"/> as for a subdivision (display only).
+/// </summary>
+public sealed record AreaBundleAreaPlan(string NameAr, string Status, Guid? ExistingAreaId, bool DetailsIgnored, IReadOnlyList<string> Errors,
+    IReadOnlyList<AreaBundleSubdivisionPlan> Subdivisions, bool? ExistingIsActive = null, string? MatchedAreaName = null);
 
 /// <summary>Separate counts for the review step.</summary>
 public sealed record AreaBundleCounts(int NewAreas, int NewSubdivisions, int ReusedAreas, int ReusedSubdivisions, int Errors);
@@ -35,9 +44,11 @@ public sealed record AreaBundleCounts(int NewAreas, int NewSubdivisions, int Reu
 /// «مراجعة حزمة المناطق»: the tree with per-entry status and errors, plus the version the confirm
 /// call must send back. Errors are keyed by draft path (for example <c>areas[0].subdivisions[1].nameAr</c>).
 /// </summary>
+/// <see cref="AliasOwners"/> (display only, 2026-12-14): for each <c>alias_conflict</c> path, the name of the record or draft
+/// entry that already uses that alias, so the review can name it without reading the catalogue.
 public sealed record AreaBundlePlan(
     Guid GovernorateId, string GovernorateName, bool IsValid, AreaBundleCounts Counts, IReadOnlyList<AreaBundleAreaPlan> Areas,
-    IReadOnlyDictionary<string, string[]> Errors, string CatalogueVersion);
+    IReadOnlyDictionary<string, string[]> Errors, string CatalogueVersion, IReadOnlyDictionary<string, string> AliasOwners);
 
 /// <summary>Receipt after the bundle was written all-or-nothing.</summary>
 public sealed record AreaBundleReceipt(Guid GovernorateId, AreaBundleCounts Counts, IReadOnlyList<Guid> CreatedAreaIds);
@@ -181,6 +192,7 @@ public static class AreaBundleEndpoints
         }
 
         var errors = new Dictionary<string, string[]>();
+        var aliasOwners = new Dictionary<string, string>();
         void Error(string path, string code) => errors[path] = errors.TryGetValue(path, out var list) ? [.. list, code] : [code];
 
         var topLevel = keys.Where(k => k.ParentAreaId is null).ToList();
@@ -204,6 +216,8 @@ public static class AreaBundleEndpoints
 
             var status = "new";
             Guid? existingId = null;
+            bool? existingActive = null;
+            string? matchedName = null;
             if (areaErrors.Count == 0)
             {
                 if (!bundleTopKeys.TryAdd(nameKey, i)) areaErrors.Add("repeated_in_bundle");
@@ -212,8 +226,8 @@ public static class AreaBundleEndpoints
                     var byName = topLevel.Where(k => k.NameKey == nameKey).ToList();
                     var byAlias = topLevel.Where(k => k.AliasKeys.Contains(nameKey) && k.NameKey != nameKey).ToList();
                     if (byName.Count + byAlias.Count > 1) areaErrors.Add("ambiguous_match");
-                    else if (byAlias.Count == 1) areaErrors.Add("alias_only_match");
-                    else if (byName.Count == 1) { status = "existing"; existingId = byName[0].Id; }
+                    else if (byAlias.Count == 1) { areaErrors.Add("alias_only_match"); matchedName = byAlias[0].NameAr; }
+                    else if (byName.Count == 1) { status = "existing"; existingId = byName[0].Id; existingActive = byName[0].IsActive; }
                 }
             }
             if (status == "new" && areaErrors.Count == 0)
@@ -225,7 +239,14 @@ public static class AreaBundleEndpoints
                     if (!seen.Add(key)) Error($"{path}.aliases[{j}]", "alias_repeated");
                     else if (topLevel.Any(k => k.NameKey == key || k.AliasKeys.Contains(key))
                         || slices.Where((_, other) => other != i).Any(o => o.NameKey == key || o.AliasKeys.Contains(key)))
+                    {
                         Error($"{path}.aliases[{j}]", "alias_conflict");
+                        // Who already uses it: an existing area first, otherwise another entry of this bundle.
+                        var owner = topLevel.FirstOrDefault(k => k.NameKey == key || k.AliasKeys.Contains(key))?.NameAr
+                            ?? drafts.Select((d, other) => (d, other)).Where(x => x.other != i && (slices[x.other].NameKey == key || slices[x.other].AliasKeys.Contains(key)))
+                                .Select(x => x.d?.NameAr?.Trim()).FirstOrDefault();
+                        if (owner is not null) aliasOwners[$"{path}.aliases[{j}]"] = owner;
+                    }
                 }
             }
             if (areaErrors.Count > 0) { status = "error"; errors[path + ".nameAr"] = [.. areaErrors]; }
@@ -244,6 +265,8 @@ public static class AreaBundleEndpoints
                 var subErrors = new List<string>();
                 var subStatus = "new";
                 Guid? subExisting = null;
+                bool? subActive = null;
+                string? subMatched = null;
                 if (sub is null) subErrors.Add("entry_required");
                 else if (AreaInput.ValidateName(sub.NameAr) is { } subNameError) subErrors.Add(subNameError);
                 else if (!subKeys.Add(subKey)) subErrors.Add("repeated_in_bundle");
@@ -252,23 +275,23 @@ public static class AreaBundleEndpoints
                     var byName = existingChildren.Where(k => k.NameKey == subKey).ToList();
                     var byAlias = existingChildren.Where(k => k.AliasKeys.Contains(subKey) && k.NameKey != subKey).ToList();
                     if (byName.Count + byAlias.Count > 1) subErrors.Add("ambiguous_match");
-                    else if (byAlias.Count == 1) subErrors.Add("alias_only_match");
-                    else if (byName.Count == 1) { subStatus = "existing"; subExisting = byName[0].Id; }
+                    else if (byAlias.Count == 1) { subErrors.Add("alias_only_match"); subMatched = byAlias[0].NameAr; }
+                    else if (byName.Count == 1) { subStatus = "existing"; subExisting = byName[0].Id; subActive = byName[0].IsActive; }
                 }
                 if (subErrors.Count > 0) { subStatus = "error"; errors[subPath] = [.. subErrors]; }
                 else if (subStatus == "new" && status != "error") newSubs++;
                 else if (subStatus == "existing") reusedSubs++;
-                subs.Add(new AreaBundleSubdivisionPlan(subName, subStatus, subExisting, subErrors));
+                subs.Add(new AreaBundleSubdivisionPlan(subName, subStatus, subExisting, subErrors, subActive, subMatched));
             }
 
             if (status == "new") newAreas++;
             else if (status == "existing") reusedAreas++;
             var detailsIgnored = status == "existing" && (aliases.Length > 0 || RequestHelpers.Clean(draft?.AdminNotes) is not null);
-            areas.Add(new AreaBundleAreaPlan(name, status, existingId, detailsIgnored, areaErrors, subs));
+            areas.Add(new AreaBundleAreaPlan(name, status, existingId, detailsIgnored, areaErrors, subs, existingActive, matchedName));
         }
 
         var counts = new AreaBundleCounts(newAreas, newSubs, reusedAreas, reusedSubs, errors.Values.Sum(v => v.Length));
         var version = PlanVersion.Compute(AreaNames.VersionLines(keys));
-        return new AreaBundlePlan(governorateId, governorate, errors.Count == 0, counts, areas, errors, version);
+        return new AreaBundlePlan(governorateId, governorate, errors.Count == 0, counts, areas, errors, version, aliasOwners);
     }
 }

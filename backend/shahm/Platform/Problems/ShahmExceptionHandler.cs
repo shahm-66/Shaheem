@@ -1,3 +1,4 @@
+using Shahm.Platform.Hosting;
 using System.Net.Sockets;
 using System.Text.Json;
 using Microsoft.AspNetCore.Diagnostics;
@@ -51,13 +52,50 @@ public sealed class ShahmExceptionHandler(ILogger<ShahmExceptionHandler> logger)
         if (http.Response.HasStarted) return false;
 
         var kind = Classify(exception);
+        // Safe logging (stabilization correction 2026-12-15, F6): the route template, never the path or query (they carry
+        // order, Captain and Merchant ids); the trace id for correlation; and the exception's types, PostgreSQL code and
+        // constraint name and stack frames, never its message, which may hold key values or request data.
         if (kind == ApiProblems.InternalError)
-            logger.LogError(exception, "Unhandled failure on {Method} {Path}.", http.Request.Method, http.Request.Path.Value);
+            logger.LogError("Unhandled failure on {Method} {Route} (trace {TraceId}): {ExceptionDetail}",
+                http.Request.Method, RouteLabel(http), TraceId(http), SafeDetail(exception));
         else if (kind == ApiProblems.ServiceUnavailable)
-            logger.LogWarning("Dependency unavailable on {Method} {Path}: {ExceptionType}.", http.Request.Method, http.Request.Path.Value, exception.GetType().Name);
+            logger.LogWarning("Dependency unavailable on {Method} {Route} (trace {TraceId}): {ExceptionType}.",
+                http.Request.Method, RouteLabel(http), TraceId(http), exception.GetType().Name);
 
         await ApiProblems.WriteAsync(http, kind);
         return true;
+    }
+
+    /// <summary>
+    /// The matched endpoint's route template (<c>/api/v1/admin/orders/{orderRef}/private-offer</c>). A request that matched
+    /// no endpoint is labelled <c>(no route)</c>: its raw path is never logged.
+    /// </summary>
+    internal static string RouteLabel(HttpContext http) =>
+        // The exception middleware clears the current endpoint before handlers run; its feature keeps the original one.
+        ((http.Features.Get<IExceptionHandlerFeature>()?.Endpoint ?? http.GetEndpoint()) as RouteEndpoint)?.RoutePattern.RawText is { Length: > 0 } template
+            ? template
+            : "(no route)";
+
+    /// <summary>The W3C trace id of the request (not a personal identifier), as in the problem body's <c>traceId</c>.</summary>
+    private static string TraceId(HttpContext http) =>
+        System.Diagnostics.Activity.Current?.TraceId.ToString() ?? http.TraceIdentifier;
+
+    /// <summary>
+    /// What can be logged about an exception without its data: each exception's type (outer to inner), for a PostgreSQL
+    /// error its SQLSTATE and constraint name (schema identifiers, never row values), and the stack frames.
+    /// </summary>
+    internal static string SafeDetail(Exception exception)
+    {
+        var text = new System.Text.StringBuilder();
+        for (var current = exception; current is not null; current = current.InnerException)
+        {
+            text.Append(current.GetType().FullName);
+            if (current is PostgresException pg)
+                text.Append(" [sqlstate ").Append(pg.SqlState).Append(pg.ConstraintName is { } c ? ", constraint " + c : "").Append(']');
+            text.AppendLine();
+            if (current.StackTrace is { } frames) text.AppendLine(frames);
+        }
+        return text.ToString();
     }
 
     internal static ProblemKind Classify(Exception exception) => exception switch
@@ -70,6 +108,8 @@ public sealed class ShahmExceptionHandler(ILogger<ShahmExceptionHandler> logger)
         },
         JsonException => ApiProblems.InvalidRequest,
         DbUpdateConcurrencyException => ApiProblems.ConcurrentUpdate,
+        // The persistence backstop of the D-P65 gate: a refused write is a policy answer, never an internal error.
+        RealOrdersBlockedException => ApiProblems.OrdersNotEnabled,
         _ when FindPostgres(exception) is { } pg => ClassifyPostgres(pg),
         _ when IsUnavailable(exception) => ApiProblems.ServiceUnavailable,
         _ => ApiProblems.InternalError,
@@ -77,6 +117,8 @@ public sealed class ShahmExceptionHandler(ILogger<ShahmExceptionHandler> logger)
 
     private static ProblemKind ClassifyPostgres(PostgresException pg) => pg.SqlState switch
     {
+        // The database trigger of OrderWriteGuardR11 (D-A129): order work refused on a database not marked synthetic.
+        Shahm.Platform.Hosting.OrderWriteRules.RefusalSqlState => ApiProblems.OrdersNotEnabled,
         PostgresErrorCodes.UniqueViolation when pg.ConstraintName is { } name && KnownConstraints.TryGetValue(name, out var kind) => kind,
         PostgresErrorCodes.CheckViolation when pg.ConstraintName is { } check && KnownChecks.TryGetValue(check, out var checkKind) => checkKind,
         PostgresErrorCodes.SerializationFailure or PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.LockNotAvailable => ApiProblems.ConcurrentUpdate,

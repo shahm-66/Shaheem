@@ -14,7 +14,7 @@ Conventions: money = `bigint` fils; time = `timestamptz` (UTC, displayed in Asia
 4. [`auth.user_sessions`](#authuser_sessions) — جلسات الدخول
 5. [`auth.refresh_tokens`](#authrefresh_tokens) — توكنات التجديد
 6. [`accounts.user_profiles`](#accountsuser_profiles) — الاسم الشخصي للحساب
-7. [`reference.governorates`](#referencegovernorates) — المحافظات التي يدخلها الأدمن يدوياً
+7. [`reference.governorates`](#referencegovernorates) — المحافظات: الاثنتا عشرة مزروعة في R9 (D-A125)، ويمكن للأدمن إضافة غيرها
 8. [`reference.areas`](#referenceareas) — المناطق وتقسيماتها التفصيلية داخل المحافظة
 9. [`reference.merchant_categories`](#referencemerchant_categories) — تصنيفات المتاجر
 10. [`pricing.merchant_area_prices`](#pricingmerchant_area_prices) — أجرة توصيل مستقلة لكل تاجر ومنطقة
@@ -190,6 +190,7 @@ Conventions: money = `bigint` fils; time = `timestamptz` (UTC, displayed in Asia
 | `name_ar` | `text` | لا | اسم غير فارغ | اسم المحافظة بالعربية. |
 | `name_en` | `text` | نعم | ترجمة مرجعية عند توفرها | الاسم الإنجليزي عند إدخاله. |
 | `is_active` | `boolean` | لا | قيمة إدارة | صلاحية اختيارات جديدة دون مسح التاريخ. |
+| `sort_order` **[+R9, 2026-12-14]** | `integer` | نعم | UNIQUE `uq_governorates_sort_order`؛ CHECK `ck_governorates_sort_order_positive` (> 0) | ترتيب العرض للمحافظات الاثنتي عشرة المزروعة (1–12، D-A125)؛ تضعه الهجرة فقط. فارغ لما يضيفه الأدمن لاحقاً، فيُعرض بعدها بالاسم. |
 
 <details><summary>R2 notes</summary>
 
@@ -1232,6 +1233,20 @@ Read from the SQL generated for each migration and checked against the catalogue
   - `ck_orders_cancel_before_arrival`: arrival and cancellation are never both set;
   - `ck_orders_arrival_after_created` and `ck_orders_cancelled_after_created`.
 - R7 adds the six columns in the planned table below, exactly as planned. `ck_orders_admin_external_shape` counts characters with `char_length` (code points), and the server counts the same way.
+
+## Implemented R10 (`PickupSourceR10`) — 2026-12-15, local/test
+
+| Column | Type | Null | Keys / constraints | Meaning |
+|---|---|---|---|---|
+| `accounts.merchant_pickup_locations.source` | `text` | NO | CHECK `ck_merchant_pickups_source` (`source IN ('google_places', 'google_map_tap', 'openstreetmap', 'photon', 'manual', 'legacy_unknown')`); no default | Where the pickup coordinates came from, as declared by the Admin who set them (D-A128): `google_places` (Google Places result), `google_map_tap` (tap on a Google basemap; its classification is part of D-P65), `openstreetmap` (tap on an OpenStreetMap basemap), `photon` (Photon search result), `manual` (typed or pasted). `legacy_unknown` = stored before R10; never accepted from a client. The API refuses both Google values while D-P65 is open. The author of each declaration is the audit actor of the create or pickup event |
+
+## Implemented R9 (`GovernorateCatalogueR9`) — 2026-12-14, local/test
+
+| Column | Type | Null | Keys / constraints | Meaning |
+|---|---|---|---|---|
+| `reference.governorates.sort_order` | `integer` | YES | UNIQUE `uq_governorates_sort_order`; CHECK `ck_governorates_sort_order_positive` (`sort_order IS NULL OR sort_order > 0`) | Position of the twelve seeded governorates, 1–12 (D-A125). Set only by the migration, never by the API. NULL for a governorate an Admin adds later; lists show those after the twelve, by Arabic name |
+
+**Seed (D-A125):** the twelve governorates عمّان، إربد، الزرقاء، البلقاء، مادبا، جرش، عجلون، المفرق، الكرك، الطفيلة، معان، العقبة, active, `name_en` NULL, fixed IDs `5e3d0000-0000-4000-8000-0000000000NN` (NN = 01–0c) for new rows. An existing row with the same name (`normalize_area_name` after removing Arabic diacritics and tatweel) keeps its ID, name and status. Two matching rows, or a position held by another row, stop the migration. [Task record](../changes/2026-12-14-delivery-areas-governorates-live-integration.md).
 
 ## Implemented R8 (`CaptainNumberR8`) — 2026-12-13, local/test
 

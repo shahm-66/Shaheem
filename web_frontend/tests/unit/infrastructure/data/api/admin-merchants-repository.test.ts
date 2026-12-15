@@ -80,8 +80,11 @@ describe('admin merchants repository', () => {
     const last = () => request.mock.calls.at(-1)!;
     expect(await repo.updateProfile('m-1', { storeName: 'س', categoryCode: null, phone: '0791234567', active: false, expectedUpdatedAt: 't' }, 'k1')).toMatchObject({ ok: true });
     expect(last()[1]).toEqual({ method: 'PATCH', headers: { 'Idempotency-Key': 'k1' }, body: { storeName: 'س', categoryCode: null, phoneNumber: '0791234567', isActive: false, expectedUpdatedAt: 't' } });
-    expect(await repo.updatePickup('m-1', { areaId: 'a-1', lat: 31.9, lng: 35.9 }, 'k2')).toMatchObject({ ok: true });
-    expect(last()[1]).toMatchObject({ body: { areaId: 'a-1', latitude: 31.9, longitude: 35.9 } });
+    expect(await repo.updatePickup('m-1', { areaId: 'a-1', lat: 31.9, lng: 35.9, source: 'openstreetmap' }, 'k2')).toMatchObject({ ok: true });
+    expect(last()[1]).toMatchObject({ body: { areaId: 'a-1', latitude: 31.9, longitude: 35.9, source: 'openstreetmap' } });
+    // D-A129: the unchanged stored point is sent without a source (never a default); the server keeps its provenance.
+    expect(await repo.updatePickup('m-1', { areaId: 'a-2', lat: 31.9, lng: 35.9, source: null }, 'k2b')).toMatchObject({ ok: true });
+    expect(last()[1]).toEqual({ method: 'PATCH', headers: { 'Idempotency-Key': 'k2b' }, body: { areaId: 'a-2', latitude: 31.9, longitude: 35.9 } });
     expect(await repo.rename('m-1', 'new', 'k3')).toMatchObject({ ok: true, value: { username: 'new' } });
     expect(await repo.setLoginActive('u-1', false, 'k4')).toEqual({ ok: true, value: { active: false, revokedSessions: 2 }, replayed: false });
     expect(await repo.resetPassword('u-1', 'pass phrase', 'k5')).toEqual({ ok: true, value: { revokedSessions: 1 }, replayed: false });

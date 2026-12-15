@@ -527,6 +527,23 @@ void main() {
     const merchant = GeoPoint(latitude: 31.9470123, longitude: 35.88);
 
     test('driving URI per platform, latitude first', () {
+      // Moved from the StringApi test with its values: the links are built
+      // here since they are not SHAHM API routes.
+      const amman = GeoPoint(latitude: 31.9539, longitude: 35.9106);
+      expect(
+        PickupNavigationLauncher.googleMapsUri(
+          amman,
+          TargetPlatform.android,
+        ).toString(),
+        'google.navigation:q=31.9539000,35.9106000&mode=d',
+      );
+      expect(
+        PickupNavigationLauncher.googleMapsUri(
+          amman,
+          TargetPlatform.iOS,
+        ).toString(),
+        'comgooglemaps://?daddr=31.9539000,35.9106000&directionsmode=driving',
+      );
       expect(
         PickupNavigationLauncher.googleMapsUri(
           merchant,

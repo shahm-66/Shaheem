@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MapPin } from 'lucide-react';
 import { createGooglePlaceSearch, googleMapsConfigured } from '@/app/maps';
+import type { PickupSource } from '@/application/adminMerchants';
 import { pointKey, type PointAddressPort } from '@/application/pointAddress';
 import type { LatLng } from '@/domain/types';
 import { LocationSearchField } from '@/features/merchant/location/LocationSearchField';
@@ -22,6 +23,9 @@ import { GooglePickupMap } from './GooglePickupMap';
  *
  * The point is chosen only by a tap or a search result (no draggable marker), anywhere valid.
  * Only the coordinates are saved; the address shown here is a display aid and is never stored.
+ * Each choice also reports where it came from (`PickupSource`, D-A129): `google_places` / `google_map_tap` while the Google
+ * map and searcher are in use, otherwise `photon` / `openstreetmap`. It is decided by which provider produced the point,
+ * never by a default, and it changes nothing on screen.
  */
 export interface PointLabels {
   search: string;
@@ -56,7 +60,8 @@ export function PickupPointPicker({
   addressLookup,
 }: {
   value: LatLng | null;
-  onChange: (p: LatLng) => void;
+  /** The chosen point and the provider it came from. */
+  onChange: (p: LatLng, source: PickupSource) => void;
   /** Moves the map without choosing a point. */
   focus?: LatLng | null;
   /** Outlines the selected Area on the OpenStreetMap map (reference only). */
@@ -114,7 +119,7 @@ export function PickupPointPicker({
     setSearchName(null);
     setSearchRun((n) => n + 1);
     chosen.current = pointKey(p);
-    onChange(p);
+    onChange(p, googleActive ? 'google_map_tap' : 'openstreetmap');
     if (googleActive) address.tapped(p);
   };
 
@@ -130,7 +135,8 @@ export function PickupPointPicker({
           cancel();
           chosen.current = pointKey(p.position);
           setSearchName([p.name, p.context].filter(Boolean).join('، '));
-          onChange(p.position);
+          // The searcher that produced this result: Google Places when it was given, otherwise Photon.
+          onChange(p.position, googleSearch ? 'google_places' : 'photon');
         }}
       />
       {googleActive ? (

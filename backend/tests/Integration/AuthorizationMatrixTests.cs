@@ -56,6 +56,7 @@ public sealed class AuthorizationMatrixTests(ShahmApiFactory factory) : IClassFi
         ["POST /admin/governorates"] = ShahmRoles.Admin,
         ["PATCH /admin/governorates/{governorateId}"] = ShahmRoles.Admin,
         ["GET /admin/areas"] = ShahmRoles.Admin,
+        ["GET /admin/areas/directory"] = ShahmRoles.Admin,
         ["GET /admin/areas/{areaId}"] = ShahmRoles.Admin,
         ["POST /admin/areas"] = ShahmRoles.Admin,
         ["PATCH /admin/areas/{areaId}"] = ShahmRoles.Admin,

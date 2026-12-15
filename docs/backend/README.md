@@ -15,10 +15,12 @@ Last aligned: 2026-12-14 ([status and history corrections](../changes/2026-12-14
   - C1 private dispatch, Captain availability and location. C2 first arrival and Merchant cancellation.
   - R7 Admin external orders.
   - R8 permanent Captain number.
+  - R9 the twelve governorates (D-A125) and the live Delivery Areas page.
   - Address lookup for a tapped map point (D-A124).
   - One password policy for every role (D-P53).
 - **Not built:** pickup and delivery transitions, completion commission, public dispatch rounds, scheduled orders, outbox, realtime, background jobs, generated clients.
-- **Open:** D-P59, who pays and who receives the delivery fee on an external order; D-P65, retention of Google-derived points and addresses, which blocks real orders.
+- **Open:** D-P59, who pays and who receives the delivery fee on an external order; D-P65, retention of Google-derived points and addresses, which blocks real orders; D-P66 offer delivery, D-P67 hosting, D-P68 operational retention.
+- **Stabilization 2026-12-15:** [report](../changes/2026-12-15-stabilization-and-production-readiness.md). Plain build clean of advisories; runtime grants cover every route; readiness checks migrations and grants; local telemetry; local backup/restore verified. No hosted monitoring or backup exists.
 - **Staging:** prepared and rehearsed locally, **not deployed**. No hosted database exists.
 - **Clients:** the React portals and the Flutter app call the API when their origin is set. See the [web](../frontend/web/IMPLEMENTATION_STATUS.md) and [mobile](../frontend/mobile/INTEGRATION_AND_STATUS.md) status pages.
 - **The R4.1 package** in `backend/shahm/docs/` is a dated design. Its [implementation update](../../backend/shahm/docs/2026-12-13-IMPLEMENTATION_UPDATE.md) says what has since been built.
@@ -36,10 +38,11 @@ Each document below marks every statement as **approved rule**, **proposed desig
 | What exists now | [`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md), and the project status [`../project/STATUS.md`](../project/STATUS.md) |
 | Implemented API | [`API_CONTRACTS.md`](API_CONTRACTS.md#implemented--authentication-and-admin-accounts-r1) (R1) and [R2](API_CONTRACTS.md#implemented--catalogue-merchants-pricing-and-captain-administration-r2). At runtime: `/openapi/v1.json` in Development, Testing and Staging; Swagger UI `/swagger` in Development and Testing |
 | Who may call each route | [`AUTHORIZATION_MATRIX.md`](AUTHORIZATION_MATRIX.md), checked by `AuthorizationMatrixTests` |
-| Implemented database | [`../database/SCHEMA.md`](../database/SCHEMA.md), [`../database/EVOLUTION.md`](../database/EVOLUTION.md) and the current physical diagram, [R8, 32 tables](../database/erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-13_R8-captain-number.drawio). Earlier diagrams are kept in [`../database/erd/`](../database/erd/README.md) |
+| Implemented database | [`../database/SCHEMA.md`](../database/SCHEMA.md), [`../database/EVOLUTION.md`](../database/EVOLUTION.md) and the current physical diagram, [R9, 32 tables](../database/erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-14_R9-governorates.drawio). Earlier diagrams are kept in [`../database/erd/`](../database/erd/README.md) |
 | Run it locally | [`LOCAL_DEVELOPMENT.md`](LOCAL_DEVELOPMENT.md) |
 | Shared Staging (prepared) | [`STAGING_RENDER.md`](STAGING_RENDER.md) |
-| Editable backend diagrams | [ERD and Class Diagram](diagrams/README.md): implemented R1–R8 and Slice C views, the R4.1 target, and dated design pages |
+| Health, telemetry, connection budget, rate limits, Maps costs, benchmarks | [`OPERATIONS.md`](OPERATIONS.md) (2026-12-15) |
+| Editable backend diagrams | [ERD and Class Diagram](diagrams/README.md): implemented R1–R8 and Slice C views (R9 in the database ERD), the R4.1 target, and dated design pages |
 | Planned work: design baseline | R4.1 package [`backend/shahm/docs/00_START_HERE.md`](../../backend/shahm/docs/00_START_HERE.md): [ERD](../../backend/shahm/docs/01_ERD_R4_1.md), [class diagram](../../backend/shahm/docs/02_CLASS_DIAGRAM_R4_1.md), [API catalog (80 proposed operations)](../../backend/shahm/docs/reference/API_CATALOG.md), [decision queue](../../backend/shahm/docs/05_DECISIONS_AND_REVIEWS.md), [readiness](../../backend/shahm/docs/06_IMPLEMENTATION_READINESS.md) |
 | Architecture, scaling and cost research | [`backend/shahm/docs/04_ARCHITECTURE_RESEARCH_AND_OPERATIONS.md`](../../backend/shahm/docs/04_ARCHITECTURE_RESEARCH_AND_OPERATIONS.md), [`07_STUDIES_AND_SOURCES.md`](../../backend/shahm/docs/07_STUDIES_AND_SOURCES.md) (dated 2026-12-02/03; prices and capacities are assumptions) |
 | Proposed database design (R3 repository ERD) | [`../database/README.md`](../database/README.md), [`../database/erd/`](../database/erd/README.md) |

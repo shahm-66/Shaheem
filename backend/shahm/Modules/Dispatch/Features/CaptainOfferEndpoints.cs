@@ -38,9 +38,11 @@ public static class CaptainOfferEndpoints
             .WithProblems(ApiProblems.AuthenticationRequired, ApiProblems.InvalidSession, ApiProblems.Forbidden, ApiProblems.ServiceUnavailable);
         captain.MapPost("/offers/{offerId}/accept", AcceptAsync).WithTags("Captain").WithName("AcceptOffer")
             .WithSummary("Accept an own open offer; returns the active order").Produces<CaptainOrderDto>()
-            .WithProblems(ApiProblems.InvalidIdempotencyKey, ApiProblems.AuthenticationRequired, ApiProblems.InvalidSession, ApiProblems.Forbidden,
+            .WithProblems(ApiProblems.OrdersNotEnabled, ApiProblems.InvalidIdempotencyKey, ApiProblems.AuthenticationRequired, ApiProblems.InvalidSession, ApiProblems.Forbidden,
                 ApiProblems.NotFound, ApiProblems.OfferUnavailable, ApiProblems.CaptainNotEligible, ApiProblems.IdempotencyConflict,
-                ApiProblems.ConcurrentUpdate, ApiProblems.ServiceUnavailable);
+                ApiProblems.ConcurrentUpdate, ApiProblems.ServiceUnavailable)
+            // D-P65: refused outside the local synthetic environments (RealOrderGate).
+            .RequireRealOrderGate();
         captain.MapGet("/orders/active", ActiveAsync).WithTags("Captain").WithName("GetActiveOrder")
             .WithSummary("The signed-in Captain's live assignment; 204 when there is none")
             .Produces<CaptainOrderDto>().Produces(StatusCodes.Status204NoContent)
@@ -107,8 +109,8 @@ public static class CaptainOfferEndpoints
                 resourceType: "order", resourceId: order.Id.ToString("D"),
                 changes: new { orderNumber = OrderReferences.Format(order.OrderNumber), offerId = offer.Id, assignmentId = assignment.Id });
             await db.SaveChangesAsync(ct);
-            return CaptainOrderEndpoints.CaptainCommandSuccess(order);
-        }, (stored, ct) => CaptainOrderEndpoints.CaptainReplayBodyAsync(db, orderId.Value, actor.UserId, stored, ct));
+            return CaptainOrderViews.CaptainCommandSuccess(order);
+        }, (stored, ct) => CaptainOrderViews.CaptainReplayBodyAsync(db, orderId.Value, actor.UserId, stored, ct));
     }
 
     private static async Task<IResult> ActiveAsync(HttpContext http, ShahmDbContext db, CancellationToken ct)
@@ -118,6 +120,6 @@ public static class CaptainOfferEndpoints
                            join o in db.Set<Order>().AsNoTracking() on a.OrderId equals o.Id
                            where a.CaptainUserId == captainId && a.EndedAt == null
                            select o).SingleOrDefaultAsync(ct);
-        return order is null ? TypedResults.NoContent() : TypedResults.Ok(CaptainOrderEndpoints.ToCaptainDto(order));
+        return order is null ? TypedResults.NoContent() : TypedResults.Ok(CaptainOrderViews.ToCaptainDto(order));
     }
 }

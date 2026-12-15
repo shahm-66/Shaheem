@@ -8,7 +8,7 @@ using Shahm.Platform.Persistence;
 namespace Shahm.IntegrationTests;
 
 /// <summary>
-/// Migration safety for R2 to R8: upgrades from R1, R2, R3, R4, R5, R6, C1, C2 and R7 databases with existing rows, the
+/// Migration safety for R2 to R10: upgrades from R1, R2, R3, R4, R5, R6, C1, C2, R7, R8 and R9 databases with existing rows, the
 /// reviewed idempotent SQL files matching the migrations, and the named constraints.
 /// </summary>
 public sealed class MigrationTests : IAsyncLifetime
@@ -23,6 +23,9 @@ public sealed class MigrationTests : IAsyncLifetime
     private const string C2 = "20261211230538_OrderArrivalCancellationC2";
     private const string R7 = "20261211232742_OrdersAdminExternalR7";
     private const string R8 = "20261213111421_CaptainNumberR8";
+    private const string R9 = "20261214145315_GovernorateCatalogueR9";
+    private const string R10 = "20261215123811_PickupSourceR10";
+    private const string R11 = "20261215144258_OrderWriteGuardR11";
 
     // The database is created but not migrated by the factory: each test drives the migrator itself.
     private readonly ShahmApiFactory _factory = new();
@@ -33,6 +36,7 @@ public sealed class MigrationTests : IAsyncLifetime
         // Start every test from an empty schema by rolling the factory's full migration back to nothing.
         using var scope = _factory.Services.CreateScope();
         await scope.ServiceProvider.GetRequiredService<ShahmDbContext>().GetService<IMigrator>().MigrateAsync("0");
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
     }
 
     public ValueTask DisposeAsync() => _factory.DisposeAsync();
@@ -44,6 +48,7 @@ public sealed class MigrationTests : IAsyncLifetime
         var db = scope.ServiceProvider.GetRequiredService<ShahmDbContext>();
         var migrator = db.GetService<IMigrator>();
         await migrator.MigrateAsync(R1);
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
         Assert.Equal([R1], await db.Database.GetAppliedMigrationsAsync());
 
         // R1-shaped fixture rows written with plain SQL, as an existing deployment would hold them.
@@ -62,6 +67,8 @@ public sealed class MigrationTests : IAsyncLifetime
             """);
 
         await migrator.MigrateAsync(R2);
+
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
         Assert.Equal([R1, R2], await db.Database.GetAppliedMigrationsAsync());
         Assert.Equal(4.25m, await db.Database.SqlQuery<decimal>($"SELECT admin_rating AS \"Value\" FROM accounts.captains WHERE user_id = {captain}").SingleAsync());
         Assert.Equal(1, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM auth.username_reservations WHERE user_id = {captain}").SingleAsync());
@@ -97,10 +104,13 @@ public sealed class MigrationTests : IAsyncLifetime
         var db = scope.ServiceProvider.GetRequiredService<ShahmDbContext>();
         var migrator = db.GetService<IMigrator>();
         await migrator.MigrateAsync();
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
         await migrator.MigrateAsync(R1);
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
         Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM pg_namespace WHERE nspname IN ('reference', 'pricing') AND EXISTS (SELECT 1 FROM pg_class WHERE relnamespace = pg_namespace.oid)").SingleAsync());
         Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM pg_proc WHERE proname IN ('normalize_area_name', 'areas_enforce_single_level')").SingleAsync());
         await migrator.MigrateAsync();
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
         Assert.Empty(await db.Database.GetPendingMigrationsAsync());
     }
 
@@ -127,6 +137,12 @@ public sealed class MigrationTests : IAsyncLifetime
         Assert.Equal(Normalize(r7), Normalize(ReadSql("OrdersAdminExternalR7.idempotent.sql")));
         var r8 = migrator.GenerateScript(R7, R8, MigrationsSqlGenerationOptions.Idempotent);
         Assert.Equal(Normalize(r8), Normalize(ReadSql("CaptainNumberR8.idempotent.sql")));
+        var r9 = migrator.GenerateScript(R8, R9, MigrationsSqlGenerationOptions.Idempotent);
+        Assert.Equal(Normalize(r9), Normalize(ReadSql("GovernorateCatalogueR9.idempotent.sql")));
+        var r10 = migrator.GenerateScript(R9, R10, MigrationsSqlGenerationOptions.Idempotent);
+        Assert.Equal(Normalize(r10), Normalize(ReadSql("PickupSourceR10.idempotent.sql")));
+        var r11 = migrator.GenerateScript(R10, R11, MigrationsSqlGenerationOptions.Idempotent);
+        Assert.Equal(Normalize(r11), Normalize(ReadSql("OrderWriteGuardR11.idempotent.sql")));
         // The committed R1 file carries one extra trailing newline from its original save; content is otherwise identical.
         Assert.Equal(Normalize(r1), Normalize(ReadSql("AuthIdentityR1.idempotent.sql")));
         Assert.Equal(Normalize(r2), Normalize(ReadSql("CatalogueMerchantsPricingR2.idempotent.sql")));
@@ -139,6 +155,7 @@ public sealed class MigrationTests : IAsyncLifetime
         var db = scope.ServiceProvider.GetRequiredService<ShahmDbContext>();
         var migrator = db.GetService<IMigrator>();
         await migrator.MigrateAsync(R2);
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
 
         // Representative R2 rows written with plain SQL: an active Captain (profile, rating, wallet with a
         // balance, availability), an Admin and a Merchant, each with their single role.
@@ -169,7 +186,9 @@ public sealed class MigrationTests : IAsyncLifetime
             """);
 
         await migrator.MigrateAsync();
-        Assert.Equal([R1, R2, R3, R4, R5, R6, C1, C2, R7, R8], await db.Database.GetAppliedMigrationsAsync());
+
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
+        Assert.Equal([R1, R2, R3, R4, R5, R6, C1, C2, R7, R8, R9, R10, R11], await db.Database.GetAppliedMigrationsAsync());
         Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM accounts.captain_registration_requests").SingleAsync());
         Assert.Equal(1500L, await db.Database.SqlQuery<long>($"SELECT balance_fils AS \"Value\" FROM finance.wallets WHERE captain_user_id = {captain}").SingleAsync());
 
@@ -200,9 +219,11 @@ public sealed class MigrationTests : IAsyncLifetime
 
         // Down to R2 removes only the new table and keeps every R2 row.
         await migrator.MigrateAsync(R2);
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
         Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM pg_tables WHERE tablename = 'captain_registration_requests'").SingleAsync());
         Assert.Equal(3, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM auth.users").SingleAsync());
         await migrator.MigrateAsync();
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
     }
 
     [Fact]
@@ -212,6 +233,7 @@ public sealed class MigrationTests : IAsyncLifetime
         var db = scope.ServiceProvider.GetRequiredService<ShahmDbContext>();
         var migrator = db.GetService<IMigrator>();
         await migrator.MigrateAsync(R3);
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
 
         // Three R3 accounts inserted out of creation order: numbering must follow created_at, then id.
         var hash = new Microsoft.AspNetCore.Identity.PasswordHasher<Shahm.Modules.Identity.Domain.ShahmUser>().HashPassword(null!, ApiClient.StrongPassword);
@@ -229,6 +251,8 @@ public sealed class MigrationTests : IAsyncLifetime
         }
 
         await migrator.MigrateAsync(R4);
+
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
         Assert.Equal([R1, R2, R3, R4], await db.Database.GetAppliedMigrationsAsync());
         async Task<long> NumberOf(Guid id) => await db.Database.SqlQuery<long>($"SELECT user_number AS \"Value\" FROM auth.users WHERE id = {id}").SingleAsync();
         Assert.Equal(1001L, await NumberOf(oldest));
@@ -253,10 +277,12 @@ public sealed class MigrationTests : IAsyncLifetime
 
         // Down to R3 removes the order tables, sequences and the user number, and keeps every account.
         await migrator.MigrateAsync(R3);
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
         Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM information_schema.columns WHERE table_schema = 'auth' AND column_name = 'user_number'").SingleAsync());
         Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM pg_tables WHERE schemaname = 'orders'").SingleAsync());
         Assert.Equal(4, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM auth.users").SingleAsync());
         await migrator.MigrateAsync();
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
     }
 
     [Fact]
@@ -266,6 +292,7 @@ public sealed class MigrationTests : IAsyncLifetime
         var db = scope.ServiceProvider.GetRequiredService<ShahmDbContext>();
         var migrator = db.GetService<IMigrator>();
         await migrator.MigrateAsync(R4);
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
 
         // R4 wallets holding a positive, a zero and a negative balance (D-A109 keeps them exactly; no backfill).
         var hash = new Microsoft.AspNetCore.Identity.PasswordHasher<Shahm.Modules.Identity.Domain.ShahmUser>().HashPassword(null!, ApiClient.StrongPassword);
@@ -284,6 +311,8 @@ public sealed class MigrationTests : IAsyncLifetime
         }
 
         await migrator.MigrateAsync(R5);
+
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
         Assert.Equal([R1, R2, R3, R4, R5], await db.Database.GetAppliedMigrationsAsync());
         foreach (var (id, balance) in balances)
             Assert.Equal(balance, await db.Database.SqlQuery<long>($"SELECT balance_fils AS \"Value\" FROM finance.wallets WHERE captain_user_id = {id}").SingleAsync());
@@ -305,10 +334,12 @@ public sealed class MigrationTests : IAsyncLifetime
 
         // Down to R4 drops only the ledger tables and keeps every balance.
         await migrator.MigrateAsync(R4);
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
         Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM pg_tables WHERE schemaname = 'finance' AND tablename IN ('wallet_entries', 'wallet_recharges')").SingleAsync());
         foreach (var (id, balance) in balances)
             Assert.Equal(balance, await db.Database.SqlQuery<long>($"SELECT balance_fils AS \"Value\" FROM finance.wallets WHERE captain_user_id = {id}").SingleAsync());
         await migrator.MigrateAsync();
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
     }
 
     /// <summary>
@@ -322,6 +353,7 @@ public sealed class MigrationTests : IAsyncLifetime
         var db = scope.ServiceProvider.GetRequiredService<ShahmDbContext>();
         var migrator = db.GetService<IMigrator>();
         await migrator.MigrateAsync(R5);
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
 
         // One Captain with a wallet, one confirming Admin, and two R5 recharges that each carry a method.
         var hash = new Microsoft.AspNetCore.Identity.PasswordHasher<Shahm.Modules.Identity.Domain.ShahmUser>().HashPassword(null!, ApiClient.StrongPassword);
@@ -343,6 +375,8 @@ public sealed class MigrationTests : IAsyncLifetime
             await InsertRecharge(db, id, wallet, method, admin, now);
 
         await migrator.MigrateAsync(R6);
+
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
         Assert.Equal([R1, R2, R3, R4, R5, R6], await db.Database.GetAppliedMigrationsAsync());
         foreach (var (id, method) in methods)
             Assert.Equal(method, await db.Database.SqlQuery<string>($"SELECT transfer_method AS \"Value\" FROM finance.wallet_recharges WHERE id = {id}").SingleAsync());
@@ -357,11 +391,13 @@ public sealed class MigrationTests : IAsyncLifetime
 
         // Down to R5 is refused while a NULL row exists (the migration runs in one transaction, so R6 stays applied).
         await Assert.ThrowsAsync<Npgsql.PostgresException>(() => migrator.MigrateAsync(R5));
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
         Assert.Equal([R1, R2, R3, R4, R5, R6], await db.Database.GetAppliedMigrationsAsync());
 
         // With no NULL row left, down to R5 restores NOT NULL and keeps the existing methods.
         await db.Database.ExecuteSqlAsync($"DELETE FROM finance.wallet_recharges WHERE id = {withoutMethod}");
         await migrator.MigrateAsync(R5);
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
         Assert.Equal([R1, R2, R3, R4, R5], await db.Database.GetAppliedMigrationsAsync());
         Assert.Equal("NO", await TransferMethodNullable(db));
         foreach (var (id, method) in methods)
@@ -369,6 +405,7 @@ public sealed class MigrationTests : IAsyncLifetime
         var notNull = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => InsertRecharge(db, Guid.NewGuid(), wallet, null, admin, now));
         Assert.Equal("23502", notNull.SqlState);
         await migrator.MigrateAsync();
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
     }
 
     /// <summary>
@@ -383,6 +420,7 @@ public sealed class MigrationTests : IAsyncLifetime
         var db = scope.ServiceProvider.GetRequiredService<ShahmDbContext>();
         var migrator = db.GetService<IMigrator>();
         await migrator.MigrateAsync();
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
 
         // An order created through the API at the latest version, then the database is taken back to R6.
         var (admin, orderId) = await CreateOrderAsync();
@@ -391,12 +429,16 @@ public sealed class MigrationTests : IAsyncLifetime
         var captainId = captain.Body.GetProperty("userId").GetGuid();
 
         await migrator.MigrateAsync(R6);
+
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
         Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM pg_tables WHERE schemaname = 'dispatch' OR (schemaname, tablename) IN (('orders', 'order_events'), ('tracking', 'captain_latest_locations'))").SingleAsync());
         var assignedAt = new DateTimeOffset(2026, 12, 6, 10, 0, 0, TimeSpan.Zero);
         var legacy = Guid.NewGuid();
         await db.Database.ExecuteSqlAsync($"INSERT INTO orders.order_assignments (id, order_id, captain_user_id, assigned_at) VALUES ({legacy}, {orderId}, {captainId}, {assignedAt})");
 
         await migrator.MigrateAsync(C1);
+
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
         Assert.Equal([R1, R2, R3, R4, R5, R6, C1], await db.Database.GetAppliedMigrationsAsync());
         var kept = await db.Database.SqlQuery<int>($"""
             SELECT count(*)::int AS "Value" FROM orders.order_assignments
@@ -421,11 +463,13 @@ public sealed class MigrationTests : IAsyncLifetime
 
         // Down to R6 removes only the C1 objects; the order and the assignment stay.
         await migrator.MigrateAsync(R6);
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
         Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM pg_tables WHERE schemaname = 'dispatch' OR (schemaname, tablename) IN (('orders', 'order_events'), ('tracking', 'captain_latest_locations'))").SingleAsync());
         Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM information_schema.columns WHERE table_schema = 'orders' AND table_name = 'order_assignments' AND column_name = 'offer_id'").SingleAsync());
         Assert.Equal(1, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM orders.order_assignments WHERE id = {legacy}").SingleAsync());
         await db.Database.ExecuteSqlAsync($"UPDATE orders.order_assignments SET ended_at = assigned_at WHERE id = {legacy}");
         await migrator.MigrateAsync();
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
     }
 
     /// <summary>A Merchant order created through the API at the latest version; returns the Admin session and the order id.</summary>
@@ -457,14 +501,19 @@ public sealed class MigrationTests : IAsyncLifetime
         var db = scope.ServiceProvider.GetRequiredService<ShahmDbContext>();
         var migrator = db.GetService<IMigrator>();
         await migrator.MigrateAsync();
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
         var (_, orderId) = await CreateOrderAsync();
 
         await migrator.MigrateAsync(C1);
+
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
         Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM information_schema.columns WHERE table_schema = 'orders' AND table_name = 'orders' AND column_name IN ('pickup_arrived_at', 'cancelled_at')").SingleAsync());
         var updatedAt = new DateTimeOffset(2026, 12, 11, 9, 30, 0, TimeSpan.Zero);
         await db.Database.ExecuteSqlAsync($"UPDATE orders.orders SET status = 'cancelled', updated_at = {updatedAt} WHERE id = {orderId}");
 
         await migrator.MigrateAsync(C2);
+
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
         Assert.Equal([R1, R2, R3, R4, R5, R6, C1, C2], await db.Database.GetAppliedMigrationsAsync());
         Assert.Equal(updatedAt, await db.Database.SqlQuery<DateTimeOffset>($"SELECT cancelled_at AS \"Value\" FROM orders.orders WHERE id = {orderId}").SingleAsync());
         var names = await db.Database.SqlQuery<string>($"SELECT conname AS \"Value\" FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace WHERE n.nspname = 'orders'").ToListAsync();
@@ -479,10 +528,13 @@ public sealed class MigrationTests : IAsyncLifetime
         // With C2 history, down to C1 refuses instead of deleting it; without it, down succeeds.
         await db.Database.ExecuteSqlAsync($"INSERT INTO orders.order_events (id, order_id, event_type, occurred_at) VALUES ({Guid.NewGuid()}, {orderId}, 'order_cancelled', {updatedAt})");
         await Assert.ThrowsAsync<Npgsql.PostgresException>(() => migrator.MigrateAsync(C1));
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
         await db.Database.ExecuteSqlAsync($"DELETE FROM orders.order_events WHERE order_id = {orderId} AND event_type = 'order_cancelled'");
         await migrator.MigrateAsync(C1);
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
         Assert.Equal("cancelled", await db.Database.SqlQuery<string>($"SELECT status AS \"Value\" FROM orders.orders WHERE id = {orderId}").SingleAsync());
         await migrator.MigrateAsync();
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
     }
 
     /// <summary>
@@ -496,11 +548,15 @@ public sealed class MigrationTests : IAsyncLifetime
         var db = scope.ServiceProvider.GetRequiredService<ShahmDbContext>();
         var migrator = db.GetService<IMigrator>();
         await migrator.MigrateAsync();
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
         var (_, orderId) = await CreateOrderAsync();
 
         await migrator.MigrateAsync(C2);
+
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
         Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM information_schema.columns WHERE table_schema = 'orders' AND table_name = 'orders' AND column_name = 'origin'").SingleAsync());
         await migrator.MigrateAsync(R7);
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
         Assert.Equal([R1, R2, R3, R4, R5, R6, C1, C2, R7], await db.Database.GetAppliedMigrationsAsync());
         Assert.Equal("merchant_portal", await db.Database.SqlQuery<string>($"SELECT origin AS \"Value\" FROM orders.orders WHERE id = {orderId}").SingleAsync());
         Assert.Equal(1, await db.Database.SqlQuery<int>($"""
@@ -538,12 +594,15 @@ public sealed class MigrationTests : IAsyncLifetime
 
         // With an external order, down to C2 refuses instead of dropping its destination; without one, down succeeds.
         await Assert.ThrowsAsync<Npgsql.PostgresException>(() => migrator.MigrateAsync(C2));
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
         await db.Database.ExecuteSqlAsync($"""
             UPDATE orders.orders SET origin = 'merchant_portal', destination_point = NULL, destination_address_text = NULL,
               destination_building_details = NULL, zone_review_confirmed_at = NULL WHERE id = {orderId}
             """);
         await migrator.MigrateAsync(C2);
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
         await migrator.MigrateAsync();
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
     }
 
     /// <summary>
@@ -558,6 +617,7 @@ public sealed class MigrationTests : IAsyncLifetime
         var db = scope.ServiceProvider.GetRequiredService<ShahmDbContext>();
         var migrator = db.GetService<IMigrator>();
         await migrator.MigrateAsync(R7);
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
 
         var t0 = new DateTimeOffset(2026, 12, 1, 8, 0, 0, TimeSpan.Zero);
         var admin = Guid.Parse("00000000-0000-4000-8000-0000000000ff");
@@ -622,10 +682,137 @@ public sealed class MigrationTests : IAsyncLifetime
 
         // Down keeps the Captains; up again issues the same numbers to the same people.
         await migrator.MigrateAsync(R7);
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
         Assert.Equal(5, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM accounts.captains").SingleAsync());
         Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM pg_sequences WHERE sequencename = 'captain_number_seq'").SingleAsync());
         await migrator.MigrateAsync();
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
         Assert.Equal(new long[] { 1, 2, 3, 4 }, await NumbersAsync());
+    }
+
+    /// <summary>The twelve governorates of D-A125 in the product's order, as the R9 seed defines them.</summary>
+    private static readonly string[] SeededNames =
+        ["عمّان", "إربد", "الزرقاء", "البلقاء", "مادبا", "جرش", "عجلون", "المفرق", "الكرك", "الطفيلة", "معان", "العقبة"];
+
+    /// <summary>Runs one reviewed SQL file as a raw command (EF would read the script's braces as parameters).</summary>
+    private static async Task RunSqlFileAsync(ShahmDbContext db, string file)
+    {
+        await db.Database.OpenConnectionAsync();
+        await using var command = db.Database.GetDbConnection().CreateCommand();
+        command.CommandText = ReadSql(file).TrimStart('\uFEFF');
+        await command.ExecuteNonQueryAsync();
+    }
+
+    /// <summary>Governorates as (sort order, id, Arabic name), seeded first in order, then the others by name.</summary>
+    private static async Task<List<(int? Sort, Guid Id, string Name)>> GovernoratesAsync(ShahmDbContext db)
+    {
+        var rows = await db.Database.SqlQuery<GovernorateRow>(
+            $"SELECT sort_order AS \"Sort\", id AS \"Id\", name_ar AS \"Name\" FROM reference.governorates ORDER BY sort_order NULLS LAST, name_ar").ToListAsync();
+        return [.. rows.Select(r => (r.Sort, r.Id, r.Name))];
+    }
+
+    private sealed record GovernorateRow(int? Sort, Guid Id, string Name);
+
+    /// <summary>
+    /// A fresh database (D-A125): the full migration chain seeds exactly the twelve governorates, active, in the
+    /// product's order, with the fixed IDs of <c>GovernorateSeed</c> and no English name.
+    /// </summary>
+    [Fact]
+    public async Task Fresh_database_seeds_the_twelve_governorates_in_order_with_fixed_ids()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShahmDbContext>();
+        await db.GetService<IMigrator>().MigrateAsync();
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
+        Assert.Equal([R9, R10, R11], (await db.Database.GetAppliedMigrationsAsync()).TakeLast(3)); // R10 and R11 follow R9
+
+        var rows = await GovernoratesAsync(db);
+        Assert.Equal(SeededNames, rows.Select(r => r.Name));
+        Assert.Equal(Enumerable.Range(1, 12).Select(i => (int?)i), rows.Select(r => r.Sort));
+        Assert.Equal(Shahm.Modules.Catalogue.Infrastructure.GovernorateSeed.Governorates.Select(g => g.Id), rows.Select(r => r.Id));
+        Assert.Equal(12, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM reference.governorates WHERE is_active AND name_en IS NULL").SingleAsync());
+        Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM reference.areas").SingleAsync());
+    }
+
+    /// <summary>
+    /// R8 → R9 with existing data: a governorate typed by an Admin as «عمان» (no shadda) is the seeded «عمّان»; it keeps
+    /// its ID, spelling, status and areas and only gets position 1. A governorate with another name is left unordered.
+    /// The other eleven are inserted. The reviewed SQL file runs twice and the second run changes nothing. The new
+    /// constraints hold; Down keeps every row; Up again restores the same positions.
+    /// </summary>
+    [Fact]
+    public async Task Upgrade_from_R8_reconciles_existing_governorates_and_seeds_the_rest()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShahmDbContext>();
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync(R8);
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
+
+        var now = DateTimeOffset.UtcNow;
+        var amman = Guid.Parse("00000000-0000-4000-8000-00000000a001");
+        var other = Guid.Parse("00000000-0000-4000-8000-00000000a002");
+        var area = Guid.Parse("00000000-0000-4000-8000-00000000a003");
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO reference.governorates (id, name_ar, name_en, is_active, created_at, updated_at)
+            VALUES ({amman}, 'عمان', 'Amman (typed)', false, {now}, {now}), ({other}, 'محافظة تجريبية', NULL, true, {now}, {now})
+            """);
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO reference.areas (id, governorate_id, parent_area_id, name_ar, is_active, created_at, updated_at)
+            VALUES ({area}, {amman}, NULL, 'خلدا', true, {now}, {now})
+            """);
+
+        await RunSqlFileAsync(db, "GovernorateCatalogueR9.idempotent.sql");
+        Assert.Equal(R9, (await db.Database.GetAppliedMigrationsAsync()).Last());
+        var first = await GovernoratesAsync(db);
+        await RunSqlFileAsync(db, "GovernorateCatalogueR9.idempotent.sql");
+        Assert.Equal(first, await GovernoratesAsync(db));
+
+        Assert.Equal(13, first.Count);
+        Assert.Equal((1, amman, "عمان"), (first[0].Sort!.Value, first[0].Id, first[0].Name));
+        Assert.Equal(SeededNames.Skip(1), first.Skip(1).Take(11).Select(r => r.Name));
+        Assert.Equal((null, other), (first[12].Sort, first[12].Id));
+        Assert.Equal("Amman (typed)", await db.Database.SqlQuery<string>($"SELECT name_en AS \"Value\" FROM reference.governorates WHERE id = {amman}").SingleAsync());
+        Assert.False(await db.Database.SqlQuery<bool>($"SELECT is_active AS \"Value\" FROM reference.governorates WHERE id = {amman}").SingleAsync());
+        Assert.Equal(amman, await db.Database.SqlQuery<Guid>($"SELECT governorate_id AS \"Value\" FROM reference.areas WHERE id = {area}").SingleAsync());
+
+        async Task RejectedAsync(string state, FormattableString sql) =>
+            Assert.Equal(state, (await Assert.ThrowsAsync<Npgsql.PostgresException>(() => db.Database.ExecuteSqlAsync(sql))).SqlState);
+        await RejectedAsync("23505", $"UPDATE reference.governorates SET sort_order = 2 WHERE id = {other}");
+        await RejectedAsync("23514", $"UPDATE reference.governorates SET sort_order = 0 WHERE id = {other}");
+
+        // Down keeps every governorate and area; Up again gives the same positions to the same rows.
+        await migrator.MigrateAsync(R8);
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
+        Assert.Equal(13, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM reference.governorates").SingleAsync());
+        Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM information_schema.columns WHERE table_schema = 'reference' AND table_name = 'governorates' AND column_name = 'sort_order'").SingleAsync());
+        await migrator.MigrateAsync();
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
+        Assert.Equal(first, await GovernoratesAsync(db));
+    }
+
+    /// <summary>
+    /// Two existing governorates that both match one seeded name («إربد» and «اربد») stop R9 with a named error, and
+    /// the transaction leaves the database at R8 with both rows untouched: nothing is merged or deleted.
+    /// </summary>
+    [Fact]
+    public async Task Upgrade_from_R8_stops_when_two_governorates_match_one_seeded_name()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShahmDbContext>();
+        await db.GetService<IMigrator>().MigrateAsync(R8);
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
+        var now = DateTimeOffset.UtcNow;
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO reference.governorates (id, name_ar, is_active, created_at, updated_at)
+            VALUES ({Guid.NewGuid()}, 'إربد', true, {now}, {now}), ({Guid.NewGuid()}, 'اربد', true, {now}, {now})
+            """);
+
+        var error = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => RunSqlFileAsync(db, "GovernorateCatalogueR9.idempotent.sql"));
+        Assert.Contains("governorate_seed_conflict", error.MessageText);
+        await db.Database.ExecuteSqlRawAsync("ROLLBACK");
+        Assert.Equal(R8, (await db.Database.GetAppliedMigrationsAsync()).Last());
+        Assert.Equal(2, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM reference.governorates").SingleAsync());
     }
 
     /// <summary>
@@ -638,6 +825,7 @@ public sealed class MigrationTests : IAsyncLifetime
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ShahmDbContext>();
         await db.GetService<IMigrator>().MigrateAsync();
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
         var role = "rt_" + Guid.NewGuid().ToString("N")[..12];
         // The psql file without its client commands (lines starting with a backslash) and its variables.
         var grants = string.Join('\n', File.ReadAllLines(Path.Combine(BackendRoot(), "deploy", "staging", "runtime-grants.sql")).Where(l => !l.StartsWith('\\')))
@@ -683,6 +871,54 @@ public sealed class MigrationTests : IAsyncLifetime
             INSERT INTO finance.wallet_recharges (id, wallet_id, amount_fils, transfer_method, external_reference, confirmed_by_user_id, confirmed_at)
             VALUES ({id}, {wallet}, 1000, {method}, NULL, {admin}, {at})
             """);
+
+    /// <summary>
+    /// R10 (D-A128): an existing pickup point becomes <c>legacy_unknown</c> (its source was never recorded); afterwards the
+    /// column has no default, so a write that states no source fails, and only the known categories can be stored.
+    /// </summary>
+    [Fact]
+    public async Task Upgrade_to_R10_marks_existing_pickups_legacy_unknown_and_requires_a_known_source_afterwards()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShahmDbContext>();
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync(R9);
+        await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
+
+        var (admin, merchantUser, merchant, gov, area, pickup) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var now = DateTimeOffset.UtcNow;
+        foreach (var (id, name) in new[] { (admin, "r9_admin"), (merchantUser, "r9_merchant") })
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO auth.users (id, username, normalized_username, password_hash, lockout_enabled, access_failed_count, is_active, created_at, updated_at)
+                VALUES ({id}, {name}, {name}, 'x', true, 0, true, {now}, {now})
+                """);
+        await db.Database.ExecuteSqlAsync($"INSERT INTO reference.governorates (id, name_ar, name_en, is_active, created_at, updated_at) VALUES ({gov}, 'محافظة R9', 'R9', true, {now}, {now})");
+        await db.Database.ExecuteSqlAsync($"INSERT INTO reference.areas (id, governorate_id, name_ar, is_active, created_at, updated_at) VALUES ({area}, {gov}, 'منطقة R9', true, {now}, {now})");
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO accounts.merchants (id, user_id, store_name, category_code, store_phone_number, is_active, created_at, updated_at, created_by_user_id)
+            VALUES ({merchant}, {merchantUser}, 'متجر R9', 'restaurant', '0790000000', true, {now}, {now}, {admin})
+            """);
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO accounts.merchant_pickup_locations (id, merchant_id, area_id, pickup_point, is_active, created_at, updated_at, updated_by_user_id)
+            VALUES ({pickup}, {merchant}, {area}, 'SRID=4326;POINT(35.9 31.95)'::geography, true, {now}, {now}, {admin})
+            """);
+
+        await migrator.MigrateAsync(R10);
+        await _factory.ReapplyRuntimeGrantsAsync();
+        Assert.Equal("legacy_unknown", await db.Database.SqlQuery<string>($"SELECT source AS \"Value\" FROM accounts.merchant_pickup_locations WHERE id = {pickup}").SingleAsync());
+        Assert.Equal(0, await db.Database.SqlQuery<int>($"""
+            SELECT count(*)::int AS "Value" FROM information_schema.columns
+            WHERE table_schema = 'accounts' AND table_name = 'merchant_pickup_locations' AND column_name = 'source' AND column_default IS NOT NULL
+            """).SingleAsync());
+
+        // No default: a write that names no source is refused by NOT NULL; an unknown category by the CHECK constraint.
+        var noSource = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => db.Database.ExecuteSqlAsync(
+            $"UPDATE accounts.merchant_pickup_locations SET source = NULL WHERE id = {pickup}"));
+        Assert.Equal("23502", noSource.SqlState);
+        var unknown = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => db.Database.ExecuteSqlAsync(
+            $"UPDATE accounts.merchant_pickup_locations SET source = 'GOOGLE_PLACES' WHERE id = {pickup}"));
+        Assert.Equal(("23514", "ck_merchant_pickups_source"), (unknown.SqlState, unknown.ConstraintName));
+    }
 
     /// <summary>information_schema's YES/NO for whether finance.wallet_recharges.transfer_method accepts NULL.</summary>
     private static Task<string> TransferMethodNullable(ShahmDbContext db) =>

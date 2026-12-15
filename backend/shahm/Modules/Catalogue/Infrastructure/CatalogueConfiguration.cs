@@ -11,10 +11,15 @@ internal sealed class GovernorateConfiguration : IEntityTypeConfiguration<Govern
     public void Configure(EntityTypeBuilder<Governorate> b)
     {
         b.ToTable("governorates", "reference", t =>
-            t.HasCheckConstraint("ck_governorates_name_not_blank", "btrim(name_ar) <> ''"));
+        {
+            t.HasCheckConstraint("ck_governorates_name_not_blank", "btrim(name_ar) <> ''");
+            t.HasCheckConstraint("ck_governorates_sort_order_positive", "sort_order IS NULL OR sort_order > 0");
+        });
         b.HasKey(g => g.Id);
         b.Property(g => g.NameAr).HasMaxLength(CatalogueLimits.NameMaxLength).IsRequired();
         b.Property(g => g.NameEn).HasMaxLength(CatalogueLimits.NameMaxLength);
+        // D-A125: the seeded order is unique; Admin-added governorates have none (NULLs are distinct).
+        b.HasIndex(g => g.SortOrder).IsUnique().HasDatabaseName("uq_governorates_sort_order");
     }
 }
 

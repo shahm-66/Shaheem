@@ -38,6 +38,7 @@ using Shahm.Modules.Tracking.Features;
 using Shahm.Modules.Tracking.Infrastructure;
 using Shahm.Platform.Audit;
 using Shahm.Platform.Idempotency;
+using Shahm.Platform.Observability;
 using Shahm.Platform.Persistence;
 using Shahm.Platform.Problems;
 
@@ -58,10 +59,23 @@ public static class ShahmApplication
         services.AddSingleton(TimeProvider.System);
         // Identity's email/phone columns are deliberately ignored (no email or phone sign-in in V1),
         // so EF's "mapped then ignored" model warning is expected and suppressed.
-        services.AddDbContext<ShahmDbContext>(o => o
+        // Counts committed order events and audited refusals for ShahmTelemetry (tags: fixed words only).
+        services.AddSingleton<CommittedEventsInterceptor>();
+        // D-P65 fail-closed gate for real orders: the route filter and this persistence backstop share one rule.
+        // B1 (2026-12-15): every layer must prove a local synthetic setup; see RealOrderGate.
+        services.AddHttpContextAccessor();
+        services.AddSingleton<SyntheticDatabaseMarker>();
+        services.AddSingleton<RealOrderGate>();
+        services.AddSingleton<RealOrderWriteGuard>();
+        services.AddDbContext<ShahmDbContext>((sp, o) => o
             .UseNpgsql(connectionString, n => n.MigrationsHistoryTable("__ef_migrations_history", "system").UseNetTopologySuite())
             .UseSnakeCaseNamingConvention()
-            .ConfigureWarnings(w => w.Ignore(CoreEventId.MappedPropertyIgnoredWarning)));
+            .AddInterceptors(sp.GetRequiredService<RealOrderWriteGuard>(), sp.GetRequiredService<CommittedEventsInterceptor>())
+            // EF's own failure events log the exception message, which can carry key values; the API's exception handler logs
+            // a safe line instead (route template, trace id, types, SQLSTATE, constraint, frames; F6, 2026-12-15).
+            .ConfigureWarnings(w => w
+                .Ignore(CoreEventId.MappedPropertyIgnoredWarning)
+                .Ignore(CoreEventId.SaveChangesFailed, CoreEventId.QueryIterationFailed, RelationalEventId.CommandError)));
 
         // Our normalizer must be registered before AddIdentityCore (which only TryAdds the default).
         services.AddSingleton<ILookupNormalizer, ShahmLookupNormalizer>();
@@ -173,7 +187,12 @@ public static class ShahmApplication
         var trustedProxies = TrustedProxies.Read(builder.Configuration);
         services.Configure<ForwardedHeadersOptions>(o => TrustedProxies.Configure(o, trustedProxies));
 
-        services.AddHealthChecks().AddCheck<PostgresHealthCheck>("postgresql", HealthStatus.Unhealthy, ["ready"]);
+        // Readiness = connectivity on every probe + schema/permission check until it first passes (then cached).
+        // Liveness runs no check at all. See docs/backend/OPERATIONS.md.
+        services.AddSingleton<SchemaReadinessState>();
+        services.AddHealthChecks()
+            .AddCheck<PostgresHealthCheck>("postgresql", HealthStatus.Unhealthy, ["ready"])
+            .AddCheck<SchemaReadinessHealthCheck>("schema", HealthStatus.Unhealthy, ["ready"]);
         services.AddOpenApi(o => o
             .AddDocumentTransformer<OpenApiErrorMatrix>()
             .AddDocumentTransformer<OpenApiSecurityScheme>()
@@ -185,16 +204,38 @@ public static class ShahmApplication
 
     public static WebApplication UseShahmApi(this WebApplication app)
     {
+        // Unsafe hosted configurations (a Debug build outside Development/Testing, local opt-ins on a Release build,
+        // hosted OpenAPI in Production, non-HTTPS browser origins) stop the process here (D-A128).
+        HostedConfigurationGuard.ThrowIfUnsafe(app.Environment, app.Configuration, app.Services);
+        var localRefusals = LocalDevelopment.Refusals(app.Services);
+        var localDevelopment = localRefusals.Count == 0;
+        app.Logger.LogInformation("Build {Build}; environment {Environment}; local development mode {LocalDevelopment}.",
+            LocalDevelopment.BuildConfiguration, app.Environment.EnvironmentName, localDevelopment ? "on" : $"off ({string.Join(", ", localRefusals)})");
+        var teamAccess = app.Services.GetRequiredService<IOptions<TeamAccessOptions>>().Value.IsActive(app.Services);
+        // D-A129: the configured listeners were checked before start; after start the addresses the server really bound
+        // are checked again. A local run that ended up reachable beyond loopback stops instead of serving.
+        if (localDevelopment && LocalDevelopment.IsNetworkServer(app.Services))
+            app.Lifetime.ApplicationStarted.Register(() =>
+            {
+                var bound = app.Services.GetRequiredService<Microsoft.AspNetCore.Hosting.Server.IServer>().Features
+                    .Get<Microsoft.AspNetCore.Hosting.Server.Features.IServerAddressesFeature>()?.Addresses.ToArray() ?? [];
+                if (LocalDevelopment.ListensOnLoopbackOnly(bound)) return;
+                app.Logger.LogCritical("Local development mode stopped: the server listens beyond loopback.");
+                app.Lifetime.StopApplication();
+            });
+        // Created now (not on the first order) so its startup line states the refusing layers before any request.
+        app.Services.GetRequiredService<RealOrderGate>();
         // First in the pipeline, so trusted client address and scheme reach HSTS/HTTPS handling,
         // CORS, rate limiting and authentication alike. Not added at all without trusted proxies.
         if (TrustedProxies.Read(app.Configuration).Count > 0) app.UseForwardedHeaders();
         app.UseExceptionHandler();
         app.UseStatusCodePages(StatusCodeProblems.WriteAsync);
-        // Team access (required in Staging) runs before routing, CORS, rate limiting and authentication,
-        // so nothing but the health endpoints is reachable without a team token.
-        if (app.Services.GetRequiredService<IOptions<TeamAccessOptions>>().Value.IsActive(app.Environment))
-            app.UseMiddleware<TeamAccessMiddleware>();
-        if (!app.Environment.IsDevelopment() && !app.Environment.IsEnvironment("Testing")) app.UseHsts();
+        // Team access (required everywhere but a local development run and Production) runs before routing, CORS,
+        // rate limiting and authentication, so nothing but the health endpoints is reachable without a team token.
+        if (teamAccess) app.UseMiddleware<TeamAccessMiddleware>();
+        // HSTS in every environment (D-A128). The header goes only on HTTPS answers, and the middleware's default
+        // exclusions (localhost, 127.0.0.1, [::1]) keep it off loopback, so local HTTP development is unaffected.
+        app.UseHsts();
         app.UseRouting();
         app.UseMiddleware<BodyLimitMiddleware>();
         app.UseCors(BrowserCorsPolicy);
@@ -204,13 +245,14 @@ public static class ShahmApplication
 
         app.MapHealthChecks("/health/live", new() { Predicate = _ => false }).AllowAnonymous();
         app.MapHealthChecks("/health/ready", new() { Predicate = c => c.Tags.Contains("ready") }).AllowAnonymous();
-        // OpenAPI: Development/Testing, and Staging where the team access gate protects it.
-        if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing") || app.Environment.IsEnvironment(AuthOptions.StagingEnvironment))
+        // OpenAPI (D-A128): a local development run, or a hosted server that explicitly sets
+        // OpenApi:ServeBehindTeamAccess while the team access gate protects it (never Production; refused at startup).
+        // The environment name alone never exposes it.
+        if (localDevelopment || (teamAccess && LocalDevelopment.IsTrue(app.Configuration[HostedConfigurationGuard.OpenApiBehindTeamAccessKey])))
             app.MapOpenApi("/openapi/{documentName}.json").AllowAnonymous();
-        // Swagger UI (static page over that document): local Development and Testing only. Staging stays
-        // Postman-only; hosted browser access needs its own approval.
-        if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing"))
-            app.UseLocalSwaggerUi();
+        // Swagger UI (static page over that document): a local development run only. Hosted servers never serve it;
+        // hosted browser access needs its own approval.
+        if (localDevelopment) app.UseLocalSwaggerUi();
 
         // Deny by default: every API route needs an authenticated session unless it opts out
         // (login and refresh). Unknown routes still answer 404.

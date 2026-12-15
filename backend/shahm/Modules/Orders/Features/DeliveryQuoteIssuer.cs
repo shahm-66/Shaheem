@@ -26,7 +26,7 @@ internal static class DeliveryQuoteIssuer
     /// </summary>
     public static async Task<OrderingState> EvaluateAsync(ShahmDbContext db, Merchant merchant, Guid areaId, bool requireActiveLogin, CancellationToken ct)
     {
-        var state = await PricingEndpoints.EvaluateOrderingAsync(db, merchant, areaId, ct);
+        var state = await MerchantOrdering.EvaluateAsync(db, merchant, areaId, ct);
         if (!requireActiveLogin) return state;
         var loginActive = await db.Users.Where(u => u.Id == merchant.UserId).Select(u => u.IsActive).SingleOrDefaultAsync(ct);
         return loginActive ? state : state with { Available = false, Blockers = [.. state.Blockers, MerchantLoginInactive] };

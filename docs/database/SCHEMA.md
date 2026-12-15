@@ -1,4 +1,4 @@
-# Schema overview (design; R1–R8 subsets implemented, 32 tables)
+# Schema overview (design; R1–R9 subsets implemented, 32 tables)
 
 **D-A109 (2026-12-09) — Finance design.** The signed `finance.wallets.balance_fils` represents zero, positive and negative balances. Finance implements the approved threshold, and since Slice C private offers and acceptance apply it. The target recharge and ledger tables were implemented in migration `FinanceWalletR5` (2026-12-09, local/test; section below). [Wallet task record](../changes/2026-12-09-captain-wallet-policy.md).
 
@@ -82,6 +82,23 @@ These three migrations were applied only to disposable local databases. A databa
 
 ERD generated from the R7 catalog: [`erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-11_R7-dispatch-external.drawio`](erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-11_R7-dispatch-external.drawio).
 
+## Implemented subset — migration `OrderWriteGuardR11` (2026-12-15, local/test)
+
+`20261215144258_OrderWriteGuardR11` (D-A129) adds no table or column: two functions in schema `system`
+(`shahm_database_is_synthetic()`, `shahm_refuse_order_work_unless_synthetic()`) and BEFORE row triggers on `orders.orders`,
+`dispatch.order_offers`, `orders.order_assignments` (insert, update) and `orders.order_events` (insert). On a database not
+marked synthetic in its own cluster they refuse creating or advancing order work with SQLSTATE `SH065`; cancellation and
+expiry stay allowed. The table catalogue is unchanged (32 tables, 239 columns), so the R10 ERD stays current. Reviewed SQL:
+`backend/shahm/Platform/Persistence/Migrations/sql/OrderWriteGuardR11.idempotent.sql`. [Task record](../changes/2026-12-15-local-safety-order-write-guard-and-pickup-source-fix.md).
+
+## Implemented subset — migration `PickupSourceR10` (2026-12-15, local/test)
+
+`20261215123811_PickupSourceR10` (D-A128, owner decision A) adds `accounts.merchant_pickup_locations.source` (`text`, not null, no default) and the CHECK `ck_merchant_pickups_source`. Existing pickup points become `legacy_unknown`. No new table or FK. A database migrated from empty to R10 has **32 tables, 239 columns and 64 FKs**, with 27 UNIQUE constraints and indexes and 70 CHECK constraints. Reviewed SQL: `backend/shahm/Platform/Persistence/Migrations/sql/PickupSourceR10.idempotent.sql`. Current ERD: [`erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-15_R10-pickup-source.drawio`](erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-15_R10-pickup-source.drawio). [Task record](../changes/2026-12-15-deployment-threat-model-and-pickup-provenance.md).
+
+## Implemented subset — migration `GovernorateCatalogueR9` (2026-12-14, local/test)
+
+`20261214145315_GovernorateCatalogueR9` (D-A125) adds `reference.governorates.sort_order` (integer, optional, positive, unique) and seeds the twelve Jordanian governorates in the product's order with fixed IDs. An existing governorate with the same name keeps its ID and only gets the position. No new table or FK. A database migrated from empty to R9 has **32 tables, 238 columns and 64 FKs**, with 27 UNIQUE constraints and indexes and 69 CHECK constraints. Reviewed SQL: `backend/shahm/Platform/Persistence/Migrations/sql/GovernorateCatalogueR9.idempotent.sql`. Current ERD: [`erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-14_R9-governorates.drawio`](erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-14_R9-governorates.drawio). [Task record](../changes/2026-12-14-delivery-areas-governorates-live-integration.md).
+
 ## Implemented subset — migration `CaptainNumberR8` (2026-12-13, local/test)
 
 `20261213111421_CaptainNumberR8` (D-A120) adds the sequence `accounts.captain_number_seq` and the column `accounts.captains.captain_number`. A database migrated from empty to R8 has **32 tables, 237 columns and 64 FKs**, with 26 UNIQUE constraints and indexes and 68 CHECK constraints. Reviewed SQL: `backend/shahm/Platform/Persistence/Migrations/sql/CaptainNumberR8.idempotent.sql`. Current ERD: [`erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-13_R8-captain-number.drawio`](erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-13_R8-captain-number.drawio). [Task record](../changes/2026-12-13-admin-merchant-captain-number-password-ui.md#5-captain-registration-number-d-a120).
@@ -114,7 +131,7 @@ C1 plans `dispatch.order_offers`, `orders.order_events` and `tracking.captain_la
 | 4 | `auth.user_sessions` | جلسات الدخول | 7 |
 | 5 | `auth.refresh_tokens` | توكنات التجديد | 8 |
 | 6 | `accounts.user_profiles` | الاسم الشخصي للحساب | 3 |
-| 7 | `reference.governorates` | المحافظات التي يدخلها الأدمن يدوياً | 4 |
+| 7 | `reference.governorates` | المحافظات: الاثنتا عشرة مزروعة في R9 (D-A125)، ويمكن للأدمن إضافة غيرها | 5 |
 | 8 | `reference.areas` | المناطق وتقسيماتها التفصيلية داخل المحافظة | 8 |
 | 9 | `reference.merchant_categories` | تصنيفات المتاجر | 4 |
 | 10 | `pricing.merchant_area_prices` | أجرة توصيل مستقلة لكل تاجر ومنطقة | 6 |

@@ -224,13 +224,21 @@ export interface CopyHistoryEntry {
   mode: CopyMode | null;
 }
 
+/**
+ * Where a live pickup point's coordinates came from, as the picker knows it (D-A128/D-A129): a Google Places result, a tap
+ * on the Google map, a tap on the OpenStreetMap map or a Photon (OpenStreetMap) search result. The API stores it as the
+ * declared source and refuses both Google values while D-P65 is open. The screens offer no typed coordinates, so `manual`
+ * is never produced here.
+ */
+export type PickupSource = 'google_places' | 'google_map_tap' | 'openstreetmap' | 'photon';
+
 export interface CreateMerchantDraft {
   storeName: string;
   categoryCode: string;
   phone: string;
   username: string;
   password: string;
-  pickup: { areaId: ID; lat: number; lng: number };
+  pickup: { areaId: ID; lat: number; lng: number; source: PickupSource };
 }
 
 export interface ProfileDraft {
@@ -247,6 +255,8 @@ export interface PickupDraft {
   areaId: ID;
   lat: number;
   lng: number;
+  /** The new point's source; null keeps the stored point and its recorded provenance (an area-only edit). */
+  source: PickupSource | null;
 }
 
 export type AdminReadFailure =
@@ -270,6 +280,8 @@ export type AdminWriteFailure =
   | { kind: 'preview_outdated' }
   /** The same Idempotency-Key was used with a different request. */
   | { kind: 'key_conflict' }
+  /** The pickup point comes from Google, which may not be stored while D-P65 is open (nothing was saved). */
+  | { kind: 'pickup_source_not_permitted' }
   /** A request with the same key is still running, or a row changed concurrently: the outcome is not known yet. */
   | { kind: 'in_progress' }
   /** The route is not offered in this environment (for example Merchant creation under Staging). */
@@ -294,7 +306,7 @@ export type AdminWrite<T> = { ok: true; value: T; replayed: boolean } | { ok: fa
  * Failures after which the server may have applied the write: the same key and body must be sent
  * again (never a new key), so a retry returns the original result instead of repeating the action.
  */
-export const mayHaveBeenApplied = (f: AdminWriteFailure) => f.kind === 'network' || f.kind === 'unavailable' || f.kind === 'unexpected' || f.kind === 'in_progress';
+export const mayHaveBeenApplied = (f: Pick<AdminWriteFailure, 'kind'> | { kind: string }) => f.kind === 'network' || f.kind === 'unavailable' || f.kind === 'unexpected' || f.kind === 'in_progress';
 
 export interface AdminMerchantsPort {
   /** A read with a `signal` is cancelled with it, down to the database. */

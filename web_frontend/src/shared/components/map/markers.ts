@@ -1,11 +1,11 @@
 import L from 'leaflet';
 import type { LocationFreshness } from '@/domain/location';
-import type { CaptainView } from '@/shared/hooks/application';
+import type { CaptainOpStatus } from '@/shared/components/StatusBadge';
 
 // Custom map markers (SRS §4.6): Captain = person in a delivery helmet,
 // Merchant = storefront. Shape (circle vs square) and colour both differ.
 
-export const CAPTAIN_STATUS_COLOR: Record<CaptainView['opStatus'], string> = {
+export const CAPTAIN_STATUS_COLOR: Record<CaptainOpStatus, string> = {
   available: '#263D34',
   busy: '#8C2335',
   offline: '#8A8580',
@@ -26,7 +26,7 @@ const helmetPerson = (stripe: string) => `
 const deliveryBadge = `<span style="position:absolute;top:-6px;left:-6px;width:18px;height:18px;border-radius:6px;background:#fff;border:1.5px solid #8C2335;display:flex;align-items:center;justify-content:center;">
 <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="#8C2335" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg></span>`;
 
-export function captainIcon(opStatus: CaptainView['opStatus'], freshness: LocationFreshness, selected = false) {
+export function captainIcon(opStatus: CaptainOpStatus, freshness: LocationFreshness, selected = false) {
   const stale = freshness === 'stale';
   const color = stale ? STALE_COLOR : CAPTAIN_STATUS_COLOR[opStatus];
   const notTracked = freshness === 'demo' || freshness === 'last_known';

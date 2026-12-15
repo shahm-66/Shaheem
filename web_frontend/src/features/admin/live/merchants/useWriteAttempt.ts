@@ -1,5 +1,8 @@
 import { useCallback, useRef } from 'react';
-import { mayHaveBeenApplied, type AdminWrite } from '@/application/adminMerchants';
+import { mayHaveBeenApplied } from '@/application/adminMerchants';
+
+/** A write answer: the shared `AdminWrite`, or a module's write with its own extra refusal kinds. */
+type Write<T> = { ok: true; value: T; replayed: boolean } | { ok: false; failure: { kind: string } };
 
 /**
  * Keeps one write's `Idempotency-Key` together with its exact body until the server's answer is known
@@ -19,7 +22,7 @@ export function useWriteAttempt<B>() {
   /** The pending body when an earlier attempt's outcome is still unknown, else null. */
   const unresolved = useCallback((): B | null => pending.current?.body ?? null, []);
 
-  const run = useCallback(async <T>(body: B, send: (body: B, key: string) => Promise<AdminWrite<T>>): Promise<AdminWrite<T>> => {
+  const run = useCallback(async <T, W extends Write<T>>(body: B, send: (body: B, key: string) => Promise<W>): Promise<W> => {
     const text = JSON.stringify(body);
     const attempt = pending.current && pending.current.text === text ? pending.current : { key: crypto.randomUUID(), body, text };
     pending.current = attempt;

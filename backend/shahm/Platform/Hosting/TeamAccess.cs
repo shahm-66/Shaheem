@@ -10,13 +10,15 @@ namespace Shahm.Platform.Hosting;
 /// Team access gate (section <c>TeamAccess</c>) for the shared Staging environment. Each developer has a
 /// separate random token, delivered privately; the server stores only its SHA-256 digest. Every request
 /// except the two health endpoints must carry a valid token in <see cref="HeaderName"/>, in addition to
-/// (never instead of) the usual session and role checks. Required in the Staging environment.
+/// (never instead of) the usual session and role checks. Required everywhere except a local development run
+/// (<see cref="LocalDevelopment"/>) and Production (whose public access model is an open owner decision): the environment
+/// name <c>Development</c> or <c>Testing</c> alone never makes it optional (owner decision 2026-12-15, D-A128).
 /// </summary>
 public sealed class TeamAccessOptions
 {
     public const string Section = "TeamAccess";
 
-    /// <summary>Turns the gate on outside Staging (tests). In Staging it is always on.</summary>
+    /// <summary>Turns the gate on where it is otherwise optional (local development runs, Production, tests).</summary>
     public bool Enabled { get; set; }
 
     /// <summary>Request header carrying the caller's team token.</summary>
@@ -28,9 +30,12 @@ public sealed class TeamAccessOptions
     /// </summary>
     public List<TeamAccessMember> Members { get; set; } = [];
 
-    /// <summary>True when the gate applies in this environment.</summary>
-    public bool IsActive(IHostEnvironment environment) =>
-        Enabled || environment.IsEnvironment(AuthOptions.StagingEnvironment);
+    /// <summary>
+    /// True when the gate applies: when enabled, and always unless this is a local development run or Production.
+    /// A Release build, or a run without the explicit local opt-in, in <c>Development</c> or <c>Testing</c> needs it.
+    /// </summary>
+    public bool IsActive(IServiceProvider services) =>
+        Enabled || !(LocalDevelopment.IsActive(services) || services.GetRequiredService<IHostEnvironment>().IsProduction());
 }
 
 /// <summary>One accepted token: who holds it (for operators; never a secret) and its digest.</summary>
@@ -43,15 +48,16 @@ public sealed class TeamAccessMember
 }
 
 /// <summary>Fails startup when the gate must apply but is not usable.</summary>
-public sealed class TeamAccessOptionsValidator(IHostEnvironment environment) : IValidateOptions<TeamAccessOptions>
+public sealed class TeamAccessOptionsValidator(IServiceProvider services) : IValidateOptions<TeamAccessOptions>
 {
     public ValidateOptionsResult Validate(string? name, TeamAccessOptions o)
     {
-        if (!o.IsActive(environment)) return ValidateOptionsResult.Success;
+        if (!o.IsActive(services)) return ValidateOptionsResult.Success;
+        var environment = services.GetRequiredService<IHostEnvironment>();
         var errors = new List<string>();
         if (string.IsNullOrWhiteSpace(o.HeaderName)) errors.Add("TeamAccess:HeaderName is required.");
         if (o.Members.Count == 0)
-            errors.Add($"TeamAccess:Members must list at least one token digest (required in {AuthOptions.StagingEnvironment}).");
+            errors.Add($"TeamAccess:Members must list at least one token digest (required in '{environment.EnvironmentName}' unless this is a local development run).");
         for (var i = 0; i < o.Members.Count; i++)
         {
             if (string.IsNullOrWhiteSpace(o.Members[i].Name)) errors.Add($"TeamAccess:Members:{i}:Name is required.");

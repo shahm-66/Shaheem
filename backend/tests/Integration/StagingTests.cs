@@ -1,5 +1,8 @@
 using System.Net;
 using System.Text.Json;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Hosting.Internal;
 using Microsoft.Extensions.Options;
 using Shahm.IntegrationTests.Infrastructure;
@@ -12,6 +15,9 @@ namespace Shahm.IntegrationTests;
 /// <summary>Settings shared by the Staging host tests (values mirror appsettings.Staging.json).</summary>
 internal static class StagingSettings
 {
+    /// <summary>A hosted (HTTPS) Admin origin for Staging hosts.</summary>
+    public const string StagingOrigin = "https://admin.staging.example";
+
     public static Dictionary<string, string?> Valid(string teamDigest, bool provisioning = false)
     {
         var settings = new Dictionary<string, string?>
@@ -22,6 +28,8 @@ internal static class StagingSettings
             ["Auth:Jwt:Audience"] = "shahm-staging-clients",
             ["TeamAccess:Members:0:Name"] = "tester",
             ["TeamAccess:Members:0:TokenSha256"] = teamDigest,
+            // Hosted browser origins are HTTPS only (startup guard, D-A128).
+            ["Auth:Browser:AllowedOrigins:0"] = StagingOrigin,
         };
         if (provisioning) settings["Auth:Approvals:StagingProvisioningAuthorization"] = "test-staging-provisioning-reference";
         return settings;
@@ -38,7 +46,8 @@ public sealed class StagingProvisioningScopeTests : IAsyncLifetime
     private readonly ShahmApiFactory _factory = new()
     {
         EnvironmentName = "Staging",
-        Overrides = new(StagingSettings.Valid(Team.Digest, provisioning: true)) { ["Auth:Browser:AllowedOrigins:0"] = ShahmApiFactory.AdminOrigin },
+        // The OpenAPI document is served on a hosted server only when explicitly enabled behind team access (D-A128).
+        Overrides = new(StagingSettings.Valid(Team.Digest, provisioning: true)) { [HostedConfigurationGuard.OpenApiBehindTeamAccessKey] = "true" },
     };
 
     public ValueTask InitializeAsync() => _factory.InitializeAsync();
@@ -66,7 +75,7 @@ public sealed class StagingProvisioningScopeTests : IAsyncLifetime
         // The Merchant directory says so itself, so the Admin screen can explain the missing actions beforehand.
         var username = ApiClient.NewUsername("adm");
         await _factory.SeedAccountAsync(ShahmRoles.Admin, username);
-        using var login = ApiClient.LoginRequest(username, ApiClient.StrongPassword, ClientTypes.AdminWeb, ShahmApiFactory.AdminOrigin);
+        using var login = ApiClient.LoginRequest(username, ApiClient.StrongPassword, ClientTypes.AdminWeb, StagingSettings.StagingOrigin);
         login.Headers.Add(ApiClient.TeamAccessHeader, Team.Token);
         using var signedIn = await client.SendAsync(login);
         Assert.Equal(HttpStatusCode.OK, signedIn.StatusCode);
@@ -79,11 +88,16 @@ public sealed class StagingProvisioningScopeTests : IAsyncLifetime
     }
 }
 
-/// <summary>The real host in the Staging environment: team access is mandatory, OpenAPI is protected.</summary>
+/// <summary>
+/// The real host in the Staging environment: team access is mandatory, and the OpenAPI document is not served unless
+/// <c>OpenApi:ServeBehindTeamAccess</c> is set (owner decision 2026-12-15, D-A128; before, it was served by default).
+/// </summary>
 public sealed class StagingHostTests : IAsyncLifetime
 {
     private static readonly (string Token, string Digest) Team = ApiClient.NewTeamToken();
-    private readonly ShahmApiFactory _factory = new() { EnvironmentName = "Staging", Overrides = StagingSettings.Valid(Team.Digest) };
+    // Staging connects as the restricted runtime login (runtime-grants.sql), as the real Staging does: since F2
+    // (2026-12-15) readiness outside Development/Testing refuses an over-privileged login such as the owner.
+    private readonly ShahmApiFactory _factory = new() { EnvironmentName = "Staging", RestrictedRuntimeRole = true, Overrides = StagingSettings.Valid(Team.Digest) };
 
     public ValueTask InitializeAsync() => _factory.InitializeAsync();
     public ValueTask DisposeAsync() => _factory.DisposeAsync();
@@ -103,17 +117,11 @@ public sealed class StagingHostTests : IAsyncLifetime
             Assert.Equal(HttpStatusCode.NotFound, ui.StatusCode);
         }
 
+        // Not served by default, even with a team token.
         using var docWithTeam = new HttpRequestMessage(HttpMethod.Get, "/openapi/v1.json");
         docWithTeam.Headers.Add(ApiClient.TeamAccessHeader, Team.Token);
         using var openApi = await client.SendAsync(docWithTeam);
-        Assert.Equal(HttpStatusCode.OK, openApi.StatusCode);
-        var pathDoc = JsonDocument.Parse(await openApi.Content.ReadAsStringAsync()).RootElement.GetProperty("paths");
-        var paths = pathDoc.EnumerateObject().Select(p => p.Name).ToList();
-        // No StagingProvisioningAuthorization configured: no account-creation operation is mapped (reads stay).
-        Assert.False(pathDoc.GetProperty("/api/v1/admin/captains").TryGetProperty("post", out _));
-        Assert.False(pathDoc.GetProperty("/api/v1/admin/merchants").TryGetProperty("post", out _));
-        Assert.Contains("/api/v1/auth/login", paths);
-        Assert.DoesNotContain("/api/v1/captain/registration-requests", paths);
+        Assert.Equal(HttpStatusCode.NotFound, openApi.StatusCode);
 
         var admin = ApiClient.NewUsername("adm");
         await _factory.SeedAccountAsync(ShahmRoles.Admin, admin);
@@ -156,7 +164,7 @@ public sealed class StagingStartupRefusalTests
     {
         var settings = StagingSettings.Valid(ApiClient.NewTeamToken().Digest);
         settings["Auth:PolicyProfile"] = "local-test";
-        Assert.Contains("local-test auth policy profile is allowed only in Development or Testing", StartFails(settings).ToString());
+        Assert.Contains("local-test auth policy profile is allowed only in a local development run", StartFails(settings).ToString());
     }
 }
 
@@ -164,6 +172,13 @@ public sealed class StagingStartupRefusalTests
 public sealed class StagingPolicyValidatorTests
 {
     private static HostingEnvironment Env(string name) => new() { EnvironmentName = name };
+
+    private static IConfiguration Config(params (string Key, string Value)[] values) =>
+        new ConfigurationBuilder().AddInMemoryCollection(values.Select(v => new KeyValuePair<string, string?>(v.Key, v.Value))).Build();
+
+    /// <summary>A host's services without a network server (the listener layer of local development mode does not apply).</summary>
+    private static IServiceProvider Services(HostingEnvironment environment, IConfiguration configuration) =>
+        new ServiceCollection().AddSingleton<IHostEnvironment>(environment).AddSingleton(configuration).BuildServiceProvider();
 
     private static AuthOptions Staging(Action<AuthOptions>? change = null)
     {
@@ -181,10 +196,10 @@ public sealed class StagingPolicyValidatorTests
     [Fact]
     public void Staging_profile_is_valid_only_in_the_staging_environment_with_its_authorization()
     {
-        Assert.Empty(AuthOptionsValidator.PolicyErrors(Staging(), Env("Staging")));
-        Assert.Contains(AuthOptionsValidator.PolicyErrors(Staging(), Env("Production")), e => e.Contains("only in the Staging environment"));
-        Assert.Contains(AuthOptionsValidator.PolicyErrors(Staging(), Env("Development")), e => e.Contains("only in the Staging environment"));
-        Assert.Contains(AuthOptionsValidator.PolicyErrors(Staging(o => o.Approvals.StagingScopeAuthorization = " "), Env("Staging")),
+        Assert.Empty(AuthOptionsValidator.PolicyErrors(Staging(), Env("Staging"), localDevelopment: false));
+        Assert.Contains(AuthOptionsValidator.PolicyErrors(Staging(), Env("Production"), localDevelopment: false), e => e.Contains("only in the Staging environment"));
+        Assert.Contains(AuthOptionsValidator.PolicyErrors(Staging(), Env("Development"), localDevelopment: false), e => e.Contains("only in the Staging environment"));
+        Assert.Contains(AuthOptionsValidator.PolicyErrors(Staging(o => o.Approvals.StagingScopeAuthorization = " "), Env("Staging"), localDevelopment: false),
             e => e.Contains("StagingScopeAuthorization"));
     }
 
@@ -198,7 +213,7 @@ public sealed class StagingPolicyValidatorTests
             o.Approvals.PasswordPolicyDecision = "D-Y";
             o.Approvals.UsernameReservationDecision = "D-Z";
         });
-        Assert.NotEmpty(AuthOptionsValidator.PolicyErrors(withDecisionsOnly, Env("Staging")));
+        Assert.NotEmpty(AuthOptionsValidator.PolicyErrors(withDecisionsOnly, Env("Staging"), localDevelopment: false));
         Assert.False(withDecisionsOnly.AccountProvisioningEnabled);
         Assert.False(Staging().AccountProvisioningEnabled);
         Assert.True(Staging(o => o.Approvals.StagingProvisioningAuthorization = "owner-reference").AccountProvisioningEnabled);
@@ -211,27 +226,33 @@ public sealed class StagingPolicyValidatorTests
     public void Policy_values_must_be_configured_explicitly()
     {
         var unset = new AuthOptions { PolicyProfile = "local-test" };
-        var errors = AuthOptionsValidator.PolicyErrors(unset, Env("Development"));
+        var errors = AuthOptionsValidator.PolicyErrors(unset, Env("Development"), localDevelopment: true);
         Assert.Contains(errors, e => e.Contains("Auth:Session:Mode"));
         Assert.Contains(errors, e => e.Contains("Auth:Session:LifetimeDays"));
         Assert.Contains(errors, e => e.Contains("Auth:Password:MinCodePoints"));
         Assert.Contains(errors, e => e.Contains("Auth:Password:MaxCodePoints"));
 
         // D-P53: one policy in every environment, so a profile cannot raise, lower or shorten the bounds.
-        Assert.Contains(AuthOptionsValidator.PolicyErrors(Staging(o => o.Password.MinCodePoints = 15), Env("Staging")), e => e.Contains("MinCodePoints must be configured as 8"));
-        Assert.Contains(AuthOptionsValidator.PolicyErrors(Staging(o => o.Password.MinCodePoints = 7), Env("Staging")), e => e.Contains("MinCodePoints must be configured as 8"));
-        Assert.Contains(AuthOptionsValidator.PolicyErrors(Staging(o => o.Password.MaxCodePoints = 64), Env("Staging")), e => e.Contains("MaxCodePoints must be configured as 128"));
+        Assert.Contains(AuthOptionsValidator.PolicyErrors(Staging(o => o.Password.MinCodePoints = 15), Env("Staging"), localDevelopment: false), e => e.Contains("MinCodePoints must be configured as 8"));
+        Assert.Contains(AuthOptionsValidator.PolicyErrors(Staging(o => o.Password.MinCodePoints = 7), Env("Staging"), localDevelopment: false), e => e.Contains("MinCodePoints must be configured as 8"));
+        Assert.Contains(AuthOptionsValidator.PolicyErrors(Staging(o => o.Password.MaxCodePoints = 64), Env("Staging"), localDevelopment: false), e => e.Contains("MaxCodePoints must be configured as 128"));
     }
 
     [Fact]
     public void Team_access_is_mandatory_in_staging_and_digests_must_be_well_formed()
     {
-        var validator = new TeamAccessOptionsValidator(Env("Staging"));
+        var validator = new TeamAccessOptionsValidator(Services(Env("Staging"), Config()));
         Assert.True(validator.Validate(null, new TeamAccessOptions()).Failed);
         Assert.True(validator.Validate(null, new TeamAccessOptions { Members = [new() { Name = "a", TokenSha256 = "abc" }] }).Failed);
         Assert.True(validator.Validate(null, new TeamAccessOptions { Members = [new() { Name = "", TokenSha256 = new string('a', 64) }] }).Failed);
         Assert.True(validator.Validate(null, new TeamAccessOptions { Members = [new() { Name = "a", TokenSha256 = new string('a', 64) }] }).Succeeded);
-        Assert.True(new TeamAccessOptionsValidator(Env("Development")).Validate(null, new TeamAccessOptions()).Succeeded);
+        // D-A128: optional only in a local development run (this Debug test build with the explicit opt-in) and Production;
+        // the name Development or Testing alone never makes it optional.
+        Assert.True(new TeamAccessOptionsValidator(Services(Env("Development"), Config(("LocalDevelopment:Enabled", "true")))).Validate(null, new TeamAccessOptions()).Succeeded);
+        Assert.True(new TeamAccessOptionsValidator(Services(Env("Development"), Config())).Validate(null, new TeamAccessOptions()).Failed);
+        Assert.True(new TeamAccessOptionsValidator(Services(Env("Testing"), Config(("LocalDevelopment:Enabled", "false")))).Validate(null, new TeamAccessOptions()).Failed);
+        Assert.True(new TeamAccessOptionsValidator(Services(Env("Demo"), Config())).Validate(null, new TeamAccessOptions()).Failed);
+        Assert.True(new TeamAccessOptionsValidator(Services(Env("Production"), Config())).Validate(null, new TeamAccessOptions()).Succeeded);
     }
 
     [Fact]

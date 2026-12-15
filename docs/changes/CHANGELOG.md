@@ -1,5 +1,87 @@
 # Changelog
 
+## 2026-12-15 — Local-only safety, order write guard and pickup source fix (D-A129)
+
+- **Local development mode** now also needs loopback-only listeners configured explicitly; with local opt-ins, `0.0.0.0`, `HTTP_PORTS` or no listener refuse to start, and a local run bound beyond loopback stops.
+- **Order writes:** the EF backstop covers modifications (acceptance, arrival, offers); migration **R11** adds database triggers that refuse creating or advancing orders on any database not marked synthetic, for every writer (raw SQL, bulk updates, owner). Cancellation and expiry still work.
+- **Runtime privileges:** readiness also reports object privileges beyond `runtime-grants.sql`.
+- **Pickup saves work again:** the picker sends the real provider; Google sources stay refused with their own message; area-only edits keep the stored provenance. Earlier claim of a lockfile mismatch corrected.
+- Backend **492 passed** (normal and restricted); Web **1325 passed, 6 skipped**; Flutter **1241 passed, 2 skipped**. Not accepted: B1 residual and owner decisions open. Local and uncommitted. [Record](2026-12-15-local-safety-order-write-guard-and-pickup-source-fix.md).
+
+## 2026-12-15 — Deployment threat model, hosted exposure and pickup provenance (D-A128)
+
+- **Deployment:** a Debug build refuses to serve outside `Development`/`Testing`; local opt-ins on a Release build or hosted environment, hosted OpenAPI in Production and non-HTTPS origins refuse to start. A Release build refused orders in all four environments; a copied synthetic database is refused (marker bound to the cluster); a non-loopback listener is refused. **Residual:** a same-machine proxy that strips forwarding headers passes the request layers (confirmed, documented). B1 stays open for the owner's review.
+- **Exposure:** Swagger, OpenAPI, the team gate, the `local-test` profile and the over-privilege warning follow local development mode (Debug + local environment + `LocalDevelopment:Enabled`), never the environment name; HSTS always on.
+- **Pickup provenance (R10):** required declared `source`, Google sources refused (`403 pickup_source_not_permitted`), existing points `legacy_unknown`. Live Web pickup saves need a follow-up to send it. Debug database untouched.
+- Backend **466 passed** (normal and restricted); CI workflow executed locally step by step (not on a hosted runner; limits listed). Local and uncommitted. [Record](2026-12-15-deployment-threat-model-and-pickup-provenance.md).
+
+## 2026-12-15 — B1 layered real-order gate and stabilization follow-up (F2–F6)
+
+- **B1 (D-A127):** order creation and progression need every layer: Debug build, `Development`/`Testing`, `LocalSynthetic:Enabled=true`, no trusted proxies, loopback database, owner-set synthetic database marker and a local request. A Release build refuses in any environment (proved end to end). The Debug database was inspected read-only, could not be proven synthetic and was not changed.
+- **F2:** readiness fails outside local environments for a superuser, owner or privileged-role runtime login. **F3:** the backup check also compares against an independent reference restore (cast and grouping cases). **F4:** CI workflow prepared, not run. **F5:** slow-chunk regression test and repeat script. **F6:** Realtime token-redaction requirement recorded. D-A126 records the Realtime scope; no Realtime code.
+- Backend **416 passed** (normal and restricted); Web **1322 passed, 6 skipped**; Flutter **1241 passed, 2 skipped**. Local and uncommitted; no Codex acceptance claimed. [Record](2026-12-15-b1-layered-real-order-gate-and-stabilization-follow-up.md).
+
+## 2026-12-15 — Corrective stabilization after Codex's review (F1–F6)
+
+- **D-P65 guard:** order creation and progression are refused (`403 orders_not_enabled`) everywhere except the local `Development` and `Testing` environments; no caller input opens it. D-P65 stays open.
+- **Readiness** checks all 105 required privileges (an `UPDATE` alone missing is now not ready) and rechecks every 5 minutes.
+- **Backup check** compares full definitions and row contents and exits non-zero on any difference or failure (10 fault cases).
+- **Tests:** restricted mode passes in full with separate operator and runtime identities; demo lazy tests wait for their screens. **Logs:** route templates and trace ids, never resource ids.
+- Backend **382 passed** (normal and restricted); Web **1320 passed, 6 skipped** (default parallel, twice); Flutter **1241 passed, 2 skipped**. Local and uncommitted. [Record](2026-12-15-corrective-stabilization-after-codex-review.md).
+
+## 2026-12-15 — Stabilization and production readiness (no new features)
+
+- **Security:** NuGet advisories fixed by upgrading (Identity 10.0.16, Bcl.Cryptography 10.0.16, EF Core 10.0.16; images SDK 10.0.405 / ASP.NET 10.0.16); the plain build is clean and nothing is suppressed.
+- **Database login and health:** the runtime grants now cover every route (proved by running the API as that login); `/health/ready` also checks migrations and grants. Local backup/restore verified; retention inventoried, nothing deleted.
+- **Telemetry:** vendor-neutral metrics for offers, GPS, refusals and address lookups (nothing exported). Location report 3 → 2 statements. Pool and rate-limit limits documented.
+- **Web:** the demo loads in its own chunk and its clock runs only on demo routes; main JS 282 → 208 kB gzip. **Flutter:** timed-out requests are aborted.
+- iOS project change explained (a `pod install`), not edited. D-P59, D-P65 and the new D-P66–D-P68 are open.
+- Backend **367 passed**; Web **1320 passed, 6 skipped**; Flutter **1241 passed, 2 skipped**. Local and uncommitted. [Report](2026-12-15-stabilization-and-production-readiness.md).
+
+## 2026-12-14 — Delivery Areas: hard record pagination, parent context on the item
+
+- **At most ten persisted records per page** (`items.length <= 10`), flat, in tree order; `total` counts records. A subdivision carries its area's name and status as scalars; the separate parent list is gone.
+- **Display:** a subdivision whose area is on another page is shown once with «ضمن: <area>»; no area row is repeated.
+- **Preview** stays self-contained: one request, no catalogue read.
+- Backend **357 passed**; Web **1313 passed, 6 skipped**. Local and uncommitted. [Contract and tests](2026-12-14-delivery-areas-hard-record-pagination-and-self-contained-preview.md).
+
+## 2026-12-14 — Delivery Areas: ten records per page and a self-contained bundle preview (Codex review)
+
+- **Page size counts records:** at most ten area and subdivision records per page, in tree order; a continued area is named once as context. `total` counts records.
+- **Preview:** the server returns the reused record's status and the names in alias messages, so the review reads nothing else.
+- Backend **357 passed**; Web **1310 passed, 6 skipped**. Local and uncommitted. [Causes, design and tests](2026-12-14-delivery-areas-data-boundary-and-preview-efficiency.md).
+
+## 2026-12-14 — Delivery Areas: pagination and async-state corrections (Codex review)
+
+- **Paged table:** new `GET /admin/areas/directory`, at most ten top-level areas per page, each with its subdivisions; search and filters on the server. The live page uses the shared pagination and counter.
+- **Bundle:** «تأكيد الإنشاء» commits exactly the draft that was previewed; late or overlapping previews are ignored.
+- **Dialogs:** a late save of one area no longer closes or resets the dialog of another.
+- Backend **355 passed**; Web **1306 passed, 6 skipped**. Local and uncommitted. [Causes, fixes and tests](2026-12-14-delivery-areas-pagination-and-async-state-corrections.md).
+
+## 2026-12-14 — Delivery Areas and the twelve governorates (D-A125)
+
+- **Database:** migration R9 seeds the twelve Jordanian governorates in the product's order and adds `reference.governorates.sort_order`. An existing governorate with the same name keeps its ID.
+- **API:** the governorate list follows that order; area answers add `merchantCoverageCount` and `orderCount`, counted in one statement. No new route.
+- **Real Admin:** `/admin/areas` on the API, with the same screen as the demo. The bundle is planned only by the server.
+- Backend **352 passed**; Web **1297 passed, 6 skipped** (one is the new opt-in live test, skipped without a server); local API, health, Swagger and live wiring checked on temporary services only.
+- Local and uncommitted. D-P59 and D-P65 stay open. [Plan, checks and limits](2026-12-14-delivery-areas-governorates-live-integration.md).
+
+## 2026-12-14 — Architecture separation audit
+
+- **Internal moves only.** No route, payload, SQL, migration, screen or rule changed.
+- **Flutter:** the Google Maps links moved from `StringApi` to `PickupNavigationLauncher`.
+- **Web:** the Delivery Areas table reads no store; one `areaUsage` query replaces two copies of the counting rule.
+- **Backend:** the orderability rule and the Captain and Merchant order views moved out of endpoint classes, so no module calls another module's endpoints.
+- **New boundary tests** in Web and Backend. Flutter 1239 passed; Web 1265 passed, 5 skipped; Backend 345 passed.
+- **Follow-up after Codex's review:** the Web boundary test now resolves real import targets and takes its production scope from the router. It found two live screens that loaded the demo store through shared code (`StatusBadge`, the cancel frame); both were fixed by moving code. `AreaTreeTable` computes usage once per row. Web 1280 passed, 5 skipped.
+- Local and uncommitted. [Audit matrix, changes and checks](2026-12-14-architecture-separation-audit.md).
+
+## 2026-12-14 — Git status after the documentation push
+
+- **Documentation only.** The project and Backend status pages now name two commits: `723fcd3` for the latest application changes and `85b47c7` for the documentation corrections. Both are on GitHub; nothing is deployed.
+- No application tests were run. D-P59 and D-P65 stay open.
+- [Baseline and checks](2026-12-14-git-status-after-documentation-push.md).
+
 ## 2026-12-14 — Documentation status and history corrections
 
 - **Documentation only.** No code, decision, database or service change.

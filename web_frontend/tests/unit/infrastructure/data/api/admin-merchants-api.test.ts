@@ -40,11 +40,11 @@ describe('admin merchants API module', () => {
     expect(request).toHaveBeenCalledWith('/admin/merchants/directory', { query: { page: '2', pageSize: '10', q: 'خلدا', categoryCode: 'review', status: 'inactive' } });
 
     request.mockResolvedValueOnce(answer(dto(), { 'Idempotent-Replayed': 'true' }));
-    const created = await repo.create({ storeName: 'س', categoryCode: 'restaurant', phone: '0791234567', username: 'u.x', password: 'p', pickup: { areaId: 'a', lat: 31.9, lng: 35.9 } }, 'key-1');
+    const created = await repo.create({ storeName: 'س', categoryCode: 'restaurant', phone: '0791234567', username: 'u.x', password: 'p', pickup: { areaId: 'a', lat: 31.9, lng: 35.9, source: 'photon' } }, 'key-1');
     expect(created).toMatchObject({ ok: true, replayed: true });
     expect(request).toHaveBeenLastCalledWith('/admin/merchants', expect.objectContaining({
       method: 'POST', headers: { 'Idempotency-Key': 'key-1' },
-      body: { storeName: 'س', categoryCode: 'restaurant', phoneNumber: '0791234567', username: 'u.x', password: 'p', pickup: { areaId: 'a', latitude: 31.9, longitude: 35.9 } },
+      body: { storeName: 'س', categoryCode: 'restaurant', phoneNumber: '0791234567', username: 'u.x', password: 'p', pickup: { areaId: 'a', latitude: 31.9, longitude: 35.9, source: 'photon' } },
     }));
   });
 

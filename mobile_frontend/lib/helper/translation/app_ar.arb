@@ -446,7 +446,7 @@
   "@walletCurrencySymbol": { "description": "Jordanian Dinar symbol shown after a wallet amount (PRODUCT_OVERVIEW: JOD, د.أ)." },
   "walletBalanceUnknownValue": "—",
   "@walletBalanceUnknownValue": { "description": "Visible placeholder in the Home app bar when the total wallet balance is not known. Never a zero amount." },
-  "availabilityToggleLabel": "استقبال عروض الطلبات الجديدة",
+  "availabilityToggleLabel": "متاح / غير متاح",
   "@availabilityToggleLabel": { "description": "Accessible name and label of the captain availability switch. Copy pending owner review (Task 24)." },
   "availabilityStatusAvailable": "أنت متاح، وقد تصلك عروض طلبات جديدة.",
   "@availabilityStatusAvailable": { "description": "Shown only when the backend confirmed the captain is Available. Copy pending owner review (Task 24)." },

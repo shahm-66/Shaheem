@@ -12,6 +12,17 @@ Reviewed on 2026-12-13 against the [owner decision register](../../../mobile_fro
 | [Implemented database R1–R7](../../database/erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-11_R7-dispatch-external.drawio) | Historical | The catalog before the Captain number: 236 columns, 25 UNIQUE, 67 CHECK. |
 | [Implemented database R1–R6](../../database/erd/SHAHM_DATABASE_IMPLEMENTED_R6_05195c3.drawio) | Historical | The catalog before Slice C: 29 tables, 202 columns, 53 FKs, 22 UNIQUE and 51 CHECK. |
 
+## Delivery Areas and governorates, D-A125 (2026-12-14)
+
+- Backend Class Diagram, one label: `CatalogueEndpoints` serves the twelve seeded governorates and the area counts, and the live `/admin/areas` page uses it with `AreaBundleEndpoints`.
+- The database change (R9, `reference.governorates.sort_order`) is in the new [R9 ERD](../../database/erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-14_R9-governorates.drawio); the R8 ERD is kept as history.
+- Structure checked (XML). Not opened in draw.io. [Task](../../changes/2026-12-14-delivery-areas-governorates-live-integration.md).
+
+## Architecture audit (2026-12-14)
+
+- Backend Class Diagram, two labels: `MerchantOrdering` evaluates orderability (was `PricingEndpoints`), and quotes reuse `MerchantOrdering.EvaluateAsync` (was `EvaluateOrderingAsync`).
+- Structure checked (XML). Not opened in draw.io. No database diagram changed. [Task](../../changes/2026-12-14-architecture-separation-audit.md).
+
 ## Address of a tapped point, D-A124 (2026-12-13)
 
 - **Class Diagram:** **Implemented backend architecture** has a new `Locations` box. **Admin external delivery · live web screen** shows the endpoint, the Google adapter and the Web parts. **External captain request** and the web boundary name the lookup on both screens.

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import type { AdminCataloguePort } from '@/application/adminCatalogue';
 import type { AdminCaptainWalletsPort } from '@/application/adminCaptainWallets';
 import type { AdminCaptainsPort } from '@/application/adminCaptains';
 import type { AdminDispatchPort } from '@/application/adminDispatch';
@@ -8,6 +9,7 @@ import type { MerchantPortalPort } from '@/application/merchantPortal';
 import type { PointAddressPort } from '@/application/pointAddress';
 import { parseApiBaseUrl } from '@/infrastructure/data/api/config';
 import { createAdminCaptainsApi } from '@/infrastructure/data/api/modules/adminCaptains/adminCaptainsApi';
+import { createAdminCatalogueApi } from '@/infrastructure/data/api/modules/adminCatalogue/adminCatalogueApi';
 import { createAdminDispatchApi } from '@/infrastructure/data/api/modules/adminDispatch/adminDispatchApi';
 import { createAdminMerchantsApi } from '@/infrastructure/data/api/modules/adminMerchants/adminMerchantsApi';
 import { createAuthApi } from '@/infrastructure/data/api/modules/auth/authApi';
@@ -18,6 +20,7 @@ import { createBackendSession, type BackendAdmin, type BackendAdminSession, type
 import { createApiTransport } from '@/infrastructure/data/api/transport';
 import { createAdminCaptainWalletsRepository } from '@/infrastructure/data/repositories/adminCaptainWalletsRepository';
 import { createAdminCaptainsRepository } from '@/infrastructure/data/repositories/adminCaptainsRepository';
+import { createAdminCatalogueRepository } from '@/infrastructure/data/repositories/adminCatalogueRepository';
 import { createAdminDispatchRepository } from '@/infrastructure/data/repositories/adminDispatchRepository';
 import { createAdminMerchantsRepository } from '@/infrastructure/data/repositories/adminMerchantsRepository';
 import { createCaptainRegistrationReviewRepository } from '@/infrastructure/data/repositories/captainRegistrationReviewRepository';
@@ -55,6 +58,8 @@ export interface BackendWiring {
   adminDispatch: AdminDispatchPort;
   /** The address of a tapped map point, asked through the server (D-A124, 2026-12-13). */
   pointAddress: PointAddressPort;
+  /** Governorates, areas, subdivisions and area bundles (live `/admin/areas`, D-A125, 2026-12-14). */
+  adminCatalogue: AdminCataloguePort;
 }
 
 /** Builds the wiring over one transport. Exported for the live acceptance test. */
@@ -72,6 +77,7 @@ export const createBackendWiring = (apiOrigin: string, fetchImpl?: typeof fetch)
     adminCaptains: createAdminCaptainsRepository(captainsApi, merchantsApi),
     adminDispatch: createAdminDispatchRepository(createAdminDispatchApi(client)),
     pointAddress: createPointAddressRepository(createPointAddressApi(client), client),
+    adminCatalogue: createAdminCatalogueRepository(createAdminCatalogueApi(client)),
   };
 };
 

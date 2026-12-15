@@ -1,8 +1,9 @@
 namespace Shahm.Modules.Catalogue.Domain;
 
 /// <summary>
-/// A governorate entered by Admin (D-A94). Deactivation blocks new selections inside it and never
-/// deletes history. There is no City layer.
+/// A governorate (D-A94). The twelve Jordanian governorates are seeded by migration R9 (D-A125); an Admin may
+/// add more and edit or stop any of them. Deactivation blocks new selections inside it and never deletes
+/// history. There is no City layer.
 /// </summary>
 public sealed class Governorate
 {
@@ -14,6 +15,12 @@ public sealed class Governorate
     public string? NameEn { get; set; }
     /// <summary>False blocks new selections inside the governorate; history is kept.</summary>
     public bool IsActive { get; set; }
+    /// <summary>
+    /// Display position of the twelve seeded Jordanian governorates, 1–12 in the product's order (D-A125, migration
+    /// R9); unique. Null for a governorate added later by an Admin: lists show those after the seeded ones, by name.
+    /// Set only by the migration, never by the API.
+    /// </summary>
+    public int? SortOrder { get; set; }
     /// <summary>Server time of creation (UTC).</summary>
     public DateTimeOffset CreatedAt { get; set; }
     /// <summary>Server time of the last change (UTC).</summary>

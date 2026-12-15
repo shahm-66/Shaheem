@@ -1,6 +1,16 @@
 # Backend implementation status
 
-**Git state (2026-12-14):** everything on this page is committed and on GitHub in `723fcd3` (`merge/yousef-omar`). "Local/test" means it ran only on local and disposable databases. **Nothing is deployed.** [Which commit holds what](../changes/2026-12-14-documentation-status-and-history-corrections.md#1-baseline).
+**Git state (2026-12-14):** the latest Backend changes, through D-A124, are committed in `723fcd3`; earlier work is in [earlier commits](../changes/2026-12-14-documentation-status-and-history-corrections.md#1-baseline). The documentation corrections to this page and related pages are committed in `85b47c7`. Both are on GitHub in `merge/yousef-omar` ([check](../changes/2026-12-14-git-status-after-documentation-push.md)). "Local/test" means it ran only on local and disposable databases. **Nothing is deployed.**
+
+**2026-12-14: Delivery Areas hard record pagination.** Directory items are flat records with scalar parent context (`parentAreaNameAr`, `parentAreaIsActive`); the separate parent list is gone. **357 passed**. Local, **uncommitted**. [Task](../changes/2026-12-14-delivery-areas-hard-record-pagination-and-self-contained-preview.md).
+
+**2026-12-14: Delivery Areas page size counts records; preview carries its display data.** The directory returns at most ten area and subdivision records per page in tree order, with the context of a continued area; the bundle preview adds `existingIsActive`, `matchedAreaName` and `aliasOwners`. **357 passed**. Local, **uncommitted**. [Task](../changes/2026-12-14-delivery-areas-data-boundary-and-preview-efficiency.md).
+
+**2026-12-14: paged Delivery Areas table.** New `GET /admin/areas/directory`: at most ten top-level areas per page, each with its subdivisions, server-side search and filters. **355 passed**. Local, **uncommitted**. [Task](../changes/2026-12-14-delivery-areas-pagination-and-async-state-corrections.md).
+
+**2026-12-14: Delivery Areas and governorates (D-A125).** Migration `GovernorateCatalogueR9` adds `reference.governorates.sort_order` and seeds the twelve Jordanian governorates; existing ones with the same name keep their ID. The governorate list follows that order. `AdminAreaDto` adds `merchantCoverageCount` and `orderCount`, read in the same statement. No new route. **352 passed**. Local, **uncommitted**. [Task](../changes/2026-12-14-delivery-areas-governorates-live-integration.md).
+
+**2026-12-14: architecture audit, internal moves only.** The orderability rule moved from `PricingEndpoints` to `MerchantOrdering`; the Captain and Merchant order views moved from their endpoint classes to `CaptainOrderViews` and `MerchantOrderViews`. Routes, payloads, SQL and rules are unchanged. New `ArchitectureBoundaryTests`. **345 passed**. Local, **uncommitted**. [Task](../changes/2026-12-14-architecture-separation-audit.md).
 
 **2026-12-13: point address lookup (D-A124).** `POST /admin/point-address-lookups` asks Google Geocoding v4 for the address of a tapped point. New module `Locations`, new setting `Maps:GeocodingApiKey`, no table or migration. **344 passed**. Local/test, in `723fcd3`. [Task](../changes/2026-12-13-point-address-lookup.md).
 
@@ -52,7 +62,7 @@ The sections below were first written on 2026-12-05 at `488c579` and extended si
 | `backend/tests/Integration/` | Tracked | `Shahm.IntegrationTests` (xUnit v3, Microsoft.Testing.Platform) against real disposable PostgreSQL; each test class gets a fresh migrated database |
 | Staging work | Tracked, since `4cf748c` | Files: `Platform/Hosting/TeamAccess.cs`, `appsettings.Staging.json`, `backend/Dockerfile`, `backend/.dockerignore`, `backend/deploy/staging/runtime-grants.sql`, `backend/scripts/team-access-token.sh`. Changes to `AuthOptions.cs`, `BootstrapAdminCommand.cs`, `ShahmApplication.cs`, `ApiProblems.cs`, `Program.cs`, `shahm.csproj` and the test infrastructure. Task: [`../changes/2026-12-05-render-staging.md`](../changes/2026-12-05-render-staging.md) |
 | R2 backend slice | Tracked, since `4cf748c` | Modules `Catalogue`, `Pricing`, the `Accounts` Merchant and Captain features, Identity rename support, migration `20261205130632_CatalogueMerchantsPricingR2` with its reviewed SQL, `Platform/Hosting/RequestHelpers.cs`, new integration test classes (`CatalogueTests`, `MerchantTests`, `PricingTests`, `CaptainAdminTests`, `MigrationTests`). Task: [`../changes/2026-12-05-backend-implementation-r2.md`](../changes/2026-12-05-backend-implementation-r2.md) |
-| `backend/tests/Architecture/` | Tracked (`.gitkeep`) | Empty; boundary tests not written |
+| `backend/tests/Architecture/` | Tracked (`.gitkeep`) | Empty. The first boundary check, `ArchitectureBoundaryTests`, lives in `tests/Integration/` (2026-12-14, local, uncommitted) |
 | `backend/shahm/docs/` | Tracked | R4.1 design handoff package (reference only; `SHA256SUMS.txt`) |
 | `shahem/` | **Untracked nested Git repository** | Separate console project (`shahem_backend`, prints "Hello, World!"). Preserved unchanged; not the backend starting point |
 
@@ -109,6 +119,23 @@ The sections below were first written on 2026-12-05 at `488c579` and extended si
 - **React** (with `VITE_SHAHM_API_BASE_URL`): the live Admin area and the live Merchant portal. Other screens are the browser demo. See [web status](../frontend/web/IMPLEMENTATION_STATUS.md).
 - First wiring notes: [R1 frontend impact](../changes/2026-12-04-auth-identity.md#frontend-impact-frontend-folders-were-not-changed).
 
+## Operations (2026-12-15, local, uncommitted)
+
+**Local safety and order write guard ([record](../changes/2026-12-15-local-safety-order-write-guard-and-pickup-source-fix.md), D-A129):** listener-aware local development mode; R11 database triggers refuse order work on unmarked databases; EF backstop covers modifications; readiness reports object privileges beyond the grants file; pickup edits may omit `source` only for the unchanged point.
+
+**Deployment threat model and pickup provenance ([record](../changes/2026-12-15-deployment-threat-model-and-pickup-provenance.md), D-A128):** `LocalDevelopment` mode (Debug + `Development`/`Testing` + explicit opt-in) replaces every environment-name relaxation (Swagger/OpenAPI, team gate, `local-test` profile, over-privileged login); `HostedConfigurationGuard` refuses unsafe hosted configurations at startup; HSTS always on; the synthetic marker is bound to the cluster (v2) and a non-loopback listener refuses orders; migration R10 adds `accounts.merchant_pickup_locations.source` with the Google sources refused. Backend 466 passed in both modes; CI executed locally only.
+
+**B1 layered real-order gate and follow-up ([record](../changes/2026-12-15-b1-layered-real-order-gate-and-stabilization-follow-up.md)):** order creation and progression need every layer of local synthetic mode (Debug build, `Development`/`Testing`, `LocalSynthetic:Enabled=true`, no trusted proxies, loopback database, owner-set synthetic database marker, local request; D-A127); a Release build refuses in any environment. Readiness also fails outside `Development`/`Testing` for an over-privileged runtime login. The backup check compares against an independent schema-only reference restore. CI workflow prepared, not run.
+
+**Corrected after Codex's review ([record](../changes/2026-12-15-corrective-stabilization-after-codex-review.md)):** the D-P65 guard refuses order creation and progression outside `Development`/`Testing` (`403 orders_not_enabled`); readiness checks all 105 runtime privileges and rechecks every 5 minutes; the backup check compares full definitions and row contents and fails non-zero; the restricted test mode passes in full (382) with separate operator/runtime identities; exception logs carry route templates and trace ids only.
+
+[Stabilization record](../changes/2026-12-15-stabilization-and-production-readiness.md), details in [`OPERATIONS.md`](OPERATIONS.md):
+
+- **Implemented and tested locally:** advisory-free plain build (Identity, Bcl.Cryptography, EF Core 10.0.16; images 10.0.405/10.0.16); runtime grants for every route; `/health/ready` with migration and grant checks; `Shahm.Api` metrics (offers at commit, audit refusals, GPS reports, address lookups); one statement fewer per stored location report; a connection-budget warning.
+- **Verified locally only:** backup and restore of a disposable database ([runbook](../database/BACKUP_AND_RESTORE.md)).
+- **Not implemented:** metric/trace export, alerting, hosted backups, retention cleanup (no approved rule, [inventory](../database/RETENTION.md)), push delivery of offers (D-P66), a shared rate limiter.
+- **Unverified:** any hosted environment, production capacity, real devices and browsers.
+
 ## Dated test evidence
 
 | Date | Scope | Result | Record |
@@ -154,7 +181,7 @@ The sections below were first written on 2026-12-05 at `488c579` and extended si
 | RFC 9457 Problem Details with stable codes | D-A54 | **Yes (R1)** ([matrix](API_CONTRACTS.md#error-code-matrix)) |
 | Idempotent commands | D-A56 | **Yes** for Admin account commands (R1), every R2 command and Merchant order creation (R4) |
 | Audit | Approved | **Yes** for sign-in, refresh reuse, logout, Admin account actions, R2 catalogue, Merchant, pricing and Captain writes (notes text never stored) and order creation (R4; no customer data) |
-| PostgreSQL + EF Core Npgsql, migrations | D-A53 | **Yes (R1–R8, C1, C2)**: 32 tables. PostGIS used for the pickup point (R2) |
+| PostgreSQL + EF Core Npgsql, migrations | D-A53 | **Yes (R1–R9, C1, C2)**: 32 tables. PostGIS used for the pickup point (R2) |
 | Transactional outbox, SignalR, push, background workers | D-A55, D-A72 | No ([what works without them](REALTIME_AND_BACKGROUND_JOBS.md)) |
 | Merchant order creation with honored quote, own-branch reads, assigned-Captain read, display numbers | D-A104–D-A106 | **Yes (R4)**: immediate orders only; dispatched through C1 since 2026-12-11 |
 | Private dispatch (Admin queue, two-minute private offer, eligibility, acceptance), Captain availability and location, first arrival, Merchant cancellation | D-A117 | **Yes (C1, C2; local)** |

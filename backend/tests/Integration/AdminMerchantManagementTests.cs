@@ -35,7 +35,7 @@ public sealed class AdminMerchantManagementTests(ShahmApiFactory factory) : ICla
     private static object Body(string username, Guid areaId, string storeName, string phone = "0791234567", string category = "restaurant") => new
     {
         storeName, categoryCode = category, phoneNumber = phone, username, password = ApiClient.StrongPassword,
-        pickup = new { areaId, latitude = CatalogueFixtures.Latitude, longitude = CatalogueFixtures.Longitude },
+        pickup = new { areaId, latitude = CatalogueFixtures.Latitude, longitude = CatalogueFixtures.Longitude, source = "openstreetmap" },
     };
 
     private Task<ApiResult> CreateAsync(SignedIn admin, object body, string? key = null) =>
@@ -194,7 +194,7 @@ public sealed class AdminMerchantManagementTests(ShahmApiFactory factory) : ICla
         var policy = await CreateAsync(c.Admin, new
         {
             storeName = "متجر كلمة ضعيفة", categoryCode = "restaurant", phoneNumber = "0791234567", username = weak, password = "123",
-            pickup = new { areaId = c.Area, latitude = CatalogueFixtures.Latitude, longitude = CatalogueFixtures.Longitude },
+            pickup = new { areaId = c.Area, latitude = CatalogueFixtures.Latitude, longitude = CatalogueFixtures.Longitude, source = "openstreetmap" },
         });
         Assert.Equal(HttpStatusCode.UnprocessableEntity, policy.Status);
         Assert.Equal("password_policy_violation", policy.Code);
@@ -308,7 +308,7 @@ public sealed class AdminMerchantManagementTests(ShahmApiFactory factory) : ICla
         Assert.False(detail.Body.GetProperty("categorySelectable").GetBoolean());
 
         var given = await factory.CallAsync(HttpMethod.Patch, $"/api/v1/admin/merchants/{m.MerchantId}/pickup", c.Admin.AccessToken,
-            new { areaId = c.Sub, latitude = 31.96, longitude = 35.91 });
+            new { areaId = c.Sub, latitude = 31.96, longitude = 35.91, source = "openstreetmap" });
         Assert.True(given.Status == HttpStatusCode.OK, given.Raw);
         Assert.Equal(c.Sub, given.Body.GetProperty("pickup").GetProperty("areaId").GetGuid());
         Assert.Equal($"{c.AreaName} › {c.SubName}", given.Body.GetProperty("pickupAreaLabel").GetString());
@@ -377,7 +377,7 @@ public sealed class AdminMerchantManagementTests(ShahmApiFactory factory) : ICla
         // Edits after the orders: price, store name and pickup change; the stored snapshots do not.
         await factory.CallAsync(HttpMethod.Put, $"/api/v1/admin/merchants/{a.MerchantId}/pricing/{c.Destination}", c.Admin.AccessToken, new { deliveryFeeFils = 4000 });
         await factory.CallAsync(HttpMethod.Patch, $"/api/v1/admin/merchants/{a.MerchantId}", c.Admin.AccessToken, new { storeName = "اسم بعد الطلبات", categoryCode = "restaurant", phoneNumber = "0791234567", isActive = true });
-        await factory.CallAsync(HttpMethod.Patch, $"/api/v1/admin/merchants/{a.MerchantId}/pickup", c.Admin.AccessToken, new { areaId = c.Sub, latitude = 31.97, longitude = 35.92 });
+        await factory.CallAsync(HttpMethod.Patch, $"/api/v1/admin/merchants/{a.MerchantId}/pickup", c.Admin.AccessToken, new { areaId = c.Sub, latitude = 31.97, longitude = 35.92, source = "openstreetmap" });
 
         var page = await factory.CallAsync(HttpMethod.Get, $"/api/v1/admin/merchants/{a.MerchantId}/orders?pageSize=2", c.Admin.AccessToken);
         Assert.Equal(HttpStatusCode.OK, page.Status);

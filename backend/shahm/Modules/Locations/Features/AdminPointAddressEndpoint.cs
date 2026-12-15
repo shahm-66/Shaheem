@@ -1,3 +1,4 @@
+using Shahm.Platform.Observability;
 using Shahm.Modules.Accounts.Domain;
 using Shahm.Modules.Identity.Security;
 using Shahm.Modules.Locations.Contracts;
@@ -38,6 +39,7 @@ public static class AdminPointAddressEndpoint
         if (!throttle.TryAcquire(http.Current().UserId, out var wait)) return Refuse(ApiProblems.RateLimited, http, wait);
 
         var result = await provider.LookupAsync(body.Latitude!.Value, body.Longitude!.Value, ct);
+        ShahmTelemetry.AddressLookups.Add(1, new KeyValuePair<string, object?>("shahm.outcome", OutcomeTag(result.Outcome)));
         return result.Outcome switch
         {
             PointAddressOutcome.Answered => TypedResults.Ok(new PointAddressDto(result.FormattedAddress)),
@@ -46,6 +48,15 @@ public static class AdminPointAddressEndpoint
             _ => Refuse(ApiProblems.AddressLookupFailed, http, null),
         };
     }
+
+    /// <summary>The metric word for an outcome (fixed vocabulary; never the address or the point).</summary>
+    private static string OutcomeTag(PointAddressOutcome outcome) => outcome switch
+    {
+        PointAddressOutcome.Answered => "answered",
+        PointAddressOutcome.Unavailable => "unavailable",
+        PointAddressOutcome.QuotaExhausted => "quota_exhausted",
+        _ => "failed",
+    };
 
     private static IResult Refuse(ProblemKind kind, HttpContext http, TimeSpan? wait)
     {

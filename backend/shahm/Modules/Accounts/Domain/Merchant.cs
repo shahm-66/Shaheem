@@ -53,6 +53,53 @@ public sealed class MerchantPickupLocation
     public DateTimeOffset UpdatedAt { get; set; }
     /// <summary>The Admin who last set the pickup point.</summary>
     public Guid UpdatedByUserId { get; set; }
+    /// <summary>
+    /// Where the coordinates came from, as declared by the Admin who set them (<see cref="PickupSources"/>). Points stored
+    /// before provenance existed are <see cref="PickupSources.LegacyUnknown"/>.
+    /// </summary>
+    public string Source { get; set; } = "";
+}
+
+/// <summary>
+/// Provenance of a Merchant pickup point (owner decision A, 2026-12-15, D-A128). D-P65 (whether Google-derived points may
+/// be stored) is open, so both Google categories are refused until it is decided; a point tapped on a Google basemap counts
+/// as Google until D-P65 says otherwise. The server cannot inspect where a client's coordinates really came from: the
+/// declaration is required, validated, stored with the point, audited with its author and part of the idempotency
+/// fingerprint, so a false declaration is an attributable act, never a silent default.
+/// </summary>
+public static class PickupSources
+{
+    /// <summary>A Google Places search result.</summary>
+    public const string GooglePlaces = "google_places";
+    /// <summary>A tap on a Google basemap (its classification is part of D-P65).</summary>
+    public const string GoogleMapTap = "google_map_tap";
+    /// <summary>A tap on an OpenStreetMap basemap.</summary>
+    public const string OpenStreetMap = "openstreetmap";
+    /// <summary>A Photon search result (OpenStreetMap data).</summary>
+    public const string Photon = "photon";
+    /// <summary>Coordinates typed or pasted by the Admin.</summary>
+    public const string Manual = "manual";
+    /// <summary>A point stored before provenance was recorded; never accepted from a client.</summary>
+    public const string LegacyUnknown = "legacy_unknown";
+
+    /// <summary>The values a client may declare.</summary>
+    public static readonly IReadOnlyList<string> Declarable = [GooglePlaces, GoogleMapTap, OpenStreetMap, Photon, Manual];
+
+    /// <summary>Every stored value (the database CHECK constraint lists the same set).</summary>
+    public static readonly IReadOnlyList<string> All = [.. Declarable, LegacyUnknown];
+
+    /// <summary>Declared sources that may not be stored while D-P65 is open.</summary>
+    public static readonly IReadOnlyList<string> BlockedUntilDp65 = [GooglePlaces, GoogleMapTap];
+
+    /// <summary>
+    /// A field error code for the declaration (<c>pickup_source_required</c>, <c>pickup_source_unknown</c>), or null when
+    /// it is one of <see cref="Declarable"/>. Exact match only: no trimming or case folding turns another value into one.
+    /// </summary>
+    public static string? Validate(string? source) =>
+        string.IsNullOrEmpty(source) ? "pickup_source_required" : Declarable.Contains(source, StringComparer.Ordinal) ? null : "pickup_source_unknown";
+
+    /// <summary>True when the declared source may not be stored until D-P65 is decided.</summary>
+    public static bool IsBlocked(string source) => BlockedUntilDp65.Contains(source, StringComparer.Ordinal);
 }
 
 /// <summary>Merchant field limits and the coordinate rule shared by validators and the schema.</summary>

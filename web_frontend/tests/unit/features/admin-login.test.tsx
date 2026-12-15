@@ -15,6 +15,10 @@ import { AppRoutes } from '@/app/App';
 import { API_NOT_CONFIGURED, SESSION_EXPIRED, adminSignInMessage, clearAdminSignOut } from '@/features/auth/backendSignIn';
 import { SESSION_CHECK_UNAVAILABLE } from '@/shared/components/layout/SessionCheckUnavailable';
 import { ADMIN_USER, MERCHANT_USER, fakeSession, wiring, tablePage } from './backendFakes';
+import { preloadDemoChunk } from './demoChunk';
+
+// Demo routes load lazily: load the demo chunk once, with its own budget (F5).
+preloadDemoChunk();
 
 vi.mock('@/shared/components/map/BaseMap', () => ({
   BaseMap: ({ label, children }: { label: string; children?: ReactNode }) => <div aria-label={label}>{children}</div>,
@@ -132,7 +136,7 @@ describe('the main login (/login) on the SHAHM API', () => {
     expect(screen.queryByText('أدوات وحسابات العرض')).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('link', { name: /النسخة التجريبية/ }));
     expect(where()).toBe('/demo/login');
-    expect(screen.getByText('أدوات وحسابات العرض')).toBeInTheDocument();
+    expect(await screen.findByText('أدوات وحسابات العرض')).toBeInTheDocument();
   });
 });
 
@@ -145,7 +149,8 @@ describe('the real Admin area (/admin)', () => {
     // «التجار» added 2026-12-08; «محافظ الكباتن» 2026-12-09 (D-A109). D-A112: both Captain pages sit in the collapsed «الكباتن» group.
     // 2026-12-09: «طلب كابتن خارجي» opens the review-only external delivery screen (live route).
     // 2026-12-12: «مركز التوزيع» is the live dispatch queue (Slice C1 review fix).
-    expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(['لوحة التحكم', 'التجار', 'مركز التوزيع', 'طلب كابتن خارجي', 'الإعدادات']);
+    // 2026-12-14 (D-A125): «مناطق التوصيل» is the live Delivery Areas page, after the Captains group as in the demo.
+    expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(['لوحة التحكم', 'التجار', 'مركز التوزيع', 'طلب كابتن خارجي', 'مناطق التوصيل', 'الإعدادات']);
     expect(within(nav).getByRole('link', { name: 'طلب كابتن خارجي' })).toHaveAttribute('href', '/admin/orders/external/new');
     await user.click(within(nav).getByRole('button', { name: 'الكباتن' }));
     await user.click(within(nav).getByRole('link', { name: 'طلبات تسجيل الكباتن' }));
@@ -252,7 +257,7 @@ describe('the real Admin area (/admin)', () => {
     const client = fakeSession(null);
     mount('/demo/login', client);
     const user = userEvent.setup();
-    await user.type(screen.getByLabelText('اسم المستخدم'), DEMO_ADMIN.username);
+    await user.type(await screen.findByLabelText('اسم المستخدم'), DEMO_ADMIN.username);
     await user.type(screen.getByLabelText('كلمة المرور'), DEMO_ADMIN.password);
     await user.click(screen.getByRole('button', { name: 'دخول' }));
     await waitFor(() => expect(where()).toBe('/demo/admin'));

@@ -1,14 +1,10 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { enableCrossTabSync } from '@/app/state';
-import { useSimulationClock } from '@/shared/hooks/application';
 import { Toaster } from '@/shared/components/toast';
 import { ScrollToTop } from '@/app/ScrollToTop';
 import { AppErrorBoundary } from '@/app/AppErrorBoundary';
 import { LoginPage } from '@/features/auth/LoginPage';
-import { DemoLoginPage } from '@/features/auth/DemoLoginPage';
 import { RequireBackendAdmin } from '@/features/auth/RequireBackendAdmin';
-import { HomeRedirect, RequireSession } from '@/features/auth/RequireSession';
 import { LiveAdminLayout } from '@/features/admin/live/LiveAdminLayout';
 import { LiveAdminDashboard } from '@/features/admin/live/LiveAdminDashboard';
 import { LiveAdminSettingsPage } from '@/features/admin/live/LiveAdminSettingsPage';
@@ -19,41 +15,53 @@ import { LiveMerchantPricingPage } from '@/features/admin/live/merchants/LiveMer
 import { LiveCaptainsPage } from '@/features/admin/live/captains/LiveCaptainsPage';
 import { LiveCaptainWalletsPage } from '@/features/admin/live/wallets/LiveCaptainWalletsPage';
 import { LiveDispatchPage } from '@/features/admin/live/dispatch/LiveDispatchPage';
+import { LiveServiceAreasPage } from '@/features/admin/live/areas/LiveServiceAreasPage';
 import { DEMO_ADMIN, DEMO_LOGIN, REAL_LOGIN } from '@/app/routes';
-import { AdminLayout } from '@/features/admin/AdminLayout';
-import { DashboardPage } from '@/features/admin/dashboard/DashboardPage';
-import { DispatchPage } from '@/features/admin/dispatch/DispatchPage';
-import { LiveMapPage } from '@/features/admin/live-map/LiveMapPage';
-import { OrdersPage } from '@/features/admin/OrdersPage';
-import { DemoCaptainRegistrationsPage } from '@/features/admin/captain-registrations/DemoCaptainRegistrationsPage';
-import { DemoExternalDeliveryPage } from '@/features/admin/external-delivery/DemoExternalDeliveryPage';
-import { MerchantsPage } from '@/features/admin/MerchantsPage';
-import { CaptainsPage } from '@/features/admin/captains/CaptainsPage';
 import { CaptainRegistrationsPage } from '@/features/admin/captain-registrations/CaptainRegistrationsPage';
-import { ServiceAreasPage } from '@/features/admin/service-areas/ServiceAreasPage';
-import { MerchantPricingPage } from '@/features/admin/merchant-pricing/MerchantPricingPage';
-import { MerchantPricingDetails } from '@/features/admin/merchant-pricing/MerchantPricingDetails';
-import { WalletsPage } from '@/features/admin/WalletsPage';
-import { AdminSettingsPage } from '@/features/admin/AdminSettingsPage';
-import { MerchantPortal } from '@/features/merchant/MerchantPortal';
-import { MerchantLayout } from '@/features/merchant/MerchantLayout';
-import { MerchantSettingsPage } from '@/features/merchant/MerchantSettingsPage';
-import { MerchantAreasPage } from '@/features/merchant/areas/MerchantAreasPage';
-import { MerchantOrdersPage } from '@/features/merchant/orders/MerchantOrdersPage';
 import { MerchantConnectPage } from '@/features/merchant/live/MerchantConnectPage';
 import { LiveMerchantLayout } from '@/features/merchant/live/LiveMerchantLayout';
 import { LiveMerchantHome } from '@/features/merchant/live/LiveMerchantHome';
 import { LiveMerchantOrdersPage } from '@/features/merchant/live/LiveMerchantOrdersPage';
 import { LiveMerchantAreasPage } from '@/features/merchant/live/LiveMerchantAreasPage';
 import { LiveMerchantSettingsPage } from '@/features/merchant/live/LiveMerchantSettingsPage';
-import { CaptainApp } from '@/features/captain/CaptainApp';
 
 const ExternalDeliveryPage = lazy(() => import('@/features/admin/external-delivery/ExternalDeliveryPage'));
 
-export function App() {
-  useSimulationClock();
-  useEffect(() => enableCrossTabSync(), []);
+/**
+ * The demo screens load on demand, all from one chunk (`demoPages`), so real Admin and Merchant users never download
+ * them, and the demo clock runs only under `DemoRuntime` (stabilization 2026-12-15). Same screens, same routes.
+ */
+const demo = () => import('@/app/demoPages');
+type DemoPages = Awaited<ReturnType<typeof demo>>;
+function demoPage<K extends keyof DemoPages>(name: K) {
+  return lazy(async () => ({ default: (await demo())[name] as React.ComponentType<React.ComponentProps<DemoPages[K]>> }));
+}
+const DemoRuntime = demoPage('DemoRuntime');
+const DemoLoginPage = demoPage('DemoLoginPage');
+const HomeRedirect = demoPage('HomeRedirect');
+const RequireSession = demoPage('RequireSession');
+const AdminLayout = demoPage('AdminLayout');
+const DashboardPage = demoPage('DashboardPage');
+const DispatchPage = demoPage('DispatchPage');
+const LiveMapPage = demoPage('LiveMapPage');
+const OrdersPage = demoPage('OrdersPage');
+const DemoExternalDeliveryPage = demoPage('DemoExternalDeliveryPage');
+const DemoCaptainRegistrationsPage = demoPage('DemoCaptainRegistrationsPage');
+const MerchantsPage = demoPage('MerchantsPage');
+const MerchantPricingDetails = demoPage('MerchantPricingDetails');
+const CaptainsPage = demoPage('CaptainsPage');
+const ServiceAreasPage = demoPage('ServiceAreasPage');
+const MerchantPricingPage = demoPage('MerchantPricingPage');
+const WalletsPage = demoPage('WalletsPage');
+const AdminSettingsPage = demoPage('AdminSettingsPage');
+const MerchantPortal = demoPage('MerchantPortal');
+const MerchantLayout = demoPage('MerchantLayout');
+const MerchantSettingsPage = demoPage('MerchantSettingsPage');
+const MerchantAreasPage = demoPage('MerchantAreasPage');
+const MerchantOrdersPage = demoPage('MerchantOrdersPage');
+const CaptainApp = demoPage('CaptainApp');
 
+export function App() {
   return (
     <AppErrorBoundary>
     <BrowserRouter>
@@ -96,10 +104,13 @@ export function AppRoutes() {
         <Route path="captains" element={<LiveCaptainsPage />} />
         <Route path="captain-registrations" element={<CaptainRegistrationsPage />} />
         <Route path="wallets" element={<LiveCaptainWalletsPage />} />
+        <Route path="areas" element={<LiveServiceAreasPage />} />
         <Route path="settings" element={<LiveAdminSettingsPage />} />
         {/* Stale paths (e.g. old demo bookmarks): a notice, never an automatic move into the demo. */}
         <Route path="*" element={<LiveAdminNotFound />} />
       </Route>
+      {/* Demo only: one pathless layout owns the demo clock and store sync; its screens load from the demo chunk. */}
+      <Route element={<Suspense fallback={null}><DemoRuntime /></Suspense>}>
       <Route path={DEMO_LOGIN} element={<DemoLoginPage />} />
       <Route path="/demo" element={<HomeRedirect />} />
       <Route
@@ -125,15 +136,6 @@ export function AppRoutes() {
         <Route path="wallets" element={<WalletsPage />} />
         <Route path="settings" element={<AdminSettingsPage />} />
       </Route>
-      {/* The real Merchant portal on the SHAHM API (Slice A): its own entry and session guard.
-          The demo portal below (/merchant) is unchanged and never reaches the API. */}
-      <Route path="/merchant/connect" element={<MerchantConnectPage />} />
-      <Route path="/merchant/live" element={<LiveMerchantLayout />}>
-        <Route index element={<LiveMerchantHome />} />
-        <Route path="orders" element={<LiveMerchantOrdersPage />} />
-        <Route path="areas" element={<LiveMerchantAreasPage />} />
-        <Route path="settings" element={<LiveMerchantSettingsPage />} />
-      </Route>
       <Route
         path="/merchant"
         element={
@@ -155,6 +157,16 @@ export function AppRoutes() {
           </RequireSession>
         }
       />
+      </Route>
+      {/* The real Merchant portal on the SHAHM API (Slice A): its own entry and session guard.
+          The demo portal (/merchant) is unchanged and never reaches the API. */}
+      <Route path="/merchant/connect" element={<MerchantConnectPage />} />
+      <Route path="/merchant/live" element={<LiveMerchantLayout />}>
+        <Route index element={<LiveMerchantHome />} />
+        <Route path="orders" element={<LiveMerchantOrdersPage />} />
+        <Route path="areas" element={<LiveMerchantAreasPage />} />
+        <Route path="settings" element={<LiveMerchantSettingsPage />} />
+      </Route>
       <Route path="*" element={<Navigate to={REAL_LOGIN} replace />} />
     </Routes>
   );
