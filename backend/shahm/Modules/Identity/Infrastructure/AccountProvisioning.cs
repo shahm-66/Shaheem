@@ -9,7 +9,7 @@ namespace Shahm.Modules.Identity.Infrastructure;
 
 /// <inheritdoc />
 internal sealed class AccountProvisioning(
-    UserManager<ShahmUser> users, ShahmDbContext db, PasswordPolicy passwords, TimeProvider clock) : IAccountProvisioning
+    UserManager<ShahmUser> users, ShahmDbContext db, PasswordPolicy passwords, SessionStore sessions, TimeProvider clock) : IAccountProvisioning
 {
     public async Task<(ProvisionedIdentity? Identity, ApiFailure? Failure)> CreateAsync(
         string canonicalUsername, string password, string role, string? fullName, Guid? createdByUserId, CancellationToken ct)
@@ -90,6 +90,12 @@ internal sealed class AccountProvisioning(
         }
         db.Set<UsernameReservation>().Add(new UsernameReservation { NormalizedUsername = normalized, UserId = user.Id, ReservedAt = now });
         return (new ProvisionedIdentity(user.Id, user.UserName, now), null);
+    }
+
+    /// <inheritdoc />
+    public async Task LockAsync(Guid userId, CancellationToken ct)
+    {
+        if (await sessions.LockUserAsync(userId, ct) is null) throw new InvalidOperationException("The account to lock does not exist.");
     }
 
     /// <inheritdoc />

@@ -621,7 +621,7 @@ describe('price copy review (approved option 1, 2026-12-08)', () => {
 function twoBranchPort(over: Partial<AdminMerchantsPort> = {}) {
   return fakePort({
     merchant: vi.fn(async (id: string) => ok(merchant({ merchantId: id, storeName: id === 'm-3' ? 'فرع باء' : 'فرع ألف' }))),
-    previewCopy: vi.fn(async (t, sourceId, mode) => wrote(copyPlan({ sourceMerchantId: sourceId, mode, planVersion: 'v-empty-target', counts: { new: 1, update: 0, same: 1, kept: 0 } }))),
+    previewCopy: vi.fn(async (_target, sourceId, mode) => wrote(copyPlan({ sourceMerchantId: sourceId, mode, planVersion: 'v-empty-target', counts: { new: 1, update: 0, same: 1, kept: 0 } }))),
     ...over,
   });
 }

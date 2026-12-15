@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="shahm/shahm.csproj" />
+  <Project Path="tests/Integration/Shahm.IntegrationTests.csproj" />
+  <Project Path="tests/Unit/Shahm.UnitTests.csproj" />
+</Solution>

@@ -14,6 +14,8 @@
 
 **D-A109 (2026-12-09).** The live `/admin/wallets` «محافظ الكباتن» shows server balances with three decimals, the server's work badge and refresh. **D-A110:** recharge (amount only) and debit (amount + reason) controls from Omar's dialog are wired to the R5 commands, without caps. The current demo wallet remains a dated baseline. [Wallet record](../../changes/2026-12-09-captain-wallet-policy.md).
 
+**Commission rate editor (2026-12-12).** The real `/admin/settings` reads and changes the server's global rate and lists recent changes. `npm test` → **1,005 passed, 0 failed**, 5 skipped; build passed. This replaces the read-only card below. [Task record](../../changes/2026-12-12-admin-global-commission-rate.md)
+
 **Commission settings card (2026-12-09).** The real `/admin/settings` shows «إعدادات العمولة» read-only: unavailable status and one fixed example at the default rate; the commission API does not exist yet. `npm test` → **923 passed, 0 failed**, 5 skipped; build passed; coverage 92.49 / 91.54 / 94.04 / 93.88; RTL browser check at 1280/375 px against an isolated API passed. [Task record](../../changes/2026-12-09-admin-commission-settings.md)
 
 Branch `merge/yousef-omar`. Login brand (2026-12-08, D-A108): «DELIVERY» under the logo on `/login` and `/demo/login`; `npm test` → **905 passed, 0 failed**, 5 skipped (the long-standing `login-dashboard-brand` failure is resolved by the approved wording); build passed; browser check at 375/768/1280 px and two short landscape viewports passed. [Task record](../../changes/2026-12-08-login-brand-delivery.md).

@@ -4,9 +4,7 @@
 /// The captain's single wallet balance in integer fils (D-A25, D-A74),
 /// exactly as the server reports it. There are no commission holds, so
 /// there is no held or "available" part. Nothing is calculated or clamped
-/// on the phone: the value may be negative, and an existing balance above
-/// the 5,000-fils recharge ceiling (D-A75, enforced by the server on new
-/// credits) is shown as reported.
+/// on the phone: the value may be negative or exceed 5,000 fils (D-A109).
 class WalletSummary {
   const WalletSummary({required this.balanceFils});
 
@@ -19,7 +17,23 @@ class WalletSummary {
 /// the one debit the server posts on confirmed delivery completion, never
 /// an estimate and never the delivery fee.
 class WalletCommissionDebit {
-  const WalletCommissionDebit({
+  WalletCommissionDebit({
+    required String id,
+    required DateTime debitedAt,
+    required int commissionFils,
+    String? merchantName,
+    String? deliveryAreaName,
+    String? orderId,
+  }) : this.exact(
+         id: id,
+         debitedAt: debitedAt,
+         commissionFils: BigInt.from(commissionFils),
+         merchantName: merchantName,
+         deliveryAreaName: deliveryAreaName,
+         orderId: orderId,
+       );
+
+  const WalletCommissionDebit.exact({
     required this.id,
     required this.debitedAt,
     required this.commissionFils,
@@ -35,7 +49,7 @@ class WalletCommissionDebit {
   final DateTime debitedAt;
 
   /// The commission debited, in fils (not the delivery fee).
-  final int commissionFils;
+  final BigInt commissionFils;
 
   /// The order's merchant, if the server provides it.
   final String? merchantName;
@@ -53,12 +67,19 @@ class WalletCommissionDebit {
 /// server's immutable ledger; the captain UI does not list them, so this
 /// client read model does not carry them.
 class WalletOverview {
-  const WalletOverview({required this.summary, required this.debits});
+  const WalletOverview({
+    required this.summary,
+    required this.debits,
+    this.serverWindowApplied = false,
+  });
 
   final WalletSummary summary;
 
   /// Commission debits inside the display window, newest first.
   final List<WalletCommissionDebit> debits;
+
+  /// The server supplied the complete display window using its own clock.
+  final bool serverWindowApplied;
 }
 
 /// The captain's **lifetime** delivery statistics since they started work

@@ -16,6 +16,23 @@ final class WalletNetworkUnavailableException extends WalletException {
   const WalletNetworkUnavailableException();
 }
 
+/// The server has no wallet for this captain. Every captain account is
+/// created with one, so this is an account problem for Admin: never a zero
+/// balance and never an empty history.
+final class WalletMissingException extends WalletException {
+  const WalletMissingException();
+}
+
+/// The captain's session ended; they must sign in again.
+final class WalletSessionEndedException extends WalletException {
+  const WalletSessionEndedException();
+}
+
+/// The server refused this account's wallet read.
+final class WalletAccessDeniedException extends WalletException {
+  const WalletAccessDeniedException();
+}
+
 /// The backend could not be reached or failed.
 final class WalletServiceUnavailableException extends WalletException {
   const WalletServiceUnavailableException();

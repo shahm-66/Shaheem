@@ -69,7 +69,7 @@ Status: design only. Generated FK list from the R2 baseline (63 FKs) plus the co
 | `tracking.captain_latest_locations.captain_user_id` | `accounts.captains.user_id` | no | yes | no |
 | `tracking.captain_latest_locations.session_id` | `auth.user_sessions.id` | no | no | no |
 | `auth.push_registrations.session_id` | `auth.user_sessions.id` | no | no | no |
-| `finance.commission_settings.updated_by_user_id` | `auth.users.id` | no | no | yes |
+| `finance.commission_settings.updated_by_user_id` | `auth.users.id` | yes (initial row) | no | yes |
 | `orders.orders.merchant_id` | `accounts.merchants.id` | no | no | no |
 | `orders.orders.created_by_user_id` | `auth.users.id` | no | no | yes |
 | `orders.orders.pickup_location_id` | `accounts.merchant_pickup_locations.id` | no | no | no |

@@ -13,6 +13,7 @@ import 'package:mobile_frontend/data/api/captain_api_session.dart';
 import 'package:mobile_frontend/data/api/modules/auth/auth_api.dart';
 import 'package:mobile_frontend/data/api/modules/captain_profile/captain_profile_api.dart';
 import 'package:mobile_frontend/data/api/modules/captain_registration/captain_registration_api.dart';
+import 'package:mobile_frontend/data/api/modules/captain_wallet/captain_wallet_api.dart';
 import 'package:mobile_frontend/data/repositories/auth_repository_api.dart';
 import 'package:mobile_frontend/data/repositories/captain_account_repository_api.dart';
 import 'package:mobile_frontend/data/storage/session_credential_store.dart';
@@ -27,6 +28,7 @@ import 'package:mobile_frontend/data/repositories/captain_location_repository_pl
 import 'package:mobile_frontend/data/repositories/order_offer_repository_placeholder.dart';
 import 'package:mobile_frontend/data/repositories/order_history_repository_placeholder.dart';
 import 'package:mobile_frontend/data/repositories/wallet_repository_placeholder.dart';
+import 'package:mobile_frontend/data/repositories/wallet_repository_api.dart';
 import 'package:mobile_frontend/domain/repositories/active_order_repository.dart';
 import 'package:mobile_frontend/domain/repositories/auth_repository.dart';
 import 'package:mobile_frontend/domain/repositories/availability_permission_gateway.dart';
@@ -109,6 +111,8 @@ void main() {
       captainAccountRepository:
           backend?.captainAccountRepository ??
           const CaptainAccountRepositoryPlaceholder(),
+      walletRepository:
+          backend?.walletRepository ?? const WalletRepositoryPlaceholder(),
     ),
   );
 }
@@ -116,12 +120,13 @@ void main() {
 /// The repositories that talk to the real SHAHM API, built over **one**
 /// transport and **one** Captain session from the single configuration
 /// source ([ApiConfig.baseUri]). Features without a server contract keep
-/// their placeholders (orders, wallet, availability, location…).
+/// their placeholders (order workflow, statistics, availability, location…).
 class ConfiguredBackend {
   ConfiguredBackend._(
     this.authRepository,
     this.captainRegistrationRepository,
     this.captainAccountRepository,
+    this.walletRepository,
   );
 
   /// Null when no (valid) API origin was configured at build time.
@@ -141,6 +146,7 @@ class ConfiguredBackend {
         store: SecureRegistrationCredentialStore(),
       ),
       CaptainAccountRepositoryApi(CaptainProfileApi(transport, session)),
+      WalletRepositoryApi(CaptainWalletApi(transport, session)),
     );
   }
 
@@ -153,6 +159,7 @@ class ConfiguredBackend {
   /// The «حسابي» rating (`GET /captain/profile`); deletion stays "not
   /// configured" until a contract exists.
   final CaptainAccountRepository captainAccountRepository;
+  final WalletRepository walletRepository;
 }
 
 /// Root widget. Creates the app-scoped cubits once, provides them above the

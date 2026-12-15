@@ -154,6 +154,18 @@ class WalletCubit extends Cubit<WalletState> {
         status: WalletStatus.noInternet,
         overview: () => null,
       ),
+      WalletMissing() => state._copyWith(
+        status: WalletStatus.missing,
+        overview: () => null,
+      ),
+      WalletSessionEnded() => state._copyWith(
+        status: WalletStatus.sessionEnded,
+        overview: () => null,
+      ),
+      WalletAccessDenied() => state._copyWith(
+        status: WalletStatus.accessDenied,
+        overview: () => null,
+      ),
       WalletFailure() => state._copyWith(
         status: WalletStatus.failure,
         overview: () => null,

@@ -5,7 +5,7 @@
 | Four tabs, Home, Current Order recovery, no notifications feed | Implemented (earlier tasks) | Active-order read missing |
 | Offers: accept only, no decline/reject anywhere | **Implemented 2026-12-02** (domain decline command removed; declined history read-only) | Offers list/accept missing |
 | «وصلت للمتجر» → «تم الاستلام» (no PIN) → «بدء التوصيل» → «تم تسليم الطلب» | **Arrival implemented 2026-12-02**; PIN already absent | Proposed in [`../../backend/API_CONTRACTS.md`](../../backend/API_CONTRACTS.md) |
-| Wallet: one balance, lifetime count + net earnings, 7-day debits | UI implemented; earnings shown when the server sends them | Wallet/statistics reads missing |
+| Wallet: one balance, lifetime count + net earnings, 7-day debits | Configured builds read the balance and commission history through the Captain session and use the server's window | `GET /api/v1/captain/wallet` implemented; lifetime statistics read pending |
 | Rating on «حسابي» | UI implemented; entity still average+count (adapter rule documented) | Rating read missing (`ratingValue`, `ratedAt`) |
 | Scheduled commitments + «بدء الذهاب للاستلام» | **Not implemented** (no read model/screen; F-3) | Proposed command only |
 | Push/SignalR hints, GPS reporting, Google Maps keys | Adapters/placeholders | Missing |

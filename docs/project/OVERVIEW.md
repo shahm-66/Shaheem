@@ -1,6 +1,6 @@
 # SHAHM | شهم — overview
 
-SHAHM is a B2B delivery-operations platform in Jordan (Arabic, RTL, JOD in integer fils). Merchants (each branch is an independent account) request delivery Captains for orders to a customer **area**; an Admin runs accounts, the area catalogue, coverage and prices, dispatch, wallets and exceptions. Customers have no account or app.
+SHAHM is a B2B delivery-operations platform in Jordan (Arabic, RTL, JOD in integer fils today, exact Decimal approved in D-A117). Merchants (each branch is an independent account) request delivery Captains for orders to a customer **area**; an Admin runs accounts, the area catalogue, coverage and prices, dispatch, wallets and exceptions. Customers have no account or app.
 
 | Role | Client | Main capabilities |
 |---|---|---|

@@ -2,7 +2,7 @@
 
 > **Status: proposed design, not an applied database.** No SQL, EF Core migration or database exists in this repository (see [`EVOLUTION.md`](EVOLUTION.md)). Generated from [`baseline-R2-2026-12-01/schema_R2_REFERENCE.json`](baseline-R2-2026-12-01/schema_R2_REFERENCE.json) by keeping the R2 rows verbatim (Arabic descriptions as authored) and appending the rows marked **[+2026-12-02]**. Where an R2 note conflicts with the decisions of 2026-12-02, the decision wins — see [`../decisions/IMPLEMENTATION_ALIGNMENT.md`](../decisions/IMPLEMENTATION_ALIGNMENT.md).
 
-Conventions: money = `bigint` fils; time = `timestamptz` (UTC, displayed in Asia/Amman); coordinates = `geography(Point,4326)`, never (0,0); `Null` column: لا = NOT NULL, نعم = nullable. FKs never cascade into money or history (see [`RELATIONSHIPS_AND_CONSTRAINTS.md`](RELATIONSHIPS_AND_CONSTRAINTS.md)).
+Conventions: money = `bigint` fils today, approved target Decimal (D-A117, see [Approved target](#approved-target-financial-columns-as-decimal-d-a117)); time = `timestamptz` (UTC, displayed in Asia/Amman); coordinates = `geography(Point,4326)`, never (0,0); `Null` column: لا = NOT NULL, نعم = nullable. FKs never cascade into money or history (see [`RELATIONSHIPS_AND_CONSTRAINTS.md`](RELATIONSHIPS_AND_CONSTRAINTS.md)).
 
 **Storage tables:** 32 (R2 count, unchanged — the additions are columns, not tables). **Read models:** 6 (derived queries, not tables). **R2 columns:** 299; **proposed added columns:** 3.
 
@@ -439,14 +439,14 @@ Conventions: money = `bigint` fils; time = `timestamptz` (UTC, displayed in Asia
 
 ## finance.commission_settings
 
-**إعداد العمولة العام** · جدول تخزين مقترح · status: **proposed (R2)**
+**إعداد العمولة العام** · status: **implemented (R8, local/test)**
 
 | Column | Type | Null | Keys / constraints | Description |
 |---|---|---|---|---|
-| `id` | `smallint` | لا | PK؛ صف إعداد واحد، القيمة 1 | إعداد عام للنظام. |
-| `commission_rate_bps` | `integer` | لا | CHECK 0..10000؛ البداية السابقة 2000 | النسبة بوحدة basis points: 2000 = 20%. |
+| `id` | `smallint` | لا | PK؛ `ck_commission_settings_singleton` (`id = 1`) | إعداد عام للنظام. |
+| `commission_rate_bps` | `integer` | لا | `ck_commission_settings_rate` (0..10000)؛ القيمة الأولى 2000 | النسبة بوحدة basis points: 2000 = 20%. |
 | `updated_at` | `timestamptz` | لا | وقت السيرفر | وقت التغيير. |
-| `updated_by_user_id` | `uuid` | لا | FK -> auth.users.id | الأدمن الذي غيّر النسبة. |
+| `updated_by_user_id` | `uuid` | نعم | `fk_commission_settings_updated_by` -> auth.users.id | الأدمن الذي غيّر النسبة. NULL للقيمة الأولى فقط، لأن الـ migration تنشئها بلا أدمن (التصميم كان NOT NULL). |
 
 <details><summary>R2 notes</summary>
 
@@ -478,7 +478,7 @@ Conventions: money = `bigint` fils; time = `timestamptz` (UTC, displayed in Asia
 | `delivery_notes` | `text` | نعم | اختياري | ملاحظات التسليم؛ مستقلة عن تعليمات الاستلام. |
 | `pickup_instructions` | `text` | نعم | اختياري | تعليمات استلام الطلب من المتجر. |
 | `delivery_fee_fils` | `bigint` | لا | CHECK >=0؛ مضاعف 500 حسب القاعدة السابقة | أجرة التوصيل الكاملة المثبتة عند إنشاء الطلب. |
-| `commission_rate_bps_snapshot` | `integer` | نعم | CHECK 0..10000؛ مقترن بمبلغ اللقطة | النسبة المثبتة في نقطة التثبيت المعتمدة، لا قبلها تلقائياً. |
+| `commission_rate_bps_snapshot` | `integer` | نعم | CHECK 0..10000؛ مقترن بمبلغ اللقطة | النسبة العامة الفعالة وقت إنشاء الطلب (D-A116). لا تتغير بعده. |
 | `commission_amount_fils_snapshot` | `bigint` | نعم | CHECK >=0؛ لا يتجاوز الأجرة | مبلغ العمولة بالفلس بعد التقريب المتفق عليه. |
 | `scheduled_pickup_at` | `timestamptz` | نعم | مطلوب إذا كان kind=scheduled | موعد الاستلام المجدول؛ دلالة المنطقة الزمنية تحتاج استكمال العقد. |
 | `pickup_arrived_at` | `timestamptz` | نعم | أول وصول مثبت من السيرفر؛ لا يؤخذ من ساعة الجهاز | زر وصلت للمتجر للكابتن؛ وجوده يغلق إلغاء التاجر لهذا الطلب. |
@@ -491,8 +491,8 @@ Conventions: money = `bigint` fils; time = `timestamptz` (UTC, displayed in Asia
 
 - حالات الطلب السابقة: pending_dispatch, awaiting_captain, offered_privately, accepted, heading_to_pickup, picked_up, on_the_way, delivered, cancelled, dispatch_expired.
 - أسماء الحالات أعلاه هي القاعدة الحالية المعروفة؛ لا يغيّر العميل الحالة بـPATCH عام ولا يضيف حالات مخترعة.
-- لقطة العمولة: أول توزيع عام للطلب الفوري؛ أو نقطة القبول/الإسناد الخاص المعتمدة؛ أو تأكيد الأدمن لالتزام مجدول. لا تفترض تثبيتها عند إنشاء كل طلب.
-- يكون حقلا لقطة العمولة معاً NULL قبل نقطة التثبيت، ومعاً بقيمة بعدها. لا يُحوّل NULL إلى عمولة صفر.
+- لقطة العمولة: تُثبّت عند إنشاء الطلب بنجاح وفي نفس المعاملة، لطلبات التاجر والطلبات الخارجية (D-A116، 2026-12-12). لا ينشئها التوزيع ولا القبول ولا الإسناد ولا يعدّلها.
+- يُكتب حقلا لقطة العمولة معاً مع الطلب. يبقيان معاً NULL فقط لطلب أُنشئ قبل تنفيذ اللقطة على الخادم. لا يُحوّل NULL إلى عمولة صفر.
 - لا توجد أعمدة PIN/OTP أو محاولات تحقق أو قفل استلام: صاحب المشروع ألغى رمز الاستلام تماماً.
 - تم الاستلام يؤكدها السيرفر دون رمز؛ زر بدء التوصيل المنفصل يبقى، ثم إتمام التسليم.
 - الطلبات السابقة ليست نسخة في جدول ثان؛ هي قراءات من هذا السجل وإسناداته وأحداثه.
@@ -1169,7 +1169,7 @@ A quote serves one order (`uq_orders_quote_id`). Rows are kept; no cleanup job y
 | `goods_amount_fils` | `bigint` | نعم | `ck_orders_goods_amount_range` (0–99,999,999) | **New (D-A105).** «مجموع الطلب» exactly as entered in fils: NULL = not entered, 0 = explicit zero. Shown to the assigned Captain as the amount to collect; never feeds fee, commission, earnings or wallet |
 | `created_at`, `updated_at` | `timestamptz` | لا | server time | as designed |
 
-Designed columns **not yet created** (they need dispatch, transitions or open decisions): `pickup_label_snapshot`, `pickup_instructions`, `commission_rate_bps_snapshot`, `commission_amount_fils_snapshot` (D-P47), `scheduled_pickup_at` (D-P49), `pickup_arrived_at`, `delivered_at`, `cancelled_at`.
+Designed columns **not yet created** (they need dispatch, transitions or open decisions): `pickup_label_snapshot`, `pickup_instructions`, `commission_rate_bps_snapshot`, `commission_amount_fils_snapshot` (written at creation, D-A116), `scheduled_pickup_at` (D-P49), `pickup_arrived_at`, `delivered_at`, `cancelled_at`.
 
 ### `orders.order_assignments` — **implemented subset**
 
@@ -1232,3 +1232,23 @@ Generated from the migrated database's catalog on 2026-12-09 (migration `2026120
 | `created_at` | `timestamptz` | لا | server time; index `ix_wallet_entries_wallet_created` (`wallet_id`, `created_at DESC`) | — |
 
 Shape checks: `ck_wallet_entries_recharge_shape` (delta > 0, recharge set, no order, actor set), `ck_wallet_entries_commission_shape` (delta ≤ 0, order set, no recharge), `ck_wallet_entries_adjustment_shape` (delta ≠ 0, actor and reason set, no order or recharge). The design's planned before/after balance values are **not columns**: they are returned in the receipt and recorded in the audit event's `changes`. The runtime login gets only `SELECT, INSERT` on both tables (append-only; `backend/deploy/staging/runtime-grants.sql`).
+
+## Approved target: financial columns as Decimal (D-A117)
+
+**Approved:** every column uses the type that fits its meaning, Decimal is only for financial columns, and precision and scale are chosen per column. **Proposed:** the values and names below. **No migration exists**, so the tables above describe the database as it is. Amounts convert × 0.001 and the rate × 0.01, both exactly.
+
+| Column today | Type today | Proposed column | Proposed type | Rules after conversion |
+|---|---|---|---|---|
+| `finance.wallets.balance_fils` | `bigint` | `balance` | `numeric(19,3)` | Signed, no range limit (D-A109); not `NaN` |
+| `finance.wallet_recharges.amount_fils` | `bigint` | `amount` | `numeric(19,3)` | > 0; not `NaN` |
+| `finance.wallet_entries.delta_fils` | `bigint` | `delta` | `numeric(19,3)` | Same sign rules per entry type; not `NaN` |
+| `finance.commission_settings.commission_rate_bps` | `integer` | `commission_rate_percent` | `numeric(5,2)` | 0 to 100 |
+| `pricing.merchant_area_prices.delivery_fee_fils` | `bigint` | `delivery_fee` | `numeric(19,3)` | > 0, multiple of 0.500 |
+| `orders.delivery_quotes.delivery_fee_fils` | `bigint` | `delivery_fee` | `numeric(19,3)` | > 0, multiple of 0.500 |
+| `orders.orders.delivery_fee_fils` | `bigint` | `delivery_fee` | `numeric(19,3)` | > 0, multiple of 0.500 |
+| `orders.orders.goods_amount_fils` | `bigint`, null | `goods_amount` | `numeric(8,3)`, null | Null or 0 to 99,999.999; the type holds exactly this limit |
+| `commission_rate_bps_snapshot` (designed only) | — | `commission_rate_percent_snapshot` | `numeric(5,2)` | Written once with the order (D-A116) |
+| `commission_amount_fils_snapshot` (designed only) | — | `commission_amount_snapshot` | `numeric(19,3)` | 0 to the delivery fee; written once (D-A116) |
+| `earnings_fils` (read model, designed only) | — | `earnings` | Exact `numeric`, calculated and not stored | Null when a snapshot is missing |
+
+Every other column is not financial and keeps its type: `uuid` IDs, `bigint` display numbers (`order_number`, `user_number`), text and statuses, `boolean` flags, `timestamptz` times, `geography` locations, and `admin_rating` (`numeric(3,2)`, a score). Evidence: [field inventory](../backend/financial-decimal-2026-12-12/SHAHM_FINANCIAL_FIELD_INVENTORY.md). Conversion: [migration plan](../backend/financial-decimal-2026-12-12/SHAHM_FINANCIAL_DECIMAL_MIGRATION_PLAN.md).

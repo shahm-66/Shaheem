@@ -52,7 +52,7 @@ Today steps 1–6 work as a review-only preview, and step 7 is disabled.
 | R9 | The order is `instant`, `pending_dispatch`, has origin `admin_external` and a normal `SH-n` number | D-A106 |
 | R10 | Creation is idempotent: the same key + same body gives the same order. The same key with another body gives `idempotency_conflict` | D-A56 |
 | R11 | Dispatch is the normal pipeline (D-A93 rounds from the pickup, broadcast setting, Admin queue), with no separate loop. Until dispatch exists, the order waits in the Admin queue | D-A93 |
-| R12 | Commission, wallet eligibility and privacy are unchanged (D-A84, D-A109, D-A96). Nothing moves money at creation | D-A114; open D-P59 |
+| R12 | Commission, wallet eligibility and privacy are unchanged (D-A84, D-A109, D-A96). The commission snapshot is saved with the order; nothing moves money at creation | D-A114, D-A116; open D-P59 |
 | R13 | An audit `order.created` records actor, order, branch and origin, with **no customer data** | D-A114 |
 | — | Out of scope: scheduled external orders, several branches per Merchant, customer accounts, payment | D-A114 |
 

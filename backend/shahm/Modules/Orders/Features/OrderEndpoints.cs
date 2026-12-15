@@ -1,9 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
-using Shahm.Modules.Accounts.Domain;
+using Shahm.Modules.Accounts.Contracts;
 using Shahm.Modules.Identity.Security;
 using Shahm.Modules.Orders.Domain;
-using Shahm.Modules.Pricing.Features;
+using Shahm.Modules.Pricing.Contracts;
 using Shahm.Platform.Audit;
 using Shahm.Platform.Hosting;
 using Shahm.Platform.Idempotency;
@@ -79,7 +79,7 @@ public static class MerchantOrderEndpoints
     /// <summary>The most orders one list read returns.</summary>
     public const int ListLimit = 50;
 
-    private static async Task<IResult> QuoteAsync(DeliveryQuoteRequest? body, HttpContext http, ShahmDbContext db, IOptions<OrderOptions> options,
+    private static async Task<IResult> QuoteAsync(DeliveryQuoteRequest? body, HttpContext http, ShahmDbContext db, IMerchantBranches branches, IMerchantOrdering ordering, IOptions<OrderOptions> options,
         TimeProvider clock, CancellationToken ct)
     {
         if (body is null) return ApiProblems.Result(ApiProblems.InvalidRequest, http);
@@ -87,16 +87,14 @@ public static class MerchantOrderEndpoints
             return ApiProblems.Result(ApiProblems.ValidationFailed, http, new Dictionary<string, string[]> { ["destinationAreaId"] = ["destination_required"] });
 
         var actor = http.Current();
-        var merchant = await db.Set<Merchant>().AsNoTracking().SingleOrDefaultAsync(m => m.UserId == actor.UserId, ct);
-        if (merchant is null) return ApiProblems.Result(ApiProblems.NotFound, http);
-
-        var state = await PricingEndpoints.EvaluateOrderingAsync(db, merchant, ct);
+        if (await branches.FindIdByUserAsync(actor.UserId, ct) is not { } merchantId || await ordering.EvaluateAsync(merchantId, ct) is not { } state)
+            return ApiProblems.Result(ApiProblems.NotFound, http);
         if (Unavailable(state, areaId, out var destination) is { } failure) return ApiProblems.Result(failure.Kind, http, failure.Errors);
 
         var now = clock.GetUtcNow();
         var quote = new DeliveryQuote
         {
-            Id = Guid.NewGuid(), MerchantId = merchant.Id, DestinationAreaId = areaId, DeliveryFeeFils = destination!.DeliveryFeeFils,
+            Id = Guid.NewGuid(), MerchantId = merchantId, DestinationAreaId = areaId, DeliveryFeeFils = destination!.DeliveryFeeFils,
             CreatedByUserId = actor.UserId, CreatedAt = now, ExpiresAt = now.AddMinutes(options.Value.QuoteLifetimeMinutes),
         };
         db.Add(quote);
@@ -105,7 +103,7 @@ public static class MerchantOrderEndpoints
     }
 
     private static async Task<IResult> CreateAsync(CreateOrderRequest? body, HttpContext http, IdempotentCommandRunner runner, ShahmDbContext db,
-        AuditWriter audit, TimeProvider clock, CancellationToken ct)
+        IMerchantBranches branches, IMerchantOrdering ordering, AuditWriter audit, TimeProvider clock, CancellationToken ct)
     {
         if (body is null) return ApiProblems.Result(ApiProblems.InvalidRequest, http);
         var errors = new Dictionary<string, string[]>();
@@ -126,12 +124,11 @@ public static class MerchantOrderEndpoints
         var goods = body.GoodsAmountFils;
         return await runner.RunAsync(http, actor.UserId, "merchant.order.create", new { qid, aid, customerName, phone, notes, goods }, async ct2 =>
         {
-            var merchant = await db.Set<Merchant>().AsNoTracking().SingleOrDefaultAsync(m => m.UserId == actor.UserId, ct2);
-            if (merchant is null) return new ApiFailure(ApiProblems.NotFound);
+            if (await branches.FindIdByUserAsync(actor.UserId, ct2) is not { } merchantId) return new ApiFailure(ApiProblems.NotFound);
 
             // Lock the quote so two submissions with different keys cannot both use it.
             var quote = await db.Set<DeliveryQuote>()
-                .FromSql($"SELECT * FROM orders.delivery_quotes WHERE id = {qid} AND merchant_id = {merchant.Id} FOR UPDATE")
+                .FromSql($"SELECT * FROM orders.delivery_quotes WHERE id = {qid} AND merchant_id = {merchantId} FOR UPDATE")
                 .AsNoTracking().SingleOrDefaultAsync(ct2);
             // Another branch's quote answers like an unknown one, so it reveals nothing.
             if (quote is null) return ApiFailure.Field(ApiProblems.ValidationFailed, "quoteId", "quote_invalid");
@@ -141,14 +138,14 @@ public static class MerchantOrderEndpoints
             if (now >= quote.ExpiresAt) return new ApiFailure(ApiProblems.QuoteExpired);
 
             // Current eligibility is still required; only the fee is honored from the quote.
-            var state = await PricingEndpoints.EvaluateOrderingAsync(db, merchant, ct2);
+            if (await ordering.EvaluateAsync(merchantId, ct2) is not { } state) return new ApiFailure(ApiProblems.NotFound);
             if (Unavailable(state, aid, out var destination) is { } failure) return failure;
 
             var order = new Order
             {
-                Id = Guid.NewGuid(), MerchantId = merchant.Id, CreatedByUserId = actor.UserId, PickupLocationId = state.Pickup!.Id,
+                Id = Guid.NewGuid(), MerchantId = merchantId, CreatedByUserId = actor.UserId, PickupLocationId = state.Branch.Pickup!.Id,
                 DestinationAreaId = aid, QuoteId = qid, OrderKind = OrderKinds.Instant, Status = OrderStatuses.PendingDispatch,
-                MerchantNameSnapshot = merchant.StoreName, PickupPointSnapshot = state.Pickup.PickupPoint, DestinationLabelSnapshot = destination!.Label,
+                MerchantNameSnapshot = state.Branch.StoreName, PickupPointSnapshot = state.Branch.Pickup.Point, DestinationLabelSnapshot = destination!.Label,
                 CustomerName = customerName, CustomerPhone = phone, DeliveryNotes = notes,
                 DeliveryFeeFils = quote.DeliveryFeeFils, GoodsAmountFils = goods, CreatedAt = now, UpdatedAt = now,
             };
@@ -166,18 +163,18 @@ public static class MerchantOrderEndpoints
         });
     }
 
-    private static async Task<IResult> ListAsync(HttpContext http, ShahmDbContext db, CancellationToken ct)
+    private static async Task<IResult> ListAsync(HttpContext http, ShahmDbContext db, IMerchantBranches branches, CancellationToken ct)
     {
-        var merchantId = await OwnMerchantIdAsync(db, http, ct);
+        var merchantId = await branches.FindIdByUserAsync(http.Current().UserId, ct);
         if (merchantId is null) return ApiProblems.Result(ApiProblems.NotFound, http);
         var orders = await db.Set<Order>().AsNoTracking().Where(o => o.MerchantId == merchantId)
             .OrderByDescending(o => o.CreatedAt).ThenByDescending(o => o.OrderNumber).Take(ListLimit).ToListAsync(ct);
         return TypedResults.Ok(orders.Select(ToMerchantDto).ToArray());
     }
 
-    private static async Task<IResult> GetAsync(string orderRef, HttpContext http, ShahmDbContext db, CancellationToken ct)
+    private static async Task<IResult> GetAsync(string orderRef, HttpContext http, ShahmDbContext db, IMerchantBranches branches, CancellationToken ct)
     {
-        var merchantId = await OwnMerchantIdAsync(db, http, ct);
+        var merchantId = await branches.FindIdByUserAsync(http.Current().UserId, ct);
         if (merchantId is null || !OrderReferences.TryParse(orderRef, out var id, out var number)) return ApiProblems.Result(ApiProblems.NotFound, http);
         // Ownership is part of the query: another branch's order is "not found", whichever identifier is used.
         var order = await OrderLookup.ByReference(db.Set<Order>().AsNoTracking(), id, number)
@@ -185,14 +182,8 @@ public static class MerchantOrderEndpoints
         return order is null ? ApiProblems.Result(ApiProblems.NotFound, http) : TypedResults.Ok(ToMerchantDto(order));
     }
 
-    private static Task<Guid?> OwnMerchantIdAsync(ShahmDbContext db, HttpContext http, CancellationToken ct)
-    {
-        var userId = http.Current().UserId;
-        return db.Set<Merchant>().Where(m => m.UserId == userId).Select(m => (Guid?)m.Id).SingleOrDefaultAsync(ct);
-    }
-
     /// <summary>A blocker failure, or null with the orderable destination for <paramref name="areaId"/>.</summary>
-    private static ApiFailure? Unavailable(OrderingState state, Guid areaId, out DestinationDto? destination)
+    private static ApiFailure? Unavailable(OrderingState state, Guid areaId, out OrderableDestination? destination)
     {
         destination = null;
         if (!state.Available) return new ApiFailure(ApiProblems.OrderingUnavailable, new Dictionary<string, string[]> { ["ordering"] = [.. state.Blockers] });

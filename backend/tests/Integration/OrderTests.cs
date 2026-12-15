@@ -2,6 +2,8 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Shahm.IntegrationTests.Infrastructure;
+using Shahm.Modules.Finance.Domain;
+using Shahm.Modules.Identity.Contracts;
 using Shahm.Modules.Identity.Domain;
 using Shahm.Modules.Orders.Domain;
 using Shahm.Platform.Audit;
@@ -86,6 +88,71 @@ public sealed class OrderTests(ShahmApiFactory factory) : IClassFixture<ShahmApi
         await db.SaveChangesAsync();
         return assignment.Id;
     });
+
+    [Fact]
+    public async Task Captain_wallet_exposes_only_own_commissions_in_the_seven_day_window()
+    {
+        const string path = "/api/v1/captain/wallet";
+        var world = await WorldAsync();
+        var (captainId, captain) = await CaptainAsync(world.Admin);
+        var (otherCaptainId, otherCaptain) = await CaptainAsync(world.Admin);
+        var now = factory.Clock.GetUtcNow();
+
+        var empty = await factory.CallAsync(HttpMethod.Get, path, otherCaptain.AccessToken);
+        Assert.True(empty.Status == HttpStatusCode.OK, empty.Raw);
+        Assert.Equal(0, empty.Body.GetProperty("balanceFils").GetInt64());
+        Assert.Empty(empty.Body.GetProperty("debits").EnumerateArray());
+
+        async Task<Guid> CreateOrderAsync()
+        {
+            var quoteId = await QuoteIdAsync(world.One, world.Destination);
+            var order = await CreateAsync(world.One, OrderBody(quoteId, world.Destination));
+            Assert.Equal(HttpStatusCode.Created, order.Status);
+            return order.Body.GetProperty("orderId").GetGuid();
+        }
+
+        var oldestIncluded = await CreateOrderAsync();
+        var newest = await CreateOrderAsync();
+        var expired = await CreateOrderAsync();
+        var future = await CreateOrderAsync();
+        var otherOrder = await CreateOrderAsync();
+        await factory.WithDbAsync(async db =>
+        {
+            var wallet = await db.Set<Wallet>().SingleAsync(w => w.CaptainUserId == captainId);
+            var otherWallet = await db.Set<Wallet>().SingleAsync(w => w.CaptainUserId == otherCaptainId);
+            wallet.BalanceFils = -9_007_199_254_740_993L;
+            void AddDebit(Guid walletId, Guid orderId, DateTimeOffset at, long delta) => db.Add(new WalletEntry
+            {
+                Id = Guid.NewGuid(), FinancialEffectId = Guid.NewGuid(), WalletId = walletId,
+                OrderId = orderId, EntryType = WalletEntryKinds.CommissionDebit, CreatedAt = at, DeltaFils = delta,
+            });
+
+            AddDebit(wallet.Id, oldestIncluded, now.AddDays(-7), 0);
+            AddDebit(wallet.Id, newest, now, -500);
+            AddDebit(wallet.Id, expired, now.AddDays(-7).AddSeconds(-1), -250);
+            AddDebit(wallet.Id, future, now.AddSeconds(1), -250);
+            AddDebit(otherWallet.Id, otherOrder, now, -250);
+            db.Add(new WalletEntry
+            {
+                Id = Guid.NewGuid(), FinancialEffectId = Guid.NewGuid(), WalletId = wallet.Id,
+                EntryType = WalletEntryKinds.ManualAdjustment, DeltaFils = -50, CreatedAt = now,
+                ActorUserId = world.Admin.UserId, Reason = "Test adjustment",
+            });
+            return await db.SaveChangesAsync();
+        });
+
+        var response = await factory.CallAsync(HttpMethod.Get, path, captain.AccessToken);
+        Assert.True(response.Status == HttpStatusCode.OK, response.Raw);
+        Assert.Equal("-9007199254740993", response.Body.GetProperty("balanceFilsExact").GetString());
+        var entries = response.Body.GetProperty("debits").EnumerateArray().ToArray();
+        Assert.Equal(new[] { newest, oldestIncluded }, entries.Select(entry => entry.GetProperty("orderId").GetGuid()));
+        Assert.Equal(500, entries[0].GetProperty("commissionFils").GetInt64());
+        Assert.False(string.IsNullOrWhiteSpace(entries[0].GetProperty("merchantName").GetString()));
+        Assert.False(string.IsNullOrWhiteSpace(entries[0].GetProperty("deliveryAreaName").GetString()));
+        Assert.DoesNotContain("0791112223", response.Raw);
+        Assert.Equal(HttpStatusCode.Forbidden, (await factory.CallAsync(HttpMethod.Get, path, world.Admin.AccessToken)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await factory.CallAsync(HttpMethod.Get, path, world.One.Session.AccessToken)).Status);
+    }
 
     [Fact]
     public async Task The_quoted_fee_is_honored_after_an_Admin_price_change_and_a_new_order_gets_the_current_fee()
@@ -345,7 +412,7 @@ public sealed class OrderTests(ShahmApiFactory factory) : IClassFixture<ShahmApi
         var numbers = await factory.WithDbAsync(db => db.Users.Where(u => new[] { w.One.UserId, w.Two.UserId, captainId }.Contains(u.Id))
             .ToDictionaryAsync(u => u.Id, u => u.UserNumber));
         Assert.Equal(3, numbers.Values.Distinct().Count());
-        Assert.All(numbers.Values, n => Assert.True(n >= OrderReferences.FirstUserNumber));
+        Assert.All(numbers.Values, n => Assert.True(n >= UserReferences.FirstUserNumber));
 
         var account = await factory.CallAsync(HttpMethod.Get, "/api/v1/merchant/account", w.One.Session.AccessToken);
         Assert.Equal($"U-{numbers[w.One.UserId]}", account.Body.GetProperty("userNumber").GetString());
@@ -370,6 +437,6 @@ public sealed class OrderTests(ShahmApiFactory factory) : IClassFixture<ShahmApi
         foreach (var bad in new[] { "", " ", "SH-", "SH-0", "SH--1", "SH-1e3", "١٠٠٠١", Guid.Empty.ToString(), "SH-99999999999999999999", "U-1001" })
             Assert.False(OrderReferences.TryParse(bad, out _, out _), bad);
         Assert.Equal("SH-10001", OrderReferences.Format(10001));
-        Assert.Equal("U-1001", OrderReferences.FormatUser(1001));
+        Assert.Equal("U-1001", UserReferences.Format(1001));
     }
 }

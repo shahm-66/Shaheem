@@ -1789,6 +1789,24 @@ abstract class AppLocalizations {
   /// **'تعذّر تحميل المحفظة. حاول مرة أخرى.'**
   String get walletLoadFailed;
 
+  /// The server confirmed this captain has no wallet; an account problem, never a zero balance.
+  ///
+  /// In ar, this message translates to:
+  /// **'لا توجد محفظة مرتبطة بحسابك. تواصل مع إدارة شهم.'**
+  String get walletMissing;
+
+  /// The session ended while loading the wallet.
+  ///
+  /// In ar, this message translates to:
+  /// **'انتهت جلستك. سجّل الدخول من جديد لعرض محفظتك.'**
+  String get walletSessionEnded;
+
+  /// The server refused this account's wallet read.
+  ///
+  /// In ar, this message translates to:
+  /// **'حسابك غير مصرّح له بعرض المحفظة. تواصل مع إدارة شهم.'**
+  String get walletAccessDenied;
+
   /// Screen-reader summary of a commission-debit card (Task 34).
   ///
   /// In ar, this message translates to:

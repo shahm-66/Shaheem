@@ -1,5 +1,9 @@
 # SHAHM Flutter — Project Status
 
+**2026-12-12 — Captain wallet states.** A missing wallet, an ended session and a refused account each have their own message, and the Wallet tab supports pull-to-refresh. [Task](../../../docs/changes/2026-12-12-captain-wallet-audit.md).
+
+**2026-12-12 — Captain wallet API.** Configured builds read the signed balance and seven-day commission history through the shared Captain session. Commission debit magnitudes are displayed exactly across the ledger's integer range. Builds without an API origin use the placeholder. Lifetime delivery statistics remain pending. [Backend contract](../../../docs/backend/API_CONTRACTS.md#captain-wallet-read-d-a76-d-a84).
+
 **2026-12-09 — Approved D-A109.** The Captain app will show authoritative signed balances and a server work blocker at or below −1,000 fils. The rule applies to new work. Mobile impact of the backend Finance slice (2026-12-09, local/test): none yet. Admin recharges/debits and the server rule exist; `GET /captain/wallet` and the eligibility read for the Captain are still proposed, so no Flutter change. [Decision record](../../../docs/changes/2026-12-09-captain-wallet-policy.md).
 
 ## 0. Current target and implementation summary (client revision, 2026-11-20)

@@ -44,7 +44,8 @@ export function adminWriteFailureOf(failure: ApiFailure): AdminWriteFailure {
       case 'password_policy_violation':
         return { kind: 'password_policy', codes: failure.fieldErrors.password ?? failure.fieldErrors.newPassword ?? [] };
       case 'concurrent_update':
-        return first('expectedUpdatedAt') === 'merchant_changed' ? { kind: 'stale' } : { kind: 'in_progress' };
+        // Any `expectedUpdatedAt` code (merchant_changed, commission_changed) is a lost edit guard; none means the key is still running.
+        return first('expectedUpdatedAt') ? { kind: 'stale' } : { kind: 'in_progress' };
       case 'preview_outdated':
         return { kind: 'preview_outdated' };
       case 'idempotency_conflict':

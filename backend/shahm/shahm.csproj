@@ -14,14 +14,15 @@
     <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
 
-  <!-- Versions are pinned exactly. ASP.NET Core packages match the installed 10.0.14 shared runtime; EF Core resolves to 10.0.15 through Npgsql 10.0.4, so the EF design package and dotnet-ef tool use 10.0.15. -->
+  <!-- Keep ASP.NET Core and EF tooling on the same serviced .NET 10 patch. -->
   <ItemGroup>
-    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.14" />
-    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.14" />
-    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.14" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" />
+    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.16" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <!-- Swagger UI only (static assets + middleware); the document itself stays Microsoft.AspNetCore.OpenApi's /openapi/v1.json. Local Development/Testing only. -->
     <PackageReference Include="Swashbuckle.AspNetCore.SwaggerUI" Version="11.0.1" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15">
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
@@ -40,6 +41,7 @@
     <None Remove="docs/**" />
     <EmbeddedResource Include="Modules/Identity/Infrastructure/common-passwords.txt" />
     <InternalsVisibleTo Include="Shahm.IntegrationTests" />
+    <InternalsVisibleTo Include="Shahm.UnitTests" />
   </ItemGroup>
 
 </Project>

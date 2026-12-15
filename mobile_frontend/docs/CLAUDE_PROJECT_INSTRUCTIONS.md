@@ -134,8 +134,8 @@ WALLET/GPS/MAPS/PUSH
 - Single Admin-configurable commission rate, 20% initially; changes affect
   only future snapshots. Delivery fee in 0.500 JOD increments per area.
   Commission only on fee, calculate integer fils with nearest-fils rounding.
-  Snapshot rate/amount on first public dispatch, first confirmed private
-  accept, or Admin-confirmed scheduled assignment. NO commission holds at
+  Snapshot rate/amount when the order is created (D-A116), for Merchant and
+  Admin external orders; it never changes afterwards. NO commission holds at
   any stage (D-A74). One wallet balance. The server debits the commission
   ONCE, idempotently, on confirmed delivery completion; accept/decline never
   debit; cancellation before completion creates no debit. Maximum resulting

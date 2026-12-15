@@ -1,4 +1,3 @@
-using Shahm.Modules.Finance.Domain;
 using Shahm.Modules.Accounts.Domain;
 using Shahm.Modules.Finance.Contracts;
 using Shahm.Modules.Identity.Contracts;
@@ -63,13 +62,14 @@ public static class CreateCaptainEndpoint
 
             var now = identity!.CreatedAt;
             db.Set<Captain>().Add(new Captain { UserId = identity.UserId, PhoneNumber = phone!, CreatedAt = now, UpdatedAt = now });
-            await wallets.ProvisionAsync(identity.UserId, now, ct);
+            var wallet = await wallets.ProvisionAsync(identity.UserId, now, ct);
             await availability.ProvisionAsync(identity.UserId, actor.UserId, now, ct);
             audit.Add(AuditTypes.AccountCreated, AuditTypes.Success, actor: actor.UserId, subject: identity.UserId, session: actor.SessionId,
                 resourceType: "captain", resourceId: identity.UserId.ToString("D"));
             await db.SaveChangesAsync(ct);
 
-            var dto = new AdminCaptainDto(identity.UserId, identity.Username, fullName, phone!, true, false, 0, "0", CaptainWalletRules.AllowsNewWork(0), null, null, now);
+            var dto = new AdminCaptainDto(identity.UserId, identity.Username, fullName, phone!, true, false,
+                wallet.BalanceFils, wallet.BalanceFilsExact, wallet.AllowsNewWork, null, null, now);
             return new CommandSuccess(StatusCodes.Status201Created, dto, $"/api/v1/admin/captains/{identity.UserId:D}");
         });
     }

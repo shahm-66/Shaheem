@@ -30,6 +30,21 @@ final class WalletNoInternet extends WalletResult {
   const WalletNoInternet();
 }
 
+/// The server confirmed that this captain has no wallet.
+final class WalletMissing extends WalletResult {
+  const WalletMissing();
+}
+
+/// The session ended; the captain must sign in again.
+final class WalletSessionEnded extends WalletResult {
+  const WalletSessionEnded();
+}
+
+/// The server refused this account's wallet read.
+final class WalletAccessDenied extends WalletResult {
+  const WalletAccessDenied();
+}
+
 /// The server failed, timed out or answered unexpectedly.
 final class WalletFailure extends WalletResult {
   const WalletFailure();
@@ -66,6 +81,8 @@ class GetWallet {
       final overview = await _repository
           .getWallet(historySinceUtc: start)
           .timeout(timeout);
+      if (overview.serverWindowApplied) return WalletLoaded(overview);
+
       bool inWindow(DateTime at) {
         final utc = at.toUtc();
         // Start inclusive; a record dated after "now" is malformed or from
@@ -86,6 +103,12 @@ class GetWallet {
       return const WalletNotConfigured();
     } on WalletNetworkUnavailableException {
       return const WalletNoInternet();
+    } on WalletMissingException {
+      return const WalletMissing();
+    } on WalletSessionEndedException {
+      return const WalletSessionEnded();
+    } on WalletAccessDeniedException {
+      return const WalletAccessDenied();
     } on TimeoutException {
       // Read timeout (R04): retryable failure, never "offline" or zero.
       return const WalletFailure();

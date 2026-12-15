@@ -1,8 +1,10 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
-using Shahm.Modules.Accounts.Domain;
+using Shahm.Modules.Accounts.Contracts;
 using Shahm.Modules.Catalogue.Domain;
+using Shahm.Modules.Identity.Contracts;
 using Shahm.Modules.Identity.Security;
+using Shahm.Modules.Pricing.Contracts;
 using Shahm.Modules.Pricing.Domain;
 using Shahm.Platform.Audit;
 using Shahm.Platform.Hosting;
@@ -92,12 +94,6 @@ public sealed record DestinationDto(Guid AreaId, string Label, long DeliveryFeeF
 public sealed record MerchantDestinations(bool OrderingAvailable, IReadOnlyList<string> Blockers, IReadOnlyList<DestinationDto> Destinations);
 
 /// <summary>
-/// A branch's current ordering state. <see cref="Destinations"/> lists every orderable destination even
-/// when a blocker makes ordering unavailable; callers decide whether to expose it.
-/// </summary>
-internal sealed record OrderingState(bool Available, IReadOnlyList<string> Blockers, IReadOnlyList<DestinationDto> Destinations, MerchantPickupLocation? Pickup);
-
-/// <summary>
 /// Per-Merchant prices and coverage (D-A95). Area activity, coverage and price are independent;
 /// a destination is orderable only with an active area chain, coverage and an active positive price.
 /// Prices are full fixed fees in 500-fils steps with no inheritance to subdivisions.
@@ -138,10 +134,10 @@ public static class PricingEndpoints
 
     // ---- Reads ---------------------------------------------------------------------------------
 
-    private static async Task<IResult> GetPricingAsync(string merchantId, HttpContext http, ShahmDbContext db, CancellationToken ct)
+    private static async Task<IResult> GetPricingAsync(string merchantId, HttpContext http, ShahmDbContext db, IMerchantBranches branches, CancellationToken ct)
     {
         if (RequestHelpers.ParseId(merchantId, "merchantId", http, out var id) is { } invalid) return invalid;
-        if (!await db.Set<Merchant>().AnyAsync(m => m.Id == id, ct)) return ApiProblems.Result(ApiProblems.NotFound, http);
+        if (await branches.FindAsync(id, ct) is null) return ApiProblems.Result(ApiProblems.NotFound, http);
         var rows = await RowsAsync(db, id, ct);
         var counters = new PricingCounters(rows.Count, rows.Count(r => r.AreaActive), rows.Count(r => r.Covered),
             rows.Count(r => r.PriceActive == true), rows.Count(r => r.Orderable));
@@ -149,7 +145,7 @@ public static class PricingEndpoints
     }
 
     /// <summary>Every catalogue destination with this Merchant's coverage and price, ordered by label.</summary>
-    private static async Task<List<PricingRowDto>> RowsAsync(ShahmDbContext db, Guid merchantId, CancellationToken ct)
+    internal static async Task<List<PricingRowDto>> RowsAsync(ShahmDbContext db, Guid merchantId, CancellationToken ct)
     {
         var areas = await Destinations(db).ToListAsync(ct);
         var covered = (await db.Set<MerchantAreaCoverage>().Where(c => c.MerchantId == merchantId).Select(c => c.AreaId).ToListAsync(ct)).ToHashSet();
@@ -196,38 +192,18 @@ public static class PricingEndpoints
             ChainActive = a.IsActive && g.IsActive && (p == null || p.IsActive),
         };
 
-    private static async Task<IResult> GetDestinationsAsync(HttpContext http, ShahmDbContext db, CancellationToken ct)
+    private static async Task<IResult> GetDestinationsAsync(HttpContext http, IMerchantBranches branches, IMerchantOrdering ordering, CancellationToken ct)
     {
-        var userId = http.Current().UserId;
-        var merchant = await db.Set<Merchant>().AsNoTracking().SingleOrDefaultAsync(m => m.UserId == userId, ct);
-        if (merchant is null) return ApiProblems.Result(ApiProblems.NotFound, http);
-        var state = await EvaluateOrderingAsync(db, merchant, ct);
-        return TypedResults.Ok(new MerchantDestinations(state.Available, state.Blockers, state.Available ? state.Destinations : []));
-    }
-
-    /// <summary>
-    /// The single eligibility rule for a Merchant branch, shared by the destinations read and order
-    /// creation (quotes and submissions): commercial activity, an active pickup point, and destinations
-    /// with an active area chain, coverage and an active positive price. Blockers are computed, never stored.
-    /// </summary>
-    internal static async Task<OrderingState> EvaluateOrderingAsync(ShahmDbContext db, Merchant merchant, CancellationToken ct)
-    {
-        var blockers = new List<string>();
-        if (!merchant.IsActive) blockers.Add("merchant_inactive");
-        var pickup = await db.Set<MerchantPickupLocation>().AsNoTracking().SingleOrDefaultAsync(p => p.MerchantId == merchant.Id, ct);
-        if (pickup is null) blockers.Add("pickup_missing");
-        else if (!pickup.IsActive) blockers.Add("pickup_inactive");
-
-        var rows = await RowsAsync(db, merchant.Id, ct);
-        var destinations = rows.Where(r => r.Orderable).Select(r => new DestinationDto(r.AreaId, r.Label, r.DeliveryFeeFils!.Value)).ToList();
-        if (destinations.Count == 0) blockers.Add("no_orderable_destination");
-        return new OrderingState(blockers.Count == 0, blockers, destinations, pickup);
+        if (await branches.FindIdByUserAsync(http.Current().UserId, ct) is not { } merchantId || await ordering.EvaluateAsync(merchantId, ct) is not { } state)
+            return ApiProblems.Result(ApiProblems.NotFound, http);
+        return TypedResults.Ok(new MerchantDestinations(state.Available, state.Blockers,
+            state.Available ? [.. state.Destinations.Select(d => new DestinationDto(d.AreaId, d.Label, d.DeliveryFeeFils))] : []));
     }
 
     // ---- Price and coverage commands ------------------------------------------------------------
 
     private static async Task<IResult> SetPriceAsync(string merchantId, string areaId, PriceRequest? body, HttpContext http,
-        IdempotentCommandRunner runner, ShahmDbContext db, AuditWriter audit, TimeProvider clock)
+        IdempotentCommandRunner runner, ShahmDbContext db, IMerchantBranches branches, AuditWriter audit, TimeProvider clock)
     {
         if (RequestHelpers.ParseId(merchantId, "merchantId", http, out var mid) is { } invalidMerchant) return invalidMerchant;
         if (RequestHelpers.ParseId(areaId, "areaId", http, out var aid) is { } invalidArea) return invalidArea;
@@ -240,7 +216,7 @@ public static class PricingEndpoints
         var actor = http.Current();
         return await runner.RunAsync(http, actor.UserId, "admin.pricing.set_price", new { mid, aid, fee, active }, async ct =>
         {
-            if (await LockMerchantAsync(db, mid, ct) is null) return new ApiFailure(ApiProblems.NotFound);
+            if (!await branches.LockAsync(mid, ct)) return new ApiFailure(ApiProblems.NotFound);
             if (!await db.Set<Area>().AnyAsync(a => a.Id == aid, ct)) return new ApiFailure(ApiProblems.NotFound);
             var price = await db.Set<MerchantAreaPrice>().SingleOrDefaultAsync(p => p.MerchantId == mid && p.AreaId == aid, ct);
             var now = clock.GetUtcNow();
@@ -265,7 +241,7 @@ public static class PricingEndpoints
     }
 
     private static async Task<IResult> SetCoverageAsync(string merchantId, CoverageRequest? body, HttpContext http,
-        IdempotentCommandRunner runner, ShahmDbContext db, AuditWriter audit, TimeProvider clock)
+        IdempotentCommandRunner runner, ShahmDbContext db, IMerchantBranches branches, AuditWriter audit, TimeProvider clock)
     {
         if (RequestHelpers.ParseId(merchantId, "merchantId", http, out var mid) is { } invalid) return invalid;
         if (body is null) return ApiProblems.Result(ApiProblems.InvalidRequest, http);
@@ -286,7 +262,7 @@ public static class PricingEndpoints
         var actor = http.Current();
         return await runner.RunAsync(http, actor.UserId, "admin.pricing.coverage", new { mid, action, ids }, async ct =>
         {
-            if (await LockMerchantAsync(db, mid, ct) is null) return new ApiFailure(ApiProblems.NotFound);
+            if (!await branches.LockAsync(mid, ct)) return new ApiFailure(ApiProblems.NotFound);
             var current = (await db.Set<MerchantAreaCoverage>().Where(c => c.MerchantId == mid).Select(c => c.AreaId).ToListAsync(ct)).ToHashSet();
             Guid[] toAdd = [], toRemove = [];
             switch (action)
@@ -324,7 +300,7 @@ public static class PricingEndpoints
 
     // ---- Price copy ------------------------------------------------------------------------------
 
-    private static async Task<IResult> PreviewCopyAsync(string merchantId, PricingCopyDraft? body, HttpContext http, ShahmDbContext db, CancellationToken ct)
+    private static async Task<IResult> PreviewCopyAsync(string merchantId, PricingCopyDraft? body, HttpContext http, ShahmDbContext db, IMerchantBranches branches, CancellationToken ct)
     {
         if (RequestHelpers.ParseId(merchantId, "merchantId", http, out var target) is { } invalid) return invalid;
         if (body is null) return ApiProblems.Result(ApiProblems.InvalidRequest, http);
@@ -332,12 +308,12 @@ public static class PricingEndpoints
         var mode = CopyMode(body.Mode, errors);
         if (errors.Count > 0) return ApiProblems.Result(ApiProblems.ValidationFailed, http, errors);
         var source = body.SourceMerchantId!.Value;
-        if (await db.Set<Merchant>().CountAsync(m => m.Id == source || m.Id == target, ct) != 2) return ApiProblems.Result(ApiProblems.NotFound, http);
+        if ((await branches.NamesAsync([source, target], ct)).Count != 2) return ApiProblems.Result(ApiProblems.NotFound, http);
         return TypedResults.Ok(await CopyPlanAsync(db, source, target, mode, ct));
     }
 
     private static async Task<IResult> CommitCopyAsync(string merchantId, CommitPricingCopyRequest? body, HttpContext http,
-        IdempotentCommandRunner runner, ShahmDbContext db, AuditWriter audit, TimeProvider clock)
+        IdempotentCommandRunner runner, ShahmDbContext db, IMerchantBranches branches, AuditWriter audit, TimeProvider clock)
     {
         if (RequestHelpers.ParseId(merchantId, "merchantId", http, out var target) is { } invalid) return invalid;
         if (body is null) return ApiProblems.Result(ApiProblems.InvalidRequest, http);
@@ -354,7 +330,7 @@ public static class PricingEndpoints
         {
             // Lock both Merchants in a fixed order so concurrent copies cannot deadlock.
             foreach (var id in new[] { source, target }.Order())
-                if (await LockMerchantAsync(db, id, ct) is null) return new ApiFailure(ApiProblems.NotFound);
+                if (!await branches.LockAsync(id, ct)) return new ApiFailure(ApiProblems.NotFound);
             var plan = await CopyPlanAsync(db, source, target, mode, ct);
             if (!string.Equals(plan.PlanVersion, body.PlanVersion, StringComparison.Ordinal)) return new ApiFailure(ApiProblems.PreviewOutdated);
 
@@ -420,13 +396,14 @@ public static class PricingEndpoints
             rows.Count(r => r.Change == "same"), rows, version, mode, rows.Count(r => r.Change == "kept"));
     }
 
-    private static async Task<IResult> CopyHistoryAsync(string merchantId, HttpContext http, ShahmDbContext db, CancellationToken ct, string? limit = null)
+    private static async Task<IResult> CopyHistoryAsync(string merchantId, HttpContext http, ShahmDbContext db, IMerchantBranches branches,
+        IAccountNameReader accountNames, CancellationToken ct, string? limit = null)
     {
         if (RequestHelpers.ParseId(merchantId, "merchantId", http, out var id) is { } invalid) return invalid;
         var take = 20;
         if (!string.IsNullOrWhiteSpace(limit) && (!int.TryParse(limit, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out take) || take < 1 || take > MaxHistory))
             return ApiProblems.Result(ApiProblems.ValidationFailed, http, new Dictionary<string, string[]> { ["limit"] = ["limit_invalid"] });
-        if (!await db.Set<Merchant>().AnyAsync(m => m.Id == id, ct)) return ApiProblems.Result(ApiProblems.NotFound, http);
+        if (await branches.FindAsync(id, ct) is null) return ApiProblems.Result(ApiProblems.NotFound, http);
 
         var resourceId = id.ToString("D");
         var events = await (from e in db.Set<AuditEvent>().AsNoTracking()
@@ -438,12 +415,12 @@ public static class PricingEndpoints
         var parsed = events.Select(e => (e.OccurredAt, e.ActorUserId, Copy: CopyChanges.Read(e.Changes))).ToList();
         var sourceIds = parsed.Select(p => p.Copy.SourceMerchantId).OfType<Guid>().Distinct().ToArray();
         var actorIds = parsed.Select(p => p.ActorUserId).OfType<Guid>().Distinct().ToArray();
-        var names = await db.Set<Merchant>().AsNoTracking().Where(m => sourceIds.Contains(m.Id)).ToDictionaryAsync(m => m.Id, m => m.StoreName, ct);
-        var actors = await db.Users.AsNoTracking().Where(u => actorIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.UserName, ct);
+        var names = await branches.NamesAsync(sourceIds, ct);
+        var actors = await accountNames.ReadAsync(actorIds, ct);
         return TypedResults.Ok(parsed.Select(p => new PricingCopyHistoryEntry(
             p.OccurredAt, p.Copy.SourceMerchantId,
             p.Copy.SourceMerchantId is { } sid ? names.GetValueOrDefault(sid) : null,
-            p.ActorUserId is { } aid ? actors.GetValueOrDefault(aid) : null,
+            p.ActorUserId is { } aid ? actors.GetValueOrDefault(aid)?.Username : null,
             p.Copy.New, p.Copy.Updated, p.Copy.Unchanged, p.Copy.Mode, p.Copy.Kept)).ToArray());
     }
 
@@ -461,12 +438,5 @@ public static class PricingEndpoints
             try { return JsonSerializer.Deserialize<CopyChanges>(json, Options) ?? new(null, 0, 0, 0, null, null); }
             catch (JsonException) { return new(null, 0, 0, 0, null, null); }
         }
-    }
-
-    /// <summary>Row-locks the Merchant for the rest of the transaction; null when it does not exist.</summary>
-    private static async Task<Guid?> LockMerchantAsync(ShahmDbContext db, Guid merchantId, CancellationToken ct)
-    {
-        var ids = await db.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM accounts.merchants WHERE id = {merchantId} FOR UPDATE").ToListAsync(ct);
-        return ids.Count == 0 ? null : ids[0];
     }
 }

@@ -2,6 +2,97 @@
 
 Record actual runs only, with the date, the command and the result. Planned checks are labelled as planned.
 
+## 2026-12-15 — Finance handoff
+
+- From `backend/`, `dotnet restore Shahm.slnx -p:NuGetAudit=true -p:NuGetAuditMode=all` and `dotnet build Shahm.slnx --no-restore` succeeded. The final unit-test executable passed 47 cases, including module boundary and customer phone regressions. The full integration executable passed 217 cases using a disposable `postgis/postgis:18-3.6` instance.
+- From `web_frontend/`, `npm test -- --run` passed 1,005 tests and skipped five. `npm run typecheck` succeeded.
+
+## 2026-12-12 — Admin operational readiness
+
+Unit 35 of 35, integration 217 of 217, web 1,005 passed and 5 skipped, web and Docker builds OK, and a scripted Chrome run of the live Admin screens against a local API. Not run: load test, Flutter, Staging, production. [Full evidence](../changes/2026-12-12-admin-operational-readiness.md#evidence).
+
+## 2026-12-12 — Backend and Web problems audit
+
+[Task record](../changes/2026-12-12-backend-web-problems-audit.md). Windows 11, .NET SDK 10.0.405, disposable `postgis/postgis:18-3.6` container.
+
+| Check | Result |
+|---|---|
+| `dotnet build Shahm.slnx` | 0 warnings, 0 errors |
+| .NET unit tests | 30 of 30 |
+| Backend integration tests | 214 of 214 (206 before) |
+| `RuntimeGrantsTests` | Failed before the grants change (`permission denied for sequence user_number_seq`); 8 of 8 after |
+| `dotnet ef migrations has-pending-model-changes` | No changes |
+| All seven idempotent SQL scripts, then `runtime-grants.sql` twice, with `psql` | OK |
+| `docker build` of the API image | OK, runtime 10.0.16 |
+| `npm run coverage` | 1,005 passed, 0 failed, 5 skipped; 94.68 / 92.83 / 95.94 / 96.65 |
+| `npm run build` (with typecheck) | OK, with Vite's chunk-size notice |
+| `npm audit`, NuGet vulnerability check | None reported |
+
+Not run: Flutter, browser checks, Staging and production.
+
+## 2026-12-12 — Admin-managed global commission rate
+
+[Task record](../changes/2026-12-12-admin-global-commission-rate.md). Windows 11, .NET SDK 10.0.405, disposable `postgis/postgis:18-3.6` container.
+
+| Check | Result |
+|---|---|
+| `dotnet build Shahm.slnx` | 0 warnings, 0 errors |
+| .NET unit tests | 30 of 30 (12 before) |
+| Backend integration tests | 206 of 206 (179 before) |
+| `dotnet ef migrations has-pending-model-changes` | No changes |
+| `runtime-grants.sql` on a migrated database, as the runtime role | Read, lock and update the rate, insert and read audit: allowed. Insert or delete a setting, update or delete audit: refused |
+| `npm run coverage` | 1,005 passed, 0 failed, 5 skipped; 94.68 / 92.83 / 95.94 / 96.65 |
+| `npm run build` (with typecheck) | OK |
+| Headless Chrome on `/admin/settings`, 1280 and 375 px, against a local API and database | 120% refused; 20% → 22.5% → 25% saved, shown and audited; no horizontal overflow |
+
+Not run: Flutter (no mobile file changed), Staging and production.
+
+## 2026-12-12 — Captain wallet audit
+
+[Task record](../changes/2026-12-12-captain-wallet-audit.md). Windows 11, .NET SDK 10.0.405, isolated Flutter 3.44.6 / Dart 3.12.2, disposable `postgis/postgis:18-3.6` container.
+
+| Check | Before the change | After the change |
+|---|---|---|
+| `dotnet restore` with NuGet audit, `dotnet build Shahm.slnx` | OK, 0 warnings | OK, 0 warnings. No vulnerable packages reported |
+| .NET unit tests | 6 of 6 | 12 of 12 |
+| Backend integration tests | 179 of 179 | 179 of 179 |
+| `dotnet ef migrations has-pending-model-changes` | not run | No changes |
+| `flutter analyze`, format check | analyze clean | Both clean |
+| Full Flutter suite | 1,154 passed, 2 skipped | 1,163 passed, 2 skipped |
+| Docker build | not run | OK |
+
+Two other integration runs after the change failed: one with 2 failures (names not captured), and one where the concurrent-order test got `503`. Windows logged standby during both runs, for 3 and 21 minutes, which cut the database connections. The 21-minute standby matches the failed test's duration of 21 m 9 s. The complete run without standby passed. Not run: the web suites (no web file changed), a physical device, and Staging.
+
+## 2026-12-12 — Backend restore and C# workspace
+
+- `dotnet restore Shahm.slnx -p:NuGetAudit=true -p:NuGetAuditMode=all` and `dotnet build Shahm.slnx --no-restore` completed with zero warnings or errors. `dotnet list Shahm.slnx package --vulnerable --include-transitive` reported no vulnerable packages for all three projects from the configured NuGet sources.
+- The C# Dev Kit log confirmed a successful restore and design-time build, with all three projects available and refresh health reported as healthy.
+- Windows reported SDK `10.0.405` and ASP.NET Core runtime `10.0.16` after the Microsoft installer ran. The installer requested a restart. A fresh `dotnet restore Shahm.slnx --force-evaluate -p:NuGetAudit=true -p:NuGetAuditMode=all` and build succeeded on the new SDK. `dotnet ef --version` reported 10.0.16.
+- `docker build --file backend/Dockerfile --tag shahm-api-staging:local-dotnet-10-0-16 backend` restored, published and exported the patched image locally. Running `dotnet --list-runtimes` inside the final image reported ASP.NET Core and .NET 10.0.16.
+- Compared all six reviewed idempotent SQL scripts with EF output. Only the version in each migration-history insert changed.
+- The first complete integration run on .NET 10.0.16 passed 177 of 179 tests. The OpenAPI allowlist still omitted the implemented Captain wallet read, and the test container used PostGIS 3.5 while the R2 migration suite expects 3.6. The follow-up uses the updated contract and the documented PostGIS 3.6 image.
+- On .NET 10.0.16, the unit test executable passed all six cases, and the corrected integration run passed all 179 cases with the documented `postgis/postgis:18-3.6` image. `npm run typecheck` in `web_frontend/` passed.
+- `git ls-files -u` returned no unmerged files.
+
+## 2026-12-12 — Captain wallet unit tests
+
+- From `backend/`, `dotnet test --project tests/Unit/Shahm.UnitTests.csproj --no-restore` passed all six cases without PostgreSQL.
+- From `backend/`, `dotnet test --project tests/Integration/Shahm.IntegrationTests.csproj --no-restore --filter-class '*OrderTests' --filter-class '*WalletTests'` passed all 48 cases against a temporary PostGIS 17 instance after the projection was extracted.
+- The first full Flutter run passed 1,153 tests, skipped two opt-in tests, and failed the existing new-offer preview import guard on Windows. The guard compared a Windows path with a slash-only exclusion and reported the preview file itself. The correction normalizes separators before the exclusion.
+- After the correction, `flutter test --no-pub --reporter failures-only` passed 1,154 tests, including all 13 wallet adapter cases, with two opt-in tests skipped. `flutter analyze --no-pub` reported no issues.
+
+## 2026-12-12 — Captain wallet mobile
+
+- With an isolated Flutter 3.44.6 and Dart 3.12.2, `flutter pub get --enforce-lockfile` succeeded.
+- From `mobile_frontend/`, `flutter test --no-pub test/wallet_repository_api_test.dart test/wallet_test.dart test/captain_api_session_test.dart` passed all 65 tests. The adapter tests cover authenticated transport, exact fils, a skewed device clock, invalid payloads, and the unavailable statistics state. Those adapter tests use a fake HTTP server.
+- `flutter analyze --no-pub` reported no issues. `dart format --output=none --set-exit-if-changed` passed for all eight touched Dart files.
+
+## 2026-12-12 — Captain wallet read
+
+- `dotnet build backend/tests/Integration/Shahm.IntegrationTests.csproj --no-restore` passed with zero warnings or errors.
+- In `backend/`, `dotnet test --project tests/Integration/Shahm.IntegrationTests.csproj --no-build --filter-class '*OrderTests' --filter-class '*WalletTests'` passed all 48 tests against a disposable `postgis/postgis:17-3.5` instance. The new wallet test exercised the authenticated route, empty ledger, signed exact balance, both window boundaries, exclusion of other wallets and manual adjustments, order labels, and denial of Admin and Merchant sessions.
+- `git diff --check` passed.
+
 ## 2026-12-09 — Demo «طلب كابتن خارجي», demo registration queue, quick actions (D-A114/D-A115)
 
 [Task record](../changes/2026-12-09-external-captain-request-design.md#demo-version-2026-12-09). macOS (Darwin 25.6), Node 24, from `web_frontend/`. Web only; docs-only for backend (no server code).

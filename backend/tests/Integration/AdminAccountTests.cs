@@ -368,7 +368,7 @@ public sealed class AdminAccountGuardTests : IAsyncLifetime
 
     private sealed class ThrowingWallets : ICaptainWalletProvisioner
     {
-        public Task ProvisionAsync(Guid captainUserId, DateTimeOffset now, CancellationToken ct) =>
+        public Task<CaptainWalletSummary> ProvisionAsync(Guid captainUserId, DateTimeOffset now, CancellationToken ct) =>
             throw new InvalidOperationException("Simulated wallet failure.");
     }
 }

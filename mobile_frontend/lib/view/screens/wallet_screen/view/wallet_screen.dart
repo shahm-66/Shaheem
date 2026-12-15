@@ -32,7 +32,8 @@ import 'package:mobile_frontend/view/widget/buttons/app_text_button.dart';
 /// owns the data. The first show reads whatever is still unread
 /// ([WalletCubit.ensureLoaded]); each time the tab becomes visible again
 /// after another tab (GoRouter's indexed stack turns `TickerMode` off for
-/// hidden branches) both reads run again, never by polling. There is no
+/// hidden branches) or the captain pulls to refresh, both reads run again,
+/// never by polling. There is no
 /// foreground-resume read (open owner decision D-P42).
 class WalletScreen extends StatefulWidget {
   const WalletScreen({super.key});
@@ -80,52 +81,57 @@ class _WalletScreenState extends State<WalletScreen> {
           final side = AppBreakpoints.screenPadding(context);
           final maxWidth = AppBreakpoints.formMaxWidth(context);
           final end = math.max(side, constraints.maxWidth - side - maxWidth);
-          return CustomScrollView(
-            slivers: [
-              SliverPadding(
-                padding: EdgeInsetsDirectional.fromSTEB(side, 16, end, 0),
-                sliver: SliverList.list(
-                  children: [
-                    WalletBalanceCard(summary: state.overview?.summary),
-                    const SizedBox(height: 16),
-                    const WalletMetricCards(),
-                    const SizedBox(height: 24),
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.receipt_long_outlined,
-                          color: theme.colorScheme.secondary,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Semantics(
-                            header: true,
-                            child: Text(
-                              l10n.walletDebitHistory,
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.bold,
+          return RefreshIndicator(
+            onRefresh: context.read<WalletCubit>().load,
+            child: CustomScrollView(
+              // A short wallet must still be pullable.
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: [
+                SliverPadding(
+                  padding: EdgeInsetsDirectional.fromSTEB(side, 16, end, 0),
+                  sliver: SliverList.list(
+                    children: [
+                      WalletBalanceCard(summary: state.overview?.summary),
+                      const SizedBox(height: 16),
+                      const WalletMetricCards(),
+                      const SizedBox(height: 24),
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.receipt_long_outlined,
+                            color: theme.colorScheme.secondary,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Semantics(
+                              header: true,
+                              child: Text(
+                                l10n.walletDebitHistory,
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      l10n.walletHistoryWindowNote,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: AppColor.textSecondary,
+                        ],
                       ),
-                    ),
-                    const SizedBox(height: 12),
-                  ],
+                      const SizedBox(height: 4),
+                      Text(
+                        l10n.walletHistoryWindowNote,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: AppColor.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                  ),
                 ),
-              ),
-              SliverPadding(
-                padding: EdgeInsetsDirectional.fromSTEB(side, 0, end, 24),
-                sliver: _debitsSliver(context, state),
-              ),
-            ],
+                SliverPadding(
+                  padding: EdgeInsetsDirectional.fromSTEB(side, 0, end, 24),
+                  sliver: _debitsSliver(context, state),
+                ),
+              ],
+            ),
           );
         },
       ),
@@ -155,6 +161,9 @@ class _WalletScreenState extends State<WalletScreen> {
       WalletStatus.noSession => l10n.walletNoSession,
       WalletStatus.notConfigured => l10n.walletNotConfigured,
       WalletStatus.noInternet => l10n.walletNoInternet,
+      WalletStatus.missing => l10n.walletMissing,
+      WalletStatus.sessionEnded => l10n.walletSessionEnded,
+      WalletStatus.accessDenied => l10n.walletAccessDenied,
       WalletStatus.failure => l10n.walletLoadFailed,
       WalletStatus.loaded => l10n.walletDebitsEmpty,
     };

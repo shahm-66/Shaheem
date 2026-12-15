@@ -7,10 +7,12 @@
 /// thousands and `.` for decimals; the minus sign is kept. The result is
 /// left-to-right text: place it inside an LTR isolate in RTL layouts so the
 /// sign and digits keep their order.
-String formatJodFils(int fils) {
-  final negative = fils < 0;
-  // BigInt avoids overflow for the most negative int.
-  final magnitude = BigInt.from(fils).abs();
+String formatJodFils(int fils) => formatExactJodFils(BigInt.from(fils));
+
+/// Formats a magnitude that can exceed the signed balance's integer range.
+String formatExactJodFils(BigInt fils) {
+  final negative = fils.isNegative;
+  final magnitude = fils.abs();
   final thousand = BigInt.from(1000);
   final whole = (magnitude ~/ thousand).toString();
   final fraction = (magnitude % thousand).toString().padLeft(3, '0');

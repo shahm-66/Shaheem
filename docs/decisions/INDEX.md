@@ -4,7 +4,7 @@ There is **one approvals register**: [`mobile_frontend/docs/decisions/ARCHITECTU
 
 | Need | Go to |
 |---|---|
-| Is a rule approved, pending or rejected? | Register §1 (Approved, latest first: §1.18–§1.12 = 2026-12-09 (§1.18 D-A115 demo parity, §1.17 D-A114 external captain request), §1.11/§1.10 = 2026-12-08, §1.9/§1.8 = 2026-12-06, §1.7/§1.6 = 2026-12-02), §2 (Rejected), §3 (resolution ledger) |
+| Is a rule approved, pending or rejected? | Register §1 (Approved, latest first: §1.20 = 2026-12-12 (D-A117 financial data types), §1.19 = 2026-12-12 (D-A116 commission snapshot at order creation), §1.18–§1.12 = 2026-12-09 (§1.18 D-A115 demo parity, §1.17 D-A114 external captain request), §1.11/§1.10 = 2026-12-08, §1.9/§1.8 = 2026-12-06, §1.7/§1.6 = 2026-12-02), §2 (Rejected), §3 (resolution ledger) |
 | What the 2026-12-02 and 2026-12-06 decisions changed in code | [`IMPLEMENTATION_ALIGNMENT.md`](IMPLEMENTATION_ALIGNMENT.md) |
 | What is still undecided and what it blocks | [`OPEN_QUESTIONS.md`](OPEN_QUESTIONS.md) |
 | Current business rules in prose | [`mobile_frontend/docs/project/PRODUCT_OVERVIEW.md`](../../mobile_frontend/docs/project/PRODUCT_OVERVIEW.md) |
@@ -14,12 +14,19 @@ There is **one approvals register**: [`mobile_frontend/docs/decisions/ARCHITECTU
 
 ## Precedence
 
-1. The latest explicit owner decision, within its stated scope (D-A115 demo parity for every new feature → §1.18, D-A114 «طلب كابتن خارجي» → §1.17, D-A113 for the 2026-12-09 Omar remaining items (Captain simulator link, live-map deferral, demo money, Google pickup map) → §1.16, D-A112 for the 2026-12-09 Admin sidebar «الكباتن» group → §1.15, D-A111 for the 2026-12-09 demo Distribution Center layout → §1.14, D-A110 for the 2026-12-09 recharge input and wallet controls → §1.13, D-A109 for the 2026-12-09 wallet rules → §1.12, the 2026-12-08 UI decisions → §1.11/§1.10, the 2026-12-06 Merchant Slice B decisions → register §1.9 and the 2026-12-06 Captain self-registration decision → §1.8, then the 2026-12-02 assignments → §1.7, §1.6).
+1. The latest explicit owner decision, within its stated scope (D-A117 Decimal for financial data → §1.20, D-A116 commission snapshot at order creation → §1.19, D-A115 demo parity for every new feature → §1.18, D-A114 «طلب كابتن خارجي» → §1.17, D-A113 for the 2026-12-09 Omar remaining items (Captain simulator link, live-map deferral, demo money, Google pickup map) → §1.16, D-A112 for the 2026-12-09 Admin sidebar «الكباتن» group → §1.15, D-A111 for the 2026-12-09 demo Distribution Center layout → §1.14, D-A110 for the 2026-12-09 recharge input and wallet controls → §1.13, D-A109 for the 2026-12-09 wallet rules → §1.12, the 2026-12-08 UI decisions → §1.11/§1.10, the 2026-12-06 Merchant Slice B decisions → register §1.9 and the 2026-12-06 Captain self-registration decision → §1.8, then the 2026-12-02 assignments → §1.7, §1.6).
 2. Earlier approvals that it did not supersede (register §1.5 back to §1).
 3. Code and screenshots show what exists; they never cancel a newer decision.
 4. Proposals, prototype assumptions and R2 technical details are not approvals.
 
 A file's modification date alone never decides precedence. Superseded rows keep their text with a **Superseded** prefix; nothing is deleted.
+
+## Main supersessions of 2026-12-12
+
+| Old | New |
+|---|---|
+| Commission snapshot at first public broadcast, private acceptance or scheduled assignment (D-A59, D-A47, D-A61); moment open (D-P47) | Snapshot at successful order creation, for Merchant and Admin external orders; later rates affect later orders only (D-A116). Server not implemented |
+| Money in integer fils (D-A25 and the representation wording of D-A49, D-A59, D-A74, D-A83, D-A105, D-A116) | Every field uses the type that fits its meaning; Decimal only for financial data, with precision chosen per field (D-A117). Business rules unchanged. Not implemented; [details](../backend/financial-decimal-2026-12-12/SHAHM_FINANCIAL_DECIMAL_ARCHITECTURE_DECISION.md) |
 
 ## Main supersessions of 2026-12-09
 

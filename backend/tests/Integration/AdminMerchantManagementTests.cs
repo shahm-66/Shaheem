@@ -95,7 +95,9 @@ public sealed class AdminMerchantManagementTests(ShahmApiFactory factory) : ICla
     public async Task Directory_filters_counts_and_pages_are_stable_and_validated()
     {
         var c = await CatalogueAsync();
-        var tag = "فلتر" + Guid.NewGuid().ToString("N")[..6];
+        // Use a letters-only tag so directory search cannot also match its digits against phone numbers.
+        var tag = "فلتر" + string.Concat(Guid.NewGuid().ToString("N")[..10]
+            .Select(ch => char.IsAsciiDigit(ch) ? (char)('g' + ch - '0') : ch));
         var ids = new List<Guid>();
         for (var i = 0; i < 3; i++)
         {
@@ -449,6 +451,7 @@ public sealed class AdminMerchantManagementTests(ShahmApiFactory factory) : ICla
         Assert.Equal("preview_outdated", (await factory.CallAsync(HttpMethod.Post, copyBase, c.Admin.AccessToken,
             new { sourceMerchantId = source.MerchantId, planVersion = over.Body.GetProperty("planVersion").GetString(), mode = "overwrite" })).Code);
         // Without a mode the server keeps its original (overwrite) behaviour.
+        factory.Clock.Advance(TimeSpan.FromSeconds(1)); // give the two history records distinct timestamps
         var legacy = await factory.CallAsync(HttpMethod.Post, copyBase + "/preview", c.Admin.AccessToken, new { sourceMerchantId = source.MerchantId });
         Assert.Equal("overwrite", legacy.Body.GetProperty("mode").GetString());
         Assert.Equal(HttpStatusCode.OK, (await factory.CallAsync(HttpMethod.Post, copyBase, c.Admin.AccessToken,

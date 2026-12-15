@@ -5,7 +5,6 @@ using Shahm.Modules.Identity.Contracts;
 using Shahm.Modules.Identity.Domain;
 using Shahm.Modules.Identity.Security;
 using Shahm.Modules.Orders.Contracts;
-using Shahm.Modules.Orders.Domain;
 using Shahm.Platform.Audit;
 using Shahm.Platform.Hosting;
 using Shahm.Platform.Idempotency;
@@ -434,7 +433,7 @@ public static class MerchantAccountEndpoint
         // The user's own display number (Slice B §3); shown only in the own-account view.
         var userNumber = await db.Users.Where(u => u.Id == userId).Select(u => u.UserNumber).SingleAsync(ct);
         return TypedResults.Ok(new MerchantAccountDto(admin.MerchantId, admin.Username, admin.StoreName, admin.CategoryCode, admin.StorePhoneNumber,
-            admin.MerchantActive, admin.Pickup, OrderReferences.FormatUser(userNumber)));
+            admin.MerchantActive, admin.Pickup, UserReferences.Format(userNumber)));
     }
 }
 

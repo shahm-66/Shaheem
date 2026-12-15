@@ -1,5 +1,9 @@
 # Backend implementation status
 
+**2026-12-12 — Global commission rate:** `GET/PATCH /api/v1/admin/commission` and `GET /api/v1/admin/commission/history`, migration `FinanceCommissionSettingsR8`. Local/test, uncommitted. No order takes a commission snapshot yet. The moment is now decided: order creation (D-A116). [Task](../changes/2026-12-12-admin-global-commission-rate.md).
+
+**2026-12-12 — Captain wallet read:** `GET /api/v1/captain/wallet` serves the caller's signed balance and seven-day commission history. Local integration verification passed. The lifetime statistics read remains pending. [Task](../changes/2026-12-12-captain-wallet-read.md).
+
 **2026-12-09 — D-A110:** migration `FinanceRechargeMethodOptionalR6` makes the recharge `transferMethod` optional (NULL when absent; known values still validated; `transfer_method_required` removed). Local/test, uncommitted. [Task](../changes/2026-12-09-admin-wallet-write-controls.md).
 
 **2026-12-09 — D-A109** covers recharges above 5.000 JOD, manual debits into negative balance and a new-work threshold. The Finance slice is **implemented and reviewed in local/test, uncommitted**: migration `FinanceWalletR5`, `POST /admin/captains/{id}/recharges` and `/debits`, the server rule and lockable eligibility check, and `walletAllowsNewWork` on the Admin Captain reads. Dispatch enforcement is planned. [Decision and implementation scope](../changes/2026-12-09-captain-wallet-policy.md) · [Final verification](../changes/2026-12-09-captain-wallet-policy.md#codex-final-verification-2026-12-09).
@@ -14,7 +18,7 @@ Checked 2026-12-05 against branch `merge/yousef-omar`, `HEAD` `488c579`, plus th
 | `backend/tests/Integration/` | Tracked (R1 tests); `StagingTests.cs` and `TeamAccessTests.cs` uncommitted | `Shahm.IntegrationTests` (xUnit v3, Microsoft.Testing.Platform) against real disposable PostgreSQL; each test class gets a fresh migrated database |
 | Staging work | **Uncommitted** | Files: `Platform/Hosting/TeamAccess.cs`, `appsettings.Staging.json`, `backend/Dockerfile`, `backend/.dockerignore`, `backend/deploy/staging/runtime-grants.sql`, `backend/scripts/team-access-token.sh`. Changes to `AuthOptions.cs`, `BootstrapAdminCommand.cs`, `ShahmApplication.cs`, `ApiProblems.cs`, `Program.cs`, `shahm.csproj` and the test infrastructure. Task: [`../changes/2026-12-05-render-staging.md`](../changes/2026-12-05-render-staging.md) |
 | R2 backend slice | **Uncommitted** | Modules `Catalogue`, `Pricing`, the `Accounts` Merchant and Captain features, Identity rename support, migration `20261205130632_CatalogueMerchantsPricingR2` with its reviewed SQL, `Platform/Hosting/RequestHelpers.cs`, new integration test classes (`CatalogueTests`, `MerchantTests`, `PricingTests`, `CaptainAdminTests`, `MigrationTests`). Task: [`../changes/2026-12-05-backend-implementation-r2.md`](../changes/2026-12-05-backend-implementation-r2.md) |
-| `backend/tests/Architecture/` | Tracked (`.gitkeep`) | Empty; boundary tests not written |
+| `backend/tests/Architecture/` | Tracked (`.gitkeep`) | Empty; boundary tests are in `tests/Unit/ModuleBoundaryTests.cs` (2026-12-12) |
 | `backend/shahm/docs/` | Tracked | R4.1 design handoff package (reference only; `SHA256SUMS.txt`) |
 | `shahem/` | **Untracked nested Git repository** | Separate console project (`shahem_backend`, prints "Hello, World!"). Preserved unchanged; not the backend starting point |
 

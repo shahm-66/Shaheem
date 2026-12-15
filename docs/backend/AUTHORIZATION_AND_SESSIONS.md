@@ -21,7 +21,8 @@
 | View own wallet, debits, lifetime statistics, rating | — | — | ✔ | **Partly (R2):** `GET /captain/profile` shows the own balance and rating; debits and statistics need orders |
 | Set Captain rating, write internal notes (D-A86, D-A101) | ✔ | — | — | **Yes (R2):** `PUT /admin/captains/{captainId}/rating` |
 | See Captain location | ✔ operational (separate permission) | own order, pickup leg only (D-A96) | own | No |
-| Change commission %, broadcast switch | ✔ | — | — | No |
+| Change commission % | ✔ | — | — | **Yes (R8):** `PATCH /admin/commission` |
+| Broadcast switch | ✔ | — | — | No |
 
 **What the code enforces (R1 + R2):**
 - An authenticated session on every `/api/v1` route except login, refresh and the two anonymous Captain registration routes (R3; the status read needs the applicant's proof).

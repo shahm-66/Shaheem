@@ -37,6 +37,12 @@ public interface IAccountProvisioning
         string canonicalUsername, string password, CancellationToken ct);
 
     /// <summary>
+    /// Locks the account row for the rest of the caller's transaction, in the order sign-in and every
+    /// session writer use. Throws if the account does not exist.
+    /// </summary>
+    Task LockAsync(Guid userId, CancellationToken ct);
+
+    /// <summary>
     /// Activates a pre-approval identity inside the caller's transaction (approval of D-A103):
     /// marks it active, grants exactly <paramref name="role"/>, creates the shared profile with
     /// <paramref name="fullName"/> and rotates the security stamp. The caller must hold the request

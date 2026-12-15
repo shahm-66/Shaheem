@@ -22,7 +22,7 @@ public sealed class ShahmUser : IdentityUser<Guid>
     /// <summary>
     /// Stable, server-generated display number (owner decision 2026-12-06, Slice B §3), issued by
     /// <c>auth.user_number_seq</c> and unique. Shown only to the user in their own account view
-    /// (formatted by <c>OrderReferences.FormatUser</c>). Never a key and never used for authorization.
+    /// (formatted by <c>UserReferences.Format</c>). Never a key and never used for authorization.
     /// </summary>
     public long UserNumber { get; set; }
 }

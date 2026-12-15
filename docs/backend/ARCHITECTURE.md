@@ -41,7 +41,7 @@ backend/
 ├── Dockerfile, .dockerignore  # Staging image (uncommitted)
 ├── dotnet-tools.json, global.json
 └── tests/
-    ├── Architecture/          # placeholder: boundary tests not written
+    ├── Architecture/          # empty; boundary tests are in Unit/ModuleBoundaryTests.cs
     └── Integration/           # Shahm.IntegrationTests (real disposable PostgreSQL)
 ```
 
@@ -53,7 +53,7 @@ Subfolders appear when a use case needs them.
 |---|---|---|---|
 | `Identity` | `auth.*`, `accounts.user_profiles` | **Implemented (R1; extended R2)** | Users, roles, sessions, refresh rotation, username reservations, lockout, the login/refresh/logout/me routes, Admin password reset and status, and the `bootstrap-admin` service. Port `IAccountProvisioning` (R2 adds `RenameAsync`, which keeps the old reservation and reserves the new name, and `SetFullNameAsync`). Planned: push registrations and the deletion request. No order-ownership logic |
 | `Accounts` | `accounts.captains`, `accounts.merchants`, `accounts.merchant_pickup_locations`, `accounts.captain_registration_requests` | **Implemented (R1 + R2 + R3)** | R3 (D-A103): `Features/CaptainRegistration` — anonymous submission with proof + idempotency, proof-guarded status, Admin queue and atomic approve/reject that activates the pending identity through `IAccountProvisioning.CreatePendingAsync` / `ActivatePendingAsync` and provisions wallet and availability through the existing ports. Create Captain (`Features/CreateCaptain`, now only the gated operator/test path), phone normalization (R1). R2: `Features/Captains` (list, detail, profile edit without password, rating and notes, own profile), `Features/Merchants` (provisioning behind its gate, edit, pickup point as PostGIS `geography(Point,4326)`, own account). Each branch is an independent Merchant account (D-A94) |
-| `Finance` | `finance.wallets`; planned commission setting, recharges, ledger | **Port only (R1)** | `ICaptainWalletProvisioner` creates a 0-fils wallet for a new Captain. Planned: ledger, recharge and Admin debit (D-A109), completion commission debit (D-A84). Dispatch reads authoritative wallet eligibility via Finance |
+| `Finance` | `finance.wallets`, `finance.wallet_recharges`, `finance.wallet_entries`, `finance.commission_settings` | **Wallet provisioning, Admin writes, Captain read and the global commission rate implemented** | Finance owns wallet writes, the append-only ledger, the Captain wallet projection, and the lockable eligibility contract for future Dispatch wiring. Finance owns the one global commission rate and the only commission formula (`CommissionRules`). Orders must take the commission through `ICommissionTermsProvider`, inside the transaction that creates the order (D-A116); nothing calls it yet. Dispatch only reads the stored snapshot. Posting a completion debit remains planned. Admin names in the rate history come from the Identity port `IAccountNameReader`. Order names in the Captain read come from the Orders port `IOrderLabelReader` |
 | `Tracking` | `tracking.captain_availability`; planned latest location | **Port only (R1)** | `ICaptainAvailabilityProvisioner` creates an unavailable row (D-A87). Planned: availability command, latest valid sample, pickup route (D-A57, D-A96) |
 | `Orders` | planned `orders.*` | **Port only (R1)** | `ICaptainActiveDeliveryReader` reports "no active delivery" only while no orders tables exist, and throws (fails closed) if they appear without a real implementation. Planned: state machine, arrival, cancellation, scheduled commitments |
 | `Catalogue` | `reference.*` | **Implemented (R2)** | Governorate → Area → Subdivision, one child level (trigger), Admin-managed (**D-A94**); seeded Merchant categories (read only); aliases/notes; sibling-scoped normalized names enforced by a unique index; area bundles with preview/commit (D-A100). `AreaNames` serializes area writes per governorate with an advisory lock |
@@ -68,10 +68,10 @@ Subfolders appear when a use case needs them.
 - **The scoped transaction:** a command runs in one database transaction, opened by the feature handler or by `IdempotentCommandRunner`.
   - Create Captain writes the identity, role, profile, username reservation, Captain row, wallet, availability, audit and idempotency record in it, and they commit or roll back together.
   - Ports receive the same scoped `ShahmDbContext`. None opens a second connection.
-- **Other modules are reached only through `Contracts/` ports** (listed in the table above). R1 has no architecture tests enforcing this yet (`tests/Architecture/` is empty).
+- **Other modules are reached only through `Contracts/` ports** (listed in the table above). `tests/Unit/ModuleBoundaryTests.cs` enforces it (2026-12-12) and lists the allowed exceptions.
 - **Deny by default:** every `/api/v1` route requires an authenticated session unless it is explicitly `AllowAnonymous` (login and refresh). `/api/v1/admin` requires the Admin role.
 - **Errors and logging:** `ShahmExceptionHandler` maps named constraints and PostgreSQL error codes to stable problem codes, and an unavailable database to 503. Logs never contain request bodies, passwords, tokens, cookies, `Authorization` headers or connection strings.
-- **R2 additions:** the Merchant and Captain role groups (`/api/v1/merchant`, `/api/v1/captain`) with own-resource reads resolved from the session. Read queries in `Pricing` and `Accounts` read Catalogue and Identity entities through the shared `ShahmDbContext` (joins for display and checks); account creation and renames go through the Identity port `IAccountProvisioning`. A read-only port layer between modules is not built yet. Named constraint and trigger violations from R2 map to `area_name_conflict` or `concurrent_update`.
+- **R2 additions:** the Merchant and Captain role groups (`/api/v1/merchant`, `/api/v1/captain`) with own-resource reads resolved from the session. Read queries in `Pricing` and `Accounts` read Catalogue and Identity entities through the shared `ShahmDbContext` (joins for display and checks); account creation and renames go through the Identity port `IAccountProvisioning`. Wallet balances and availability come through the read ports `ICaptainWalletReader` and `ICaptainAvailabilityReader` (2026-12-12). `Orders` and `Pricing` read and lock branches through `IMerchantBranches`, and `Orders` uses the ordering rule through `IMerchantOrdering`. A read-only port layer for Catalogue and Identity reads is not built yet. Named constraint and trigger violations from R2 map to `area_name_conflict` or `concurrent_update`.
 - **Migrations never run inside the Web process.** They are applied as an operator step from reviewed SQL or `dotnet ef`.
 
 ### Planned (R4.1 design material, not implemented)
@@ -80,6 +80,17 @@ Subfolders appear when a use case needs them.
 - **Order commands** use the locks and commit sets in [`03_BUSINESS_RULES_AND_TRANSACTIONS.md`](../../backend/shahm/docs/03_BUSINESS_RULES_AND_TRANSACTIONS.md#command-atomicity-and-failure-outcomes) and [`../database/BUSINESS_TRANSACTIONS.md`](../database/BUSINESS_TRANSACTIONS.md).
 - **Outbox:** written in the business transaction and delivered after commit through token-fenced leases. Realtime and workers are described in [`REALTIME_AND_BACKGROUND_JOBS.md`](REALTIME_AND_BACKGROUND_JOBS.md).
 - **Hosted workers** run alongside the API at first.
+
+## Data types and financial data (D-A117)
+
+**Approved 2026-12-12, not implemented.** The code below still uses `long` fils and `int` basis points.
+
+- **Every field uses the type that fits its business meaning.** A numeric field is not converted to Decimal just because it is a number.
+- **Only financial data uses Decimal:** balances, recharges, ledger changes, delivery fees, goods amounts, commission rate and amounts, earnings. IDs (`Guid`), display numbers (`long`), counts (`int`), text, statuses, flags (`bool`), times (`DateTimeOffset`), locations (`Point`) and the Captain rating keep their types.
+- **Target:** C# `decimal`; PostgreSQL `numeric` with `HasPrecision` on every stored financial property. Precision and scale are chosen per field. Proposed: `numeric(19,3)` for balance, recharge, ledger change, fee and commission amount; `numeric(8,3)` for the goods amount; `numeric(5,2)` percent for the rate. No `float` or `double`.
+- **Ownership does not move.** Finance owns the wallet, ledger, rate, commission formula and its only rounding step. Pricing owns the fee. Orders stores the order's fee and commission snapshot (D-A116). Dispatch reads them. A shared helper may parse and format decimals, with no financial rule in it.
+- **Names change with the unit.** A column, property or API field named `…Fils` or `…Bps` never holds dinars or a percentage.
+- [Decision](financial-decimal-2026-12-12/SHAHM_FINANCIAL_DECIMAL_ARCHITECTURE_DECISION.md), [inventory](financial-decimal-2026-12-12/SHAHM_FINANCIAL_FIELD_INVENTORY.md), [migration plan](financial-decimal-2026-12-12/SHAHM_FINANCIAL_DECIMAL_MIGRATION_PLAN.md).
 
 ## HTTP method convention
 
@@ -110,4 +121,4 @@ The rating route stays a proposed PUT. The final method for each route is fixed 
 
 ## Pending decisions that this architecture does not settle
 
-Use the current open-question index for the active queue. D-A109 closed D-P38 and D-P41. D-P39, D-P47, D-P48 and the external transfer-reference rule retain their separate scope. See [`../decisions/OPEN_QUESTIONS.md`](../decisions/OPEN_QUESTIONS.md) and the [R4.1 queue](../../backend/shahm/docs/05_DECISIONS_AND_REVIEWS.md#other-open-decisions-and-when-they-matter). The R4.1 queue remains a dated input. [D-A109 notes for the package](../../backend/shahm/docs/2026-12-09-WALLET_POLICY_UPDATE.md).
+Use the current open-question index for the active queue. D-A109 closed D-P38 and D-P41. D-A116 closed D-P47. D-P39, D-P48 and the external transfer-reference rule retain their separate scope. See [`../decisions/OPEN_QUESTIONS.md`](../decisions/OPEN_QUESTIONS.md) and the [R4.1 queue](../../backend/shahm/docs/05_DECISIONS_AND_REVIEWS.md#other-open-decisions-and-when-they-matter). The R4.1 queue remains a dated input. [D-A109 notes for the package](../../backend/shahm/docs/2026-12-09-WALLET_POLICY_UPDATE.md).

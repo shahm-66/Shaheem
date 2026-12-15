@@ -1,3 +1,5 @@
+using Shahm.Platform.Text;
+
 namespace Shahm.Modules.Accounts.Domain;
 
 /// <summary>
@@ -17,15 +19,5 @@ public static class PhoneNumbers
     /// Every digit of <paramref name="raw"/> as a Latin digit, in order, whatever the length (used to
     /// search stored phone numbers by a partial number typed with Arabic-Indic or Latin digits).
     /// </summary>
-    public static string Digits(string raw)
-    {
-        var digits = new System.Text.StringBuilder(raw.Length);
-        foreach (var ch in raw)
-        {
-            if (ch is >= '0' and <= '9') digits.Append(ch);
-            else if (ch is >= '٠' and <= '٩') digits.Append((char)('0' + (ch - '٠')));
-            else if (ch is >= '۰' and <= '۹') digits.Append((char)('0' + (ch - '۰')));
-        }
-        return digits.ToString();
-    }
+    public static string Digits(string raw) => PhoneDigits.Extract(raw);
 }

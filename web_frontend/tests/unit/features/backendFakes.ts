@@ -3,6 +3,7 @@
 import { vi } from 'vitest';
 import type { BackendRole, BackendSession, BackendUser, BackendWiring, RestoreOutcome } from '@/app/backend';
 import type { AdminCaptainWalletsPort } from '@/application/adminCaptainWallets';
+import type { AdminCommissionPort } from '@/application/adminCommission';
 import type { AdminMerchantsPort } from '@/application/adminMerchants';
 import type { CaptainRegistrationReviewPort } from '@/application/captainRegistrations';
 import type { MerchantPortalPort } from '@/application/merchantPortal';
@@ -54,11 +55,21 @@ export const unusedAdminCaptainWallets: AdminCaptainWalletsPort = {
   list: never('admin captain wallets'), recharge: never('admin captain wallet recharge'), debit: never('admin captain wallet debit'),
 };
 
+export const unusedAdminCommission: AdminCommissionPort = {
+  rate: never('admin commission rate'), history: never('admin commission history'), changeRate: never('admin commission change'),
+};
+
+/** For tests that only pass through `/admin/settings`: the commission card stays loading. */
+export const loadingAdminCommission: AdminCommissionPort = {
+  ...unusedAdminCommission, rate: () => new Promise(() => {}), history: () => new Promise(() => {}),
+};
+
 /** A full wiring from the parts a test cares about. */
 export const wiring = (parts: Partial<BackendWiring> & Pick<BackendWiring, 'client'>): BackendWiring => ({
   registrations: unusedRegistrations,
   merchant: unusedMerchant,
   adminMerchants: unusedAdminMerchants,
   adminCaptainWallets: unusedAdminCaptainWallets,
+  adminCommission: unusedAdminCommission,
   ...parts,
 });

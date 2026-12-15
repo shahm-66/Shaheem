@@ -67,7 +67,7 @@ None of these records or satisfies D-P44, D-P45 or D-P53.
 ## 1. Image (done locally; Render builds it from the branch)
 
 `backend/Dockerfile` (context `backend/`) and `backend/.dockerignore`:
-- **Base images:** `mcr.microsoft.com/dotnet/sdk:10.0.404` and `aspnet:10.0.15`, pinned by tag and multi-arch digest (amd64 and arm64).
+- **Base images:** `mcr.microsoft.com/dotnet/sdk:10.0.405` and `aspnet:10.0.16`, pinned by tag and multi-arch digest (amd64 and arm64).
 - **Process:** runs as the non-root user `app` and listens on port `10000`.
 - **No secrets** in build arguments or layers.
 - **Build context:** excludes `tests/`, `scripts/`, `shahm/docs/`, `.local/`, `bin/`, `obj/` and secret-like files.
@@ -96,7 +96,7 @@ psql -X -W "$stage_pg" -v ON_ERROR_STOP=1 -v runtime_role=<runtime-login> -f bac
 
 Apply the two files in order, R1 then R2. Both are idempotent. R2 runs `CREATE EXTENSION IF NOT EXISTS postgis`, so the operator login must be allowed to create that extension. Neon lists PostGIS as a supported extension; if the check above returns no row, stop and do not apply R2. R2 has been verified only locally (PostgreSQL 18.6 + PostGIS 3.6.4); it has not been applied to any hosted database.
 
-`runtime-grants.sql` gives the runtime login only what R1 and R2 use: `SELECT`/`INSERT`/`UPDATE` on the written tables, `INSERT`-only on audit, read-only on the framework tables and on `reference.merchant_categories`. It grants no DDL and no access to the migration history. Its only `DELETE` is on `pricing.merchant_area_coverage`, because removing coverage deletes the coverage row, and it prints the resulting grants. Re-run it after every future migration and extend it in the same change. 2026-12-09 (R5): `UPDATE` on `finance.wallets` and `SELECT, INSERT` on `finance.wallet_recharges` / `finance.wallet_entries` were added; the R3/R4 tables still have no grants (gap reported to Codex). If `sslrootcert=system` is not supported by the local libpq, give a trusted CA file. Never weaken the TLS mode.
+`runtime-grants.sql` gives the runtime login only what the implemented routes use: `SELECT`/`INSERT`/`UPDATE` on the written tables, `INSERT`-only on audit, read-only on the framework tables and on `reference.merchant_categories`. It grants no DDL and no access to the migration history. Its only `DELETE` is on `pricing.merchant_area_coverage`, because removing coverage deletes the coverage row, and it prints the resulting grants. Re-run it after every future migration and extend it in the same change. 2026-12-09 (R5): `UPDATE` on `finance.wallets` and `SELECT, INSERT` on `finance.wallet_recharges` / `finance.wallet_entries` were added. 2026-12-12 (R3/R4): `accounts.captain_registration_requests`, the `orders` tables, and `USAGE` on `auth.user_number_seq` and `orders.order_number_seq`; without the first sequence no account can be created. `RuntimeGrantsTests` runs the API with these grants. 2026-12-12 (R8): `SELECT, UPDATE` on `finance.commission_settings`, and `SELECT` added to `INSERT` on `system.audit_events`, which the commission and price-copy histories read. Audit rows still cannot be updated or deleted. If `sslrootcert=system` is not supported by the local libpq, give a trusted CA file. Never weaken the TLS mode.
 
 4. **First Admin**, from the operator terminal. The password is typed into hidden prompts; nothing goes into shell history. JWT keys are not needed for this command.
 

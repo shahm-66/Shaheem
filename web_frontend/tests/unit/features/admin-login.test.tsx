@@ -14,7 +14,7 @@ import type { CaptainRegistrationReviewPort, CaptainRegistrationRow } from '@/ap
 import { AppRoutes } from '@/app/App';
 import { API_NOT_CONFIGURED, SESSION_EXPIRED, adminSignInMessage, clearAdminSignOut } from '@/features/auth/backendSignIn';
 import { SESSION_CHECK_UNAVAILABLE } from '@/shared/components/layout/SessionCheckUnavailable';
-import { ADMIN_USER, MERCHANT_USER, fakeSession, wiring } from './backendFakes';
+import { ADMIN_USER, MERCHANT_USER, fakeSession, loadingAdminCommission, wiring } from './backendFakes';
 
 vi.mock('@/shared/components/map/BaseMap', () => ({
   BaseMap: ({ label, children }: { label: string; children?: ReactNode }) => <div aria-label={label}>{children}</div>,
@@ -36,7 +36,7 @@ function Where() {
 const where = () => screen.getByTestId('where').textContent;
 
 function mount(path: string, client: BackendSession | null, port: CaptainRegistrationReviewPort = registrations()) {
-  setBackendForTests(client && wiring({ client, registrations: port }));
+  setBackendForTests(client && wiring({ client, registrations: port, adminCommission: loadingAdminCommission }));
   return render(
     <MemoryRouter initialEntries={[path]}>
       <AppRoutes />

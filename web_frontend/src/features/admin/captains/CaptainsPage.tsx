@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
 import { Eye, MapPin, Pencil, Power, RotateCcw, Star, Users, Wallet } from 'lucide-react';
 import { useAppStore } from '@/app/state';
 import { useCaptainViews, useNow, type CaptainView } from '@/shared/hooks/application';

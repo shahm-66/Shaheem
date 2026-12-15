@@ -1,12 +1,11 @@
 using Microsoft.EntityFrameworkCore;
 using Shahm.Modules.Accounts.Domain;
 using Shahm.Modules.Accounts.Features.CreateCaptain;
-using Shahm.Modules.Finance.Domain;
+using Shahm.Modules.Finance.Contracts;
 using Shahm.Modules.Identity.Contracts;
 using Shahm.Modules.Identity.Domain;
 using Shahm.Modules.Identity.Security;
-using Shahm.Modules.Orders.Domain;
-using Shahm.Modules.Tracking.Domain;
+using Shahm.Modules.Tracking.Contracts;
 using Shahm.Platform.Audit;
 using Shahm.Platform.Hosting;
 using Shahm.Platform.Idempotency;
@@ -67,23 +66,23 @@ public static class AdminCaptainEndpoints
             .Produces<AdminCaptainDetailDto>().WithProblems(WriteProblems);
     }
 
-    private static async Task<IResult> ListAsync(ShahmDbContext db, CancellationToken ct)
+    private static async Task<IResult> ListAsync(CaptainViews captains, CancellationToken ct)
     {
-        var rows = (await CaptainViews.Details(db, db.Set<Captain>().AsNoTracking()).ToListAsync(ct)).OrderBy(c => c.Username, StringComparer.Ordinal);
+        var rows = (await captains.ListAsync(ct)).OrderBy(c => c.Username, StringComparer.Ordinal);
         // The list uses the creation DTO shape, which never carries Admin notes.
         return TypedResults.Ok(rows.Select(d => new AdminCaptainDto(d.UserId, d.Username, d.FullName, d.PhoneNumber, d.IsActive,
             d.IsAvailable, d.WalletBalanceFils, d.WalletBalanceFilsExact, d.WalletAllowsNewWork, d.Rating, d.RatedAt, d.CreatedAt)).ToList());
     }
 
-    private static async Task<IResult> GetAsync(string captainId, HttpContext http, ShahmDbContext db, CancellationToken ct)
+    private static async Task<IResult> GetAsync(string captainId, HttpContext http, CaptainViews captains, CancellationToken ct)
     {
         if (RequestHelpers.ParseId(captainId, "captainId", http, out var id) is { } invalid) return invalid;
-        var dto = await CaptainViews.Details(db, db.Set<Captain>().AsNoTracking().Where(c => c.UserId == id)).SingleOrDefaultAsync(ct);
+        var dto = await captains.FindAsync(id, ct);
         return dto is null ? ApiProblems.Result(ApiProblems.NotFound, http) : TypedResults.Ok(dto);
     }
 
     private static async Task<IResult> UpdateProfileAsync(string captainId, CaptainProfileRequest? body, HttpContext http,
-        IdempotentCommandRunner runner, ShahmDbContext db, IAccountProvisioning identities, AuditWriter audit, TimeProvider clock)
+        IdempotentCommandRunner runner, ShahmDbContext db, CaptainViews captains, IAccountProvisioning identities, AuditWriter audit, TimeProvider clock)
     {
         if (RequestHelpers.ParseId(captainId, "captainId", http, out var id) is { } invalid) return invalid;
         if (body is null) return ApiProblems.Result(ApiProblems.InvalidRequest, http);
@@ -121,13 +120,12 @@ public static class AdminCaptainEndpoints
                 audit.Add(AuditTypes.ProfileUpdated, AuditTypes.Success, actor: actor.UserId, subject: id, session: actor.SessionId,
                     resourceType: "captain", resourceId: id.ToString("D"), changes: new { fullNameChanged = nameChanged, phoneChanged });
             await db.SaveChangesAsync(ct);
-            var dto = await CaptainViews.Details(db, db.Set<Captain>().AsNoTracking().Where(c => c.UserId == id)).SingleAsync(ct);
-            return new CommandSuccess(StatusCodes.Status200OK, dto);
+            return new CommandSuccess(StatusCodes.Status200OK, await captains.GetAsync(id, ct));
         });
     }
 
     private static async Task<IResult> SetRatingAsync(string captainId, CaptainRatingRequest? body, HttpContext http,
-        IdempotentCommandRunner runner, ShahmDbContext db, AuditWriter audit, TimeProvider clock)
+        IdempotentCommandRunner runner, ShahmDbContext db, CaptainViews captains, AuditWriter audit, TimeProvider clock)
     {
         if (RequestHelpers.ParseId(captainId, "captainId", http, out var id) is { } invalid) return invalid;
         if (body is null) return ApiProblems.Result(ApiProblems.InvalidRequest, http);
@@ -164,8 +162,7 @@ public static class AdminCaptainEndpoints
                 captain.UpdatedAt = now;
             }
             await db.SaveChangesAsync(ct);
-            var dto = await CaptainViews.Details(db, db.Set<Captain>().AsNoTracking().Where(c => c.UserId == id)).SingleAsync(ct);
-            return new CommandSuccess(StatusCodes.Status200OK, dto);
+            return new CommandSuccess(StatusCodes.Status200OK, await captains.GetAsync(id, ct));
         });
     }
 }
@@ -179,33 +176,53 @@ public static class CaptainProfileEndpoint
             .WithSummary("The signed-in Captain's own profile and Admin-set rating")
             .WithProblems(ApiProblems.AuthenticationRequired, ApiProblems.InvalidSession, ApiProblems.Forbidden, ApiProblems.NotFound, ApiProblems.ServiceUnavailable);
 
-    private static async Task<IResult> GetAsync(HttpContext http, ShahmDbContext db, CancellationToken ct)
+    private static async Task<IResult> GetAsync(HttpContext http, ShahmDbContext db, CaptainViews captains, CancellationToken ct)
     {
         var userId = http.Current().UserId;
-        var d = await CaptainViews.Details(db, db.Set<Captain>().AsNoTracking().Where(c => c.UserId == userId)).SingleOrDefaultAsync(ct);
+        var d = await captains.FindAsync(userId, ct);
         if (d is null) return ApiProblems.Result(ApiProblems.NotFound, http);
         // The user's own display number (Slice B §3); shown only in the own-account view.
         var userNumber = await db.Users.Where(u => u.Id == userId).Select(u => u.UserNumber).SingleAsync(ct);
         return TypedResults.Ok(new CaptainProfileDto(d.UserId, d.Username, d.FullName, d.PhoneNumber, d.IsActive, d.IsAvailable, d.WalletBalanceFils, d.WalletBalanceFilsExact,
-            d.Rating, d.RatedAt, OrderReferences.FormatUser(userNumber)));
+            d.Rating, d.RatedAt, UserReferences.Format(userNumber)));
     }
 }
 
-/// <summary>Projection shared by the Admin and Captain reads.</summary>
-internal static class CaptainViews
+/// <summary>
+/// Projection shared by the Admin and Captain reads. Account data comes from one joined query; the
+/// wallet and availability come from their own modules in one query each, never one per Captain.
+/// </summary>
+internal sealed class CaptainViews(ShahmDbContext db, ICaptainWalletReader wallets, ICaptainAvailabilityReader availability)
 {
-    /// <summary>Joins the Captain rows with user, profile, wallet and availability into the Admin detail shape.</summary>
-    public static IQueryable<AdminCaptainDetailDto> Details(ShahmDbContext db, IQueryable<Captain> source) =>
-        from c in source
-        join u in db.Users on c.UserId equals u.Id
-        join p in db.Set<UserProfile>() on c.UserId equals p.UserId
-        join w in db.Set<Wallet>() on c.UserId equals w.CaptainUserId
-        join a in db.Set<CaptainAvailability>() on c.UserId equals a.CaptainUserId
-        select new AdminCaptainDetailDto(
-            c.UserId, u.UserName!, p.FullName ?? "", c.PhoneNumber, u.IsActive, a.IsAvailable, w.BalanceFils,
-            // Exact signed base-10 text of the stored bigint: preserved legacy balances may exceed 2^53 − 1.
-            w.BalanceFils.ToString(),
-            // The D-A109 rule, inlined so the database evaluates it (same constant as CaptainWalletRules.AllowsNewWork).
-            w.BalanceFils > CaptainWalletRules.WorkThresholdFils,
-            c.AdminRating, c.RatedAt, c.RatedByUserId, c.AdminNotes, c.CreatedAt, c.UpdatedAt);
+    private sealed record Row(Captain Captain, string Username, string FullName, bool IsActive);
+
+    /// <summary>All Captains, in no particular order.</summary>
+    public Task<List<AdminCaptainDetailDto>> ListAsync(CancellationToken ct) => DetailsAsync(db.Set<Captain>(), ct);
+
+    /// <summary>One Captain, or null.</summary>
+    public async Task<AdminCaptainDetailDto?> FindAsync(Guid captainUserId, CancellationToken ct) =>
+        (await DetailsAsync(db.Set<Captain>().Where(c => c.UserId == captainUserId), ct)).SingleOrDefault();
+
+    /// <summary>One Captain that is known to exist.</summary>
+    public async Task<AdminCaptainDetailDto> GetAsync(Guid captainUserId, CancellationToken ct) =>
+        await FindAsync(captainUserId, ct) ?? throw new InvalidOperationException("The Captain's account, wallet or availability row is missing.");
+
+    private async Task<List<AdminCaptainDetailDto>> DetailsAsync(IQueryable<Captain> source, CancellationToken ct)
+    {
+        var rows = await (from c in source.AsNoTracking()
+                          join u in db.Users on c.UserId equals u.Id
+                          join p in db.Set<UserProfile>() on c.UserId equals p.UserId
+                          select new Row(c, u.UserName!, p.FullName ?? "", u.IsActive)).ToListAsync(ct);
+        Guid[] ids = [.. rows.Select(r => r.Captain.UserId)];
+        var balances = await wallets.ReadAsync(ids, ct);
+        var available = await availability.ReadAsync(ids, ct);
+        // Provisioning writes both rows with the Captain, so a Captain without them is incomplete and not listed.
+        return [.. rows.Where(r => balances.ContainsKey(r.Captain.UserId) && available.ContainsKey(r.Captain.UserId))
+            .Select(r => ToDto(r, balances[r.Captain.UserId], available[r.Captain.UserId]))];
+    }
+
+    private static AdminCaptainDetailDto ToDto(Row r, CaptainWalletSummary wallet, bool isAvailable) => new(
+        r.Captain.UserId, r.Username, r.FullName, r.Captain.PhoneNumber, r.IsActive, isAvailable,
+        wallet.BalanceFils, wallet.BalanceFilsExact, wallet.AllowsNewWork,
+        r.Captain.AdminRating, r.Captain.RatedAt, r.Captain.RatedByUserId, r.Captain.AdminNotes, r.Captain.CreatedAt, r.Captain.UpdatedAt);
 }

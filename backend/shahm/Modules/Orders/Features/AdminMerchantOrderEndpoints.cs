@@ -1,9 +1,7 @@
-using Microsoft.EntityFrameworkCore;
-using Shahm.Modules.Accounts.Domain;
+using Shahm.Modules.Accounts.Contracts;
 using Shahm.Modules.Orders.Contracts;
 using Shahm.Modules.Orders.Domain;
 using Shahm.Platform.Hosting;
-using Shahm.Platform.Persistence;
 using Shahm.Platform.Problems;
 
 namespace Shahm.Modules.Orders.Features;
@@ -41,7 +39,7 @@ public static class AdminMerchantOrderEndpoints
             .WithProblems(ApiProblems.ValidationFailed, ApiProblems.AuthenticationRequired, ApiProblems.InvalidSession, ApiProblems.Forbidden,
                 ApiProblems.NotFound, ApiProblems.ServiceUnavailable);
 
-    private static async Task<IResult> ListAsync(string merchantId, HttpContext http, ShahmDbContext db, IMerchantOrderReader orders,
+    private static async Task<IResult> ListAsync(string merchantId, HttpContext http, IMerchantBranches branches, IMerchantOrderReader orders,
         CancellationToken ct, string? page = null, string? pageSize = null)
     {
         if (RequestHelpers.ParseId(merchantId, "merchantId", http, out var id) is { } invalid) return invalid;
@@ -49,7 +47,7 @@ public static class AdminMerchantOrderEndpoints
         var pageNumber = Parse(page, 1, 100_000, "page", errors);
         var size = Parse(pageSize, DefaultPageSize, MaxPageSize, "pageSize", errors);
         if (errors.Count > 0) return ApiProblems.Result(ApiProblems.ValidationFailed, http, errors);
-        if (!await db.Set<Merchant>().AnyAsync(m => m.Id == id, ct)) return ApiProblems.Result(ApiProblems.NotFound, http);
+        if (await branches.FindAsync(id, ct) is null) return ApiProblems.Result(ApiProblems.NotFound, http);
 
         var counts = (await orders.CountsAsync([id], ct)).GetValueOrDefault(id) ?? MerchantOrderCounts.None;
         var items = await orders.PageAsync(id, pageNumber, size, ct);

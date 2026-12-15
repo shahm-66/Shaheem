@@ -636,6 +636,44 @@ void main() {
       expect(find.text(money(1250)), findsOneWidget);
     });
 
+    for (final (error, message, canRetry) in [
+      (const WalletMissingException(), l10n.walletMissing, true),
+      (const WalletSessionEndedException(), l10n.walletSessionEnded, false),
+      (const WalletAccessDeniedException(), l10n.walletAccessDenied, false),
+    ]) {
+      testWidgets('${error.runtimeType}: own message, never zero or empty', (
+        tester,
+      ) async {
+        await pumpWallet(tester, error: error);
+        expect(find.text(message), findsOneWidget);
+        expect(find.text(l10n.walletLoadFailed), findsNothing);
+        expect(find.text(l10n.walletDebitsEmpty), findsNothing);
+        expect(find.text(money(0)), findsNothing);
+        expect(
+          tester
+              .element(find.byType(WalletScreen))
+              .read<WalletCubit>()
+              .state
+              .canRetry,
+          canRetry,
+        );
+      });
+    }
+
+    testWidgets('pull to refresh re-reads the server balance', (tester) async {
+      await pumpWallet(tester, data: overview(balance: 1000));
+      final calls = repo.calls;
+      repo.overview = overview(balance: 6000);
+      await tester.fling(
+        find.byType(CustomScrollView),
+        const Offset(0, 400),
+        1000,
+      );
+      await tester.pumpAndSettle();
+      expect(repo.calls, calls + 1);
+      expect(find.text(money(6000)), findsOneWidget);
+    });
+
     testWidgets('one screen-reader summary for the balance', (tester) async {
       final handle = tester.ensureSemantics();
       await pumpWallet(tester, data: overview(balance: 4000));

@@ -7,10 +7,12 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
+using Shahm.Modules.Accounts.Contracts;
 using Shahm.Modules.Accounts.Features.CaptainRegistration;
 using Shahm.Modules.Accounts.Features.Captains;
 using Shahm.Modules.Accounts.Features.CreateCaptain;
 using Shahm.Modules.Accounts.Features.Merchants;
+using Shahm.Modules.Accounts.Infrastructure;
 using Shahm.Modules.Catalogue.Features;
 using Shahm.Modules.Catalogue.Infrastructure;
 using Shahm.Modules.Finance.Contracts;
@@ -26,6 +28,7 @@ using Shahm.Modules.Orders;
 using Shahm.Modules.Orders.Contracts;
 using Shahm.Modules.Orders.Features;
 using Shahm.Modules.Orders.Infrastructure;
+using Shahm.Modules.Pricing.Contracts;
 using Shahm.Modules.Pricing.Features;
 using Shahm.Modules.Tracking.Contracts;
 using Shahm.Modules.Tracking.Infrastructure;
@@ -82,11 +85,19 @@ public static class ShahmApplication
 
         services.AddOptions<AuthOptions>().Bind(configuration.GetSection(AuthOptions.Section));
         services.AddScoped<IAccountProvisioning, AccountProvisioning>();
+        services.AddScoped<IAccountNameReader, AccountNameReader>();
         services.AddScoped<ICaptainWalletProvisioner, CaptainWalletProvisioner>();
+        services.AddScoped<ICaptainWalletReader, CaptainWalletReader>();
         services.AddScoped<ICaptainWorkEligibility, CaptainWorkEligibility>();
+        services.AddScoped<ICommissionTermsProvider, CommissionTermsProvider>();
         services.AddScoped<ICaptainAvailabilityProvisioner, CaptainAvailabilityProvisioner>();
+        services.AddScoped<ICaptainAvailabilityReader, CaptainAvailabilityReader>();
+        services.AddScoped<CaptainViews>();
+        services.AddScoped<IMerchantBranches, MerchantBranches>();
+        services.AddScoped<IMerchantOrdering, MerchantOrdering>();
         services.AddScoped<ICaptainActiveDeliveryReader, AssignmentActiveDeliveryReader>();
         services.AddScoped<IMerchantOrderReader, MerchantOrderReader>();
+        services.AddScoped<IOrderLabelReader, OrderLabelReader>();
         services.AddOptions<OrderOptions>().Bind(configuration.GetSection(OrderOptions.Section)).ValidateOnStart();
         services.AddSingleton<IValidateOptions<OrderOptions>, OrderOptionsValidator>();
         services.AddScoped<AuditWriter>();
@@ -218,6 +229,7 @@ public static class ShahmApplication
         }
         AdminCaptainEndpoints.Map(admin);
         WalletEndpoints.Map(admin);
+        CommissionEndpoints.Map(admin);
         CatalogueEndpoints.Map(admin);
         AreaBundleEndpoints.Map(admin);
         AdminMerchantEndpoints.Map(admin, authOptions.MerchantProvisioningEnabled);
@@ -232,6 +244,7 @@ public static class ShahmApplication
         var captain = api.MapGroup("/captain").RequireAuthorization(ShahmRoles.Captain);
         CaptainProfileEndpoint.Map(captain);
         CaptainOrderEndpoints.Map(captain);
+        CaptainWalletEndpoint.Map(captain);
         return app;
     }
 

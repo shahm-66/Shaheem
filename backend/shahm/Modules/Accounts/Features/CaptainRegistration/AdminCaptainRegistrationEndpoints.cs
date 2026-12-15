@@ -3,7 +3,6 @@ using Shahm.Modules.Accounts.Domain;
 using Shahm.Modules.Finance.Contracts;
 using Shahm.Modules.Identity.Contracts;
 using Shahm.Modules.Identity.Domain;
-using Shahm.Modules.Identity.Infrastructure;
 using Shahm.Modules.Identity.Security;
 using Shahm.Modules.Tracking.Contracts;
 using Shahm.Platform.Audit;
@@ -106,7 +105,7 @@ public static class AdminCaptainRegistrationEndpoints
                 return ApiFailure.Field(ApiProblems.RegistrationAlreadyDecided, "status", request.Status);
 
             // Lock order: request row, then the account row (the order sign-in and session writers use after it).
-            await s.Sessions.LockUserAsync(request.UserId, ct);
+            await s.Identities.LockAsync(request.UserId, ct);
             DateTimeOffset now;
             if (approve)
             {
@@ -139,13 +138,12 @@ public static class AdminCaptainRegistrationEndpoints
 
     /// <summary>The services one decision needs, bound as a parameter object.</summary>
     public sealed class DecisionServices(
-        IdempotentCommandRunner runner, ShahmDbContext db, IAccountProvisioning identities, SessionStore sessions,
+        IdempotentCommandRunner runner, ShahmDbContext db, IAccountProvisioning identities,
         ICaptainWalletProvisioner wallets, ICaptainAvailabilityProvisioner availability, AuditWriter audit, TimeProvider clock)
     {
         public IdempotentCommandRunner Runner { get; } = runner;
         public ShahmDbContext Db { get; } = db;
         public IAccountProvisioning Identities { get; } = identities;
-        public SessionStore Sessions { get; } = sessions;
         public ICaptainWalletProvisioner Wallets { get; } = wallets;
         public ICaptainAvailabilityProvisioner Availability { get; } = availability;
         public AuditWriter Audit { get; } = audit;

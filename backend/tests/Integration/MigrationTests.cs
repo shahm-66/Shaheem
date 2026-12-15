@@ -8,7 +8,7 @@ using Shahm.Platform.Persistence;
 namespace Shahm.IntegrationTests;
 
 /// <summary>
-/// Migration safety for R2 to R6: upgrades from R1, R2, R3, R4 and R5 databases with existing rows, the
+/// Migration safety for R2 to R6 and R8 (R7 is reserved by the D-A114 design): upgrades from R1 to R6 databases with existing rows, the
 /// reviewed idempotent SQL files matching the migrations, and the named constraints.
 /// </summary>
 public sealed class MigrationTests : IAsyncLifetime
@@ -19,6 +19,7 @@ public sealed class MigrationTests : IAsyncLifetime
     private const string R4 = "20261206170449_OrdersR4";
     private const string R5 = "20261209122231_FinanceWalletR5";
     private const string R6 = "20261209173021_FinanceRechargeMethodOptionalR6";
+    private const string R8 = "20261212110157_FinanceCommissionSettingsR8";
 
     // The database is created but not migrated by the factory: each test drives the migrator itself.
     private readonly ShahmApiFactory _factory = new();
@@ -115,6 +116,8 @@ public sealed class MigrationTests : IAsyncLifetime
         Assert.Equal(Normalize(r5), Normalize(ReadSql("FinanceWalletR5.idempotent.sql")));
         var r6 = migrator.GenerateScript(R5, R6, MigrationsSqlGenerationOptions.Idempotent);
         Assert.Equal(Normalize(r6), Normalize(ReadSql("FinanceRechargeMethodOptionalR6.idempotent.sql")));
+        var r8 = migrator.GenerateScript(R6, R8, MigrationsSqlGenerationOptions.Idempotent);
+        Assert.Equal(Normalize(r8), Normalize(ReadSql("FinanceCommissionSettingsR8.idempotent.sql")));
         // The committed R1 file carries one extra trailing newline from its original save; content is otherwise identical.
         Assert.Equal(Normalize(r1), Normalize(ReadSql("AuthIdentityR1.idempotent.sql")));
         Assert.Equal(Normalize(r2), Normalize(ReadSql("CatalogueMerchantsPricingR2.idempotent.sql")));
@@ -157,7 +160,7 @@ public sealed class MigrationTests : IAsyncLifetime
             """);
 
         await migrator.MigrateAsync();
-        Assert.Equal([R1, R2, R3, R4, R5, R6], await db.Database.GetAppliedMigrationsAsync());
+        Assert.Equal([R1, R2, R3, R4, R5, R6, R8], await db.Database.GetAppliedMigrationsAsync());
         Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM accounts.captain_registration_requests").SingleAsync());
         Assert.Equal(1500L, await db.Database.SqlQuery<long>($"SELECT balance_fils AS \"Value\" FROM finance.wallets WHERE captain_user_id = {captain}").SingleAsync());
 
@@ -357,6 +360,36 @@ public sealed class MigrationTests : IAsyncLifetime
         var notNull = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => InsertRecharge(db, Guid.NewGuid(), wallet, null, admin, now));
         Assert.Equal("23502", notNull.SqlState);
         await migrator.MigrateAsync();
+    }
+
+    /// <summary>
+    /// R6 → R8: one settings row at 20% with no Admin is added, existing audit rows and wallets stay, the
+    /// named constraints refuse a second row or an unsupported rate, and the script can run twice.
+    /// </summary>
+    [Fact]
+    public async Task Upgrade_from_R6_adds_one_commission_setting_and_keeps_existing_rows()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShahmDbContext>();
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync(R6);
+        var (audit, now) = (Guid.NewGuid(), DateTimeOffset.UtcNow);
+        await db.Database.ExecuteSqlAsync($"INSERT INTO system.audit_events (id, event_type, outcome, changes, occurred_at) VALUES ({audit}, 'wallet.recharged', 'success', '{{}}'::jsonb, {now})");
+
+        var reviewed = ReadSql("FinanceCommissionSettingsR8.idempotent.sql");
+        await db.Database.ExecuteSqlRawAsync(reviewed);
+        await db.Database.ExecuteSqlRawAsync(reviewed);
+
+        Assert.Equal([R1, R2, R3, R4, R5, R6, R8], await db.Database.GetAppliedMigrationsAsync());
+        Assert.Equal("1|2000|true", await db.Database.SqlQuery<string>(
+            $"SELECT id || '|' || commission_rate_bps || '|' || (updated_by_user_id IS NULL) AS \"Value\" FROM finance.commission_settings").SingleAsync());
+        Assert.Equal(1, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM system.audit_events WHERE id = {audit}").SingleAsync());
+
+        async Task<string?> RefusedBy(FormattableString sql) => (await Assert.ThrowsAsync<Npgsql.PostgresException>(() => db.Database.ExecuteSqlAsync(sql))).ConstraintName;
+        Assert.Equal("ck_commission_settings_singleton", await RefusedBy($"INSERT INTO finance.commission_settings VALUES (2, 2000, {now}, NULL)"));
+        Assert.Equal("ck_commission_settings_rate", await RefusedBy($"UPDATE finance.commission_settings SET commission_rate_bps = 10001"));
+        Assert.Equal("ck_commission_settings_rate", await RefusedBy($"UPDATE finance.commission_settings SET commission_rate_bps = -1"));
+        Assert.Equal("fk_commission_settings_updated_by", await RefusedBy($"UPDATE finance.commission_settings SET updated_by_user_id = {Guid.NewGuid()}"));
     }
 
     /// <summary>Writes one recharge row with plain SQL, as an existing deployment would hold it.</summary>

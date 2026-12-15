@@ -129,27 +129,20 @@ public static class OrderStatuses
 }
 
 /// <summary>
-/// Display numbers for orders and users (owner decision 2026-12-06, Slice B §3). The database keeps a
+/// Display numbers for orders (owner decision 2026-12-06, Slice B §3). The database keeps a
 /// plain unique number from a sequence; this class is the only place that formats or parses it, so the
-/// still-open display format can change without a migration. Provisional format: <c>SH-10001</c> for
-/// orders and <c>U-1001</c> for users. Authorization never depends on the number.
+/// still-open display format can change without a migration. Provisional format: <c>SH-10001</c>.
+/// Authorization never depends on the number.
 /// </summary>
 public static class OrderReferences
 {
     /// <summary>Prefix of an order display number.</summary>
     public const string OrderPrefix = "SH-";
-    /// <summary>Prefix of a user display number.</summary>
-    public const string UserPrefix = "U-";
     /// <summary>First order number issued by <c>orders.order_number_seq</c>.</summary>
     public const long FirstOrderNumber = 10001;
-    /// <summary>First user number issued by <c>auth.user_number_seq</c>.</summary>
-    public const long FirstUserNumber = 1001;
 
     /// <summary>Formats an order number, for example <c>SH-10001</c>.</summary>
     public static string Format(long orderNumber) => OrderPrefix + orderNumber.ToString(CultureInfo.InvariantCulture);
-
-    /// <summary>Formats a user number, for example <c>U-1001</c>.</summary>
-    public static string FormatUser(long userNumber) => UserPrefix + userNumber.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>
     /// Reads an order identifier from a route: a UUID, or a display number with or without the prefix
@@ -194,7 +187,7 @@ public static class OrderRules
     public static (string? Phone, string? Error) NormalizeCustomerPhone(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw)) return (null, null);
-        var phone = Accounts.Domain.PhoneNumbers.Normalize(raw);
-        return phone is not null && phone.StartsWith("07", StringComparison.Ordinal) ? (phone, null) : (null, "customer_phone_invalid");
+        var phone = Shahm.Platform.Text.PhoneDigits.Extract(raw);
+        return phone.Length == 10 && phone.StartsWith("07", StringComparison.Ordinal) ? (phone, null) : (null, "customer_phone_invalid");
     }
 }

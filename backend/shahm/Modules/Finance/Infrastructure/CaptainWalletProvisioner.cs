@@ -7,9 +7,10 @@ namespace Shahm.Modules.Finance.Infrastructure;
 /// <inheritdoc />
 internal sealed class CaptainWalletProvisioner(ShahmDbContext db) : ICaptainWalletProvisioner
 {
-    public Task ProvisionAsync(Guid captainUserId, DateTimeOffset now, CancellationToken ct)
+    public Task<CaptainWalletSummary> ProvisionAsync(Guid captainUserId, DateTimeOffset now, CancellationToken ct)
     {
-        db.Set<Wallet>().Add(new Wallet { Id = Guid.NewGuid(), CaptainUserId = captainUserId, BalanceFils = 0, CreatedAt = now, UpdatedAt = now });
-        return Task.CompletedTask;
+        var wallet = new Wallet { Id = Guid.NewGuid(), CaptainUserId = captainUserId, BalanceFils = 0, CreatedAt = now, UpdatedAt = now };
+        db.Set<Wallet>().Add(wallet);
+        return Task.FromResult(new CaptainWalletSummary(wallet.BalanceFils, CaptainWalletRules.AllowsNewWork(wallet.BalanceFils)));
     }
 }

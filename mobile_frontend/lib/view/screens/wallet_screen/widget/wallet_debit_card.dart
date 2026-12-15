@@ -24,7 +24,7 @@ class WalletDebitCard extends StatelessWidget {
         : value;
     final merchant = orUnavailable(debit.merchantName);
     final area = orUnavailable(debit.deliveryAreaName);
-    final amount = formatJodFils(debit.commissionFils);
+    final amount = formatExactJodFils(debit.commissionFils);
     final date = formatLocalDateTime(debit.debitedAt);
     return _EntryFrame(
       semanticsLabel: l10n.walletDebitSemantics(amount, merchant, area, date),

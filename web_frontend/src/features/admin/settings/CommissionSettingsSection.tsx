@@ -2,7 +2,6 @@ import { useEffect, useId, useState } from 'react';
 import { Wallet } from 'lucide-react';
 import { useAppStore } from '@/app/state';
 import { COMMISSION_RATE_ERROR, formatPercentBp, formatPercentInput, parsePercentToBp } from '@/domain/commission';
-import { formatMoney } from '@/domain/money';
 import { ConfirmDialog, Button, Input, OpenDecision, SettingsRow, SettingsSection } from '@/shared/components/ui';
 import { reportResult } from '@/shared/components/toast';
 import { formatDateTime } from '@/shared/lib/format';

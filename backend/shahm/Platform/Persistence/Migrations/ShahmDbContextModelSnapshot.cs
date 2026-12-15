@@ -18,7 +18,7 @@ namespace Shahm.Platform.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "postgis");
@@ -585,6 +585,46 @@ namespace Shahm.Platform.Persistence.Migrations
                     b.ToTable("merchant_categories", "reference", t =>
                         {
                             t.HasCheckConstraint("ck_merchant_categories_code", "code ~ '^[a-z][a-z0-9_]*$'");
+                        });
+                });
+
+            modelBuilder.Entity("Shahm.Modules.Finance.Domain.CommissionSettings", b =>
+                {
+                    b.Property<short>("Id")
+                        .HasColumnType("smallint")
+                        .HasColumnName("id");
+
+                    b.Property<int>("CommissionRateBps")
+                        .HasColumnType("integer")
+                        .HasColumnName("commission_rate_bps");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by_user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_commission_settings");
+
+                    b.HasIndex("UpdatedByUserId")
+                        .HasDatabaseName("ix_commission_settings_updated_by_user_id");
+
+                    b.ToTable("commission_settings", "finance", t =>
+                        {
+                            t.HasCheckConstraint("ck_commission_settings_rate", "commission_rate_bps BETWEEN 0 AND 10000");
+
+                            t.HasCheckConstraint("ck_commission_settings_singleton", "id = 1");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Id = (short)1,
+                            CommissionRateBps = 2000,
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 12, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0))
                         });
                 });
 
@@ -1689,6 +1729,15 @@ namespace Shahm.Platform.Persistence.Migrations
                         .HasPrincipalKey("Id", "GovernorateId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_areas_parent_within_governorate");
+                });
+
+            modelBuilder.Entity("Shahm.Modules.Finance.Domain.CommissionSettings", b =>
+                {
+                    b.HasOne("Shahm.Modules.Identity.Domain.ShahmUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_commission_settings_updated_by");
                 });
 
             modelBuilder.Entity("Shahm.Modules.Finance.Domain.Wallet", b =>

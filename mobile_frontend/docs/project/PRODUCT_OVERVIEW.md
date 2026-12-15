@@ -27,7 +27,7 @@ Flutter unless `PROJECT_STATUS.md` says so.
 | Purpose | B2B delivery operations: merchants request delivery captains; an Admin runs dispatch, merchants, captains and wallets |
 | UI language and direction | Arabic, RTL |
 | Default geography | Amman, Jordan |
-| Currency | Jordanian Dinar (JOD, د.أ), stored as integer fils |
+| Currency | Jordanian Dinar (JOD, د.أ); 1 JOD = 1,000 fils. Approved storage: exact Decimal dinars (D-A117). The current code still stores integer fils |
 
 ## 2. Roles
 
@@ -134,7 +134,7 @@ Exact delivery state values:
   all eligibility conditions again at acceptance. Valid offers may expire or
   be withdrawn; an old push is not permission to accept.
 
-### 3.3 Wallet and commission (D-A74–D-A76, D-A84 and D-A109)
+### 3.3 Wallet and commission (D-A74–D-A76, D-A84, D-A109 and D-A116)
 
 This table is the **single current** wallet contract. Hold/reservation rules
 of D-A29, D-A49, D-A51, D-A59, D-A61 and D-A67 are superseded and kept only
@@ -142,12 +142,14 @@ as history in the decisions registry.
 
 | Rule | Current business contract |
 |---|---|
-| Currency | Store monetary amounts in **integer fils**; never binary float |
+| Data types (D-A117) | Every field uses the type that fits its business meaning. **Decimal is only for financial data:** money and the commission rate, exact, never binary float. Amounts are in dinars with three decimals; database precision is chosen per field. IDs, counts, statuses, flags, times, coordinates and ratings keep their types. Not implemented: the current code uses integer fils. [Details](../../../docs/backend/financial-decimal-2026-12-12/SHAHM_FINANCIAL_DECIMAL_ARCHITECTURE_DECISION.md) |
 | Delivery fee | Fixed at order creation for the chosen destination area, in **0.500 JOD** increments; not derived from map distance. Orders and offers show the **full delivery fee** |
 | Global rate | **20%** initially; one Admin-adjustable rate for all captains, no captain-specific percentages; existing orders keep their snapshot |
-| Commission | Percentage of **delivery fee only**, calculated with decimal/integer arithmetic and **rounded to nearest fils** |
-| Snapshot | First public dispatch for automatic instant orders; first confirmed private acceptance/assignment for direct instant orders; Admin confirmation of scheduled assignment. Store percentage and amount immutably; it is used for the completion debit |
-| Reservation | **None at any stage** — not on instant acceptance, scheduled assignment, cancellation or reassignment |
+| Commission | Percentage of **delivery fee only**, calculated with exact Decimal arithmetic and **rounded to nearest fils** |
+| Snapshot moment (D-A116) | **Successful order creation**, for Merchant orders and Admin external orders, at the global rate active at that moment. The order and its snapshot are saved together or not at all |
+| Snapshot content | Rate, delivery fee, commission amount (a whole number of fils, stored per D-A117) and UTC time, plus the rate version where supported |
+| Snapshot use | Never changes after creation. A new rate applies only to orders created after it becomes effective. Dispatch reads the snapshot and never creates or recalculates it. The completion debit uses it, never the current rate |
+| Reservation | **None at any stage** — not on the snapshot, an offer, instant acceptance, scheduled assignment, cancellation or reassignment |
 | Balance | **One** wallet balance: confirmed recharge credits − commission debits (plus audited explicit adjustments). There is no held or hold-derived available balance |
 | Delivery completed | The server posts **one** idempotent `commission_debit` for the order's snapshot amount, under authorization, an atomic transaction and a stable financial-effect identity |
 | Accept / dismiss / decline | Never debits the wallet |
@@ -222,9 +224,9 @@ A refusal/expiry returns the order to Admin without automatic cascade or
 public rebroadcast. Server validation at accept time is mandatory.
 
 **Scheduled orders:** Always manual via Admin's WhatsApp group. Admin records
-one volunteer as confirmed assignment (no second in-app acceptance), captures
-the commission snapshot (no hold, D-A74), and shows it as a future
-commitment, not an active delivery. **The captain starts it only with
+one volunteer as confirmed assignment (no second in-app acceptance), shown as
+a future commitment, not an active delivery. The order already carries its
+commission snapshot from creation (D-A116; no hold, D-A74). **The captain starts it only with
 «بدء الذهاب للاستلام» (D-A92):** the server checks there is no active trip,
 creates the assignment and moves the order to `heading_to_pickup` in one
 transaction; the scheduled time never starts it. Multiple commitments can coexist; Admin

@@ -1,12 +1,11 @@
 import { useAppStore, captainEligibility } from '@/app/state';
 import { merchantZoneOptions, pricedAreaIds, resolveZoneFee } from '@/application/queries';
-import { polygonCentroid } from '@/domain/geo';
 import { DISPATCH_ROUND_SEC, MAX_DISPATCH_RADIUS_M, MAX_DISPATCH_ROUNDS, isAutoDispatchEligible, roundPolicy } from '@/domain/dispatch';
 import { commissionFils, isValidCommissionBp } from '@/domain/commission';
 import { ammanDayKey, ammanWallTimeToEpoch, lastThreeAmmanDays } from '@/domain/time';
 import { areaLabel, isDestinationActive } from '@/domain/regions';
 import { isValidOptionalPhone, isValidPhone, normalizePhone } from '@/domain/phone';
-import { AREA_HAS_NO_BOUNDARY, destinationPinError, isAreaOnly } from '@/domain/destination';
+import { isAreaOnly } from '@/domain/destination';
 import { formatJodInput, parseJodAmount, parseJodInput } from '@/domain/money';
 import { previewPricingCopy } from '@/application/pricingCopy';
 import { MERCHANT_RECENT_PREVIEW, merchantOrderOverview, operationalKpis, platformKpis } from '@/application/dashboard';
@@ -15,7 +14,6 @@ import { check, finish, section } from './harness';
 
 // Business-rule checks against the real store and seed. Run with `npm test`.
 const S = () => useAppStore.getState();
-const at = (zoneId: string) => polygonCentroid(S().areas.find((a) => a.id === zoneId)!.polygon);
 const PHONE = '0791111111';
 
 section('Auth');

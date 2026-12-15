@@ -1,4 +1,4 @@
-# Schema overview (proposed; R1–R6 subsets implemented)
+# Schema overview (proposed; R1–R6 and R8 subsets implemented)
 
 **D-A109 (2026-12-09) — Finance design.** The signed `finance.wallets.balance_fils` represents zero, positive and negative balances. Finance implements the approved threshold. Dispatch and assignment integration is planned. The target recharge and ledger tables were implemented in migration `FinanceWalletR5` (2026-12-09, local/test; section below). [Wallet task record](../changes/2026-12-09-captain-wallet-policy.md).
 
@@ -51,7 +51,7 @@ The fourth migration, `20261206170449_OrdersR4`, adds **3 tables** in schema `or
 | Group | Table / column | Relation to the design |
 |---|---|---|
 | **New (D-A104)** | `orders.delivery_quotes` | Not in the design. A server quote bound to one branch and one destination with an expiry; a quote serves one order and its fee becomes the order's fee snapshot |
-| **Subset** | `orders.orders` | The designed order record without commission, schedule, arrival, delivery and cancellation columns (they come with dispatch and the open decisions D-P47/D-P49). Adds `order_number` (D-A106), `quote_id` (D-A104) and `goods_amount_fils` (D-A105) |
+| **Subset** | `orders.orders` | The designed order record without commission, schedule, arrival, delivery and cancellation columns (the commission snapshot is approved for order creation, D-A116, and not built; the others come with dispatch and D-P49). Adds `order_number` (D-A106), `quote_id` (D-A104) and `goods_amount_fils` (D-A105) |
 | **Subset** | `orders.order_assignments` | Order, Captain, `assigned_at`, `ended_at`; one active assignment per order. Authorizes the Captain order read; no API writes it yet |
 | **New column (D-A106)** | `auth.users.user_number` | Stable display number, backfilled for existing users by creation order from 1001 |
 
@@ -81,6 +81,10 @@ Details: [`DATA_DICTIONARY.md` → Implemented R5](DATA_DICTIONARY.md#implemente
 | **Reused unchanged** | `system.idempotency_records`, `system.audit_events` | Command scope `admin.order.external.create`; audit `order.created` with origin, no customer data |
 
 No new table and no new FK: the Admin is the existing `created_by_user_id` → `auth.users`. After R7: still 29 tables, 208 columns, 53 FKs. Details: [`DATA_DICTIONARY.md` → Planned R7](DATA_DICTIONARY.md#planned-r7-ordersadminexternalr7--admin-external-captain-request-d-a114). Field limits are open (D-P58).
+
+## Implemented subset — migration `FinanceCommissionSettingsR8` (2026-12-12, local/test)
+
+`20261212110157_FinanceCommissionSettingsR8` adds the designed table `finance.commission_settings` with one row at 2000 bps (30 tables, 206 columns, 54 FKs, all RESTRICT). Rate history uses `system.audit_events`. R7 stays reserved for D-A114; when that migration is created it will run after R8, so its own totals above change. Reviewed SQL: `backend/shahm/Platform/Persistence/Migrations/sql/FinanceCommissionSettingsR8.idempotent.sql`.
 
 ## Storage tables (design)
 

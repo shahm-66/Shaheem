@@ -133,6 +133,12 @@ In `local-test` the registration and review routes are always mapped ([contract]
 - **Retry check (2026-12-07):** `tests/live/merchant-retry-live.test.ts` runs with the same variables; it provisions its own branch, drops the first order answer after the server has saved it, and checks that the retry returns the same order. Scratch database only.
 - **Captain order read:** `GET /captain/orders/{orderRef}` answers only for an active assignment, and no route creates one yet; only the integration tests insert assignments.
 
+## Unit tests
+
+VS Code uses `backend/Shahm.slnx` to load the API and both test projects. From `backend/`, `dotnet restore Shahm.slnx -p:NuGetAuditMode=all` checks the dependencies and `dotnet build Shahm.slnx --no-restore` builds the same solution. Use the .NET 10 SDK with ASP.NET Core runtime 10.0.16 or a later .NET 10 servicing patch.
+
+From `backend/`, run `dotnet test --project tests/Unit/Shahm.UnitTests.csproj`. This project runs without PostgreSQL.
+
 ## Integration tests (safe target)
 
 ```bash

@@ -10,12 +10,13 @@ import { failureMessage } from '../captain-registrations/messages';
 /** The server returns at most this many pending rows (`MaxListRows` in the registration list endpoint). */
 export const PENDING_LIST_CAP = 200;
 
-/** Sections of the demo dashboard that have no SHAHM API yet. Named so the Admin knows they exist. */
+/** Sections of the demo Admin area that this area does not offer yet. Named so the Admin knows they exist. */
 const NOT_CONNECTED = [
   'الطلبات ومركز التوزيع والخريطة الحية',
-  'أرباح شهم والعمولات',
+  'أرباح شهم',
   'مؤشرات الأداء وأحدث الطلبات',
-  'أعداد التجار والكباتن ومحافظ الكباتن',
+  'إدارة المحافظات والمناطق',
+  'تعديل بيانات الكباتن وإيقاف حساباتهم',
 ];
 
 type PendingState = { phase: 'loading' } | { phase: 'ok'; count: number } | { phase: 'error'; failure: ReviewFailure };

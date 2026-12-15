@@ -5,6 +5,12 @@
 - **Everything under [Proposed business routes](#proposed-business-routes-not-implemented) is design.** No client calls any of it.
 - **Approved API governance** (D-A54): REST `/api/v1` + OpenAPI, stable RFC 9457 codes, POST business commands for sensitive order transitions, generated Dart/TypeScript clients. No generated client exists yet.
 
+## Financial values on the wire (D-A117)
+
+**Today (implemented):** amounts are JSON integers in fils (`…Fils`), some with an exact integer string beside them (`…FilsExact`), and the rate is integer basis points (`commissionRateBps`). Everything below in this document describes that form.
+
+**Target (proposed, needs separate approval):** exact decimal strings under new names, for example `deliveryFee: "2.500"` and `commissionRatePercent: "20.00"`. `.` as separator, no thousands separator or exponent, at most three decimals for money and two for the rate, extra decimals refused. Both forms are served until the web and the Captain app have moved. No existing field changes its unit. Non-financial fields keep their JSON types: IDs and text as strings, counts as integers, flags as booleans, times as ISO 8601 text, coordinates as numbers. [Decision](financial-decimal-2026-12-12/SHAHM_FINANCIAL_DECIMAL_ARCHITECTURE_DECISION.md#6-api-representation-proposed-separate-approval-needed), [rollout](financial-decimal-2026-12-12/SHAHM_FINANCIAL_DECIMAL_MIGRATION_PLAN.md#5-api-rollout).
+
 ## Implemented — authentication and Admin accounts (R1)
 
 ### Conventions
@@ -203,7 +209,7 @@ Owner decisions **D-A104–D-A106** (2026-12-06, `SHAHM_MERCHANT_SLICE_B_OWNER_D
 
 `MerchantOrderDto {orderId, orderNumber, status, orderKind, destinationAreaId, destinationLabel, customerName?, customerPhone?, deliveryNotes?, deliveryFeeFils, goodsAmountFils?, createdAt}` — no Captain data (none is assigned yet). `orderNumber` = `SH-n`; the format is **provisional** and produced only by `OrderReferences`.
 
-**Rules:** the quote row is locked `FOR UPDATE` inside the idempotency transaction; a quote serves one order. Eligibility (active Merchant, active pickup, coverage, active area chain, active price) is evaluated by the same function as `GET /merchant/destinations`. Authorization never depends on a display number. The goods amount never feeds fee, commission, earnings or wallet, and no payment is processed. Not yet: Admin order lists, scheduled orders (D-P49), commission snapshot (D-P47), assignment writes (dispatch).
+**Rules:** the quote row is locked `FOR UPDATE` inside the idempotency transaction; a quote serves one order. Eligibility (active Merchant, active pickup, coverage, active area chain, active price) is evaluated by the same function as `GET /merchant/destinations`. Authorization never depends on a display number. The goods amount never feeds fee, commission, earnings or wallet, and no payment is processed. Not yet: Admin order lists, scheduled orders (D-P49), the commission snapshot at creation (approved, D-A116), assignment writes (dispatch).
 
 ## Implemented — Admin Merchant management (2026-12-08)
 
@@ -254,6 +260,22 @@ Owner brief `SHAHM_ADMIN_MERCHANT_MANAGEMENT_FOR_CLAUDE.md`; design review [`202
 | Set Captain rating | `PUT /api/v1/admin/captains/{captainId}/rating` | Admin | `200` | `rating_out_of_range` | D-A86, D-A101 |
 | Copy merchant pricing | `POST /api/v1/admin/merchants/{targetId}/pricing/copy` | Admin | `200` changed rows | `same_merchant`, `preview_stale` | D-A95 |
 
+### Global commission rate
+
+**Implemented in local/test (2026-12-12, migration `FinanceCommissionSettingsR8`; not deployed).** Admin only. [Task record](../changes/2026-12-12-admin-global-commission-rate.md).
+
+| Endpoint | Request | Success |
+|---|---|---|
+| `GET /api/v1/admin/commission` | — | `200 {commissionRateBps, updatedAt}`; 2000 = 20% |
+| `PATCH /api/v1/admin/commission` | `Idempotency-Key`; `{commissionRateBps, expectedUpdatedAt}` | `200` with the same shape |
+| `GET /api/v1/admin/commission/history?limit=` | `limit` 1–50, default 10 | `200 [{changedAt, previousRateBps, newRateBps, adminUserId, adminUsername, adminFullName}]`, newest first |
+
+- `commissionRateBps` is a plain JSON integer. A quoted, fractional or non-numeric value is `400 invalid_request`.
+- `400 validation_failed` field codes: `commission_rate_required`, `commission_rate_out_of_range` (outside 0–10000), `commission_rate_unchanged`, `expected_updated_at_required`, `limit_invalid`.
+- `409 concurrent_update` with `expectedUpdatedAt: commission_changed` means another Admin changed the rate first. Read it again before saving.
+- The acting Admin comes from the session; an identity in the body is ignored.
+- A change affects only commissions taken after it commits. It touches no order, wallet or ledger entry.
+
 ### Captain wallet commands and work eligibility (D-A109)
 
 **Implemented in local/test (2026-12-09, migration `FinanceWalletR5`; not deployed).** `GET /api/v1/admin/captains` and `GET /api/v1/admin/captains/{captainId}` (and the Captain's own `GET /api/v1/captain/profile`) return the signed `walletBalanceFils` and, additively, `walletBalanceFilsExact` — the same stored bigint as signed base-10 text — and, on the Admin reads, the server's balance check `walletAllowsNewWork` (`balance_fils > -1000`; one wallet criterion, not a dispatch authorization or account activation). **Exact balances:** R5 preserves every existing signed `bigint`. A value beyond ±(2^53 − 1) is still written exactly as a JSON number, but a JSON-number client (JavaScript `JSON.parse`) cannot read it exactly, so such clients read the `…Exact` string. Nothing is rounded, clamped or rewritten. The two POST commands need an Admin session and a UUID `Idempotency-Key`. Problem Details use the existing vocabulary, including `invalid_request` (body that cannot bind), `invalid_idempotency_key` and `concurrent_update` (same key still processing). OpenAPI tag «Admin captain wallets», operation ids `RechargeCaptainWallet` and `DebitCaptainWallet`.
@@ -283,12 +305,19 @@ Work eligibility reuses actual balance and requires **`balance_fils > -1000`**. 
 
 **Review status.** Codex verified the exact JSON amount validation and signed balance fields and closed the local Finance review on 2026-12-09. Since D-A110 the live Admin wallet page records recharges (amount only) and debits (amount + reason) through these commands. [Final verification](../changes/2026-12-09-captain-wallet-policy.md#codex-final-verification-2026-12-09).
 
+### Captain wallet read (D-A76, D-A84)
+
+`GET /api/v1/captain/wallet` uses the Captain session to select the wallet. It returns `200 {balanceFils, balanceFilsExact, debits}` or `404 not_found` when the wallet is missing. Every Captain is created with a wallet, so clients show the 404 as an account problem, never as a zero balance. The balance is signed and represents the current stored balance. Clients that need exact integers beyond ±(2^53 − 1) read the corresponding `Exact` fields as base-10 text.
+
+`debits` contains only `commission_debit` entries from the caller's ledger, from server time minus seven days through server time, inclusive. Entries are ordered by timestamp and ID descending. Each returns `{id, debitedAt, commissionFils, commissionFilsExact, orderId, merchantName, deliveryAreaName}` with a nonnegative commission amount. Merchant and area labels are order snapshots. Recharge history, manual adjustments, and customer details are private to their respective contracts. Lifetime delivery statistics remain a separate proposed read.
+
 ### Admin external captain request (D-A114, planned)
 
 **Planned, not implemented** (approved 2026-12-09). Feature spec: [`../project/features/ADMIN_EXTERNAL_CAPTAIN_REQUEST.md`](../project/features/ADMIN_EXTERNAL_CAPTAIN_REQUEST.md).
 - It reuses the R4 quote and order model: the honored quote of D-A104, the same `orders.orders` table and the same `SH-n` numbering.
 - Omar's proposal is kept as reference input only ([`proposals/2026-12-08-admin-external-order-contract.md`](proposals/2026-12-08-admin-external-order-contract.md)). Its `price_changed` error and smallint `origin` are replaced below by the quote and a text origin.
-- Open: D-P58 (limits), D-P59 (money), D-P60 (Merchant visibility), D-P61 (Captain view of the destination), D-P62 (origin label).
+- Commission: snapshot at creation in the same transaction, as for Merchant orders (D-A116).
+- Open: D-P58 (limits), D-P59 (who pays and collects, goods amount), D-P60 (Merchant visibility), D-P61 (Captain view of the destination), D-P62 (origin label).
 
 | Route | Actor | Request | Success | Errors |
 |---|---|---|---|---|
@@ -301,7 +330,7 @@ Reads: external orders appear in the proposed Admin order list and detail (`orig
 
 | Kind | Examples (catalog paths) | Note |
 |---|---|---|
-| Lookups | `GET /captain/orders/active`, `GET /captain/orders/{orderId}/outcome` (`active` / `delivered` / `cancelled` / `reassigned` / `unresolved`), `GET /captain/orders/history`, `GET /captain/wallet`, `GET /captain/statistics`, `GET /captain/rating`, `GET /merchant/orders`, `GET /merchant/orders/{orderId}/tracking`, `GET /admin/tracking` | Active-order recovery (D-A73), own history (D-A83), wallet/statistics (D-A84), rating (D-A86), tracking privacy (D-A96) |
+| Lookups | `GET /captain/orders/active`, `GET /captain/orders/{orderId}/outcome` (`active` / `delivered` / `cancelled` / `reassigned` / `unresolved`), `GET /captain/orders/history`, `GET /captain/statistics`, `GET /captain/rating`, `GET /merchant/orders`, `GET /merchant/orders/{orderId}/tracking`, `GET /admin/tracking` | Active-order recovery (D-A73), own history (D-A83), statistics (D-A84), rating (D-A86), tracking privacy (D-A96) |
 | Previews | `POST /admin/areas/bundles/preview`, `POST /admin/merchants/{targetId}/pricing/copy/preview` | **POST but read-only**: the body is a draft. The commit is a separate idempotent command that re-validates (D-A100, D-A95) |
 
 There is **no** Captain decline/reject/cancel command and **no** pickup PIN endpoint (D-A89, D-A91). Also absent by design: public sign-up, hard-delete execution, automated recharge, WhatsApp automation, a customer API ([catalog → absent endpoints](../../backend/shahm/docs/reference/API_CATALOG.md#explicitly-absent-endpoints)).
@@ -317,7 +346,7 @@ There is **no** Captain decline/reject/cancel command and **no** pickup PIN endp
 | Orders | ~~`POST /merchant/orders` (C6 `expectedFeeFils` open)~~ — implemented in R4 with a server quote instead (D-A104, C6 superseded for quoted orders); Admin order lists still proposed | D-A88, D-A95, D-A104 |
 | Dispatch | private offer, release queued order, queue, settings, broadcast | D-A93; values D-P46 |
 | Tracking | `PUT /captain/location` (no idempotency key; late or duplicate samples are ignored), `PUT/GET /captain/availability`, `GET …/pickup-route` | D-A57, D-A96; E8/C7 open |
-| Finance | recharges list, wallet entries, commission get/set | D-A84 and D-A109. D-P47 remains open |
+| Finance | recharges list, wallet entries | D-A84, D-A109 and D-A116 |
 | Identity extras | `PUT /captain/push-registration`, `POST/GET /captain/account/deletion-request` | D-A72, D-A78; D-P39 |
 | Operations | audit, alerts, dashboard | D-P52 (alert detail open) |
 
@@ -340,7 +369,8 @@ There is **no** Captain decline/reject/cancel command and **no** pickup PIN endp
 | `MerchantOrderDto` | Own-branch order data, statuses, Captain **first name**, `canCancel` | Captain phone, full name, user/session IDs, wallet, rating; any location |
 | `MerchantTrackingDto` | Location only during the authorized pickup leg (`accepted`/`heading_to_pickup`, including waiting after arrival before pickup) | Location for unstarted commitments, after pickup, after reassignment, cancellation, completion or revoked access |
 | `CaptainActiveOrderDto` | Stage, `pickupArrivedAt`, merchant + pickup point, area, optional customer name/phone/notes, full fee | Other Captains' data |
-| `CaptainWalletDto` / `CaptainStatisticsDto` | Balance; debits in the 7-day window; lifetime `deliveredCount`, net `earningsFils` (null when a snapshot is missing) | Recharge history (Admin-only) |
+| `CaptainWalletDto` | Signed balance and commission debits in the 7-day window | Recharge history and manual adjustments |
+| `CaptainStatisticsDto` (proposed) | Lifetime `deliveredCount` and net `earningsFils` (null when a snapshot is missing) | Recharge history and manual adjustments |
 | `CaptainRatingDto` | `ratingValue` (0–5, null = unrated; 0 is a real value), `ratedAt` | Admin notes, Admin identity |
 
 Events (SignalR/push) are separate from read DTOs and carry identifiers only ([`REALTIME_AND_BACKGROUND_JOBS.md`](REALTIME_AND_BACKGROUND_JOBS.md)).

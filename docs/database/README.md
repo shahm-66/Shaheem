@@ -14,6 +14,6 @@
 | [`erd/`](erd/README.md) | **Current editable draw.io design ERD (R3, 2026-12-02)**, the unmodified R3 package, and the **implemented R1**, **R1 + R2**, **R1 + R2 + R3** and **R1–R4** diagrams |
 | [`baseline-R2-2026-12-01/`](baseline-R2-2026-12-01/README.md) | The dated R2 input files (historical) |
 
-Ground rules used throughout: money in integer fils (`bigint`), time as `timestamptz` in UTC shown in Asia/Amman, server time for business events, coordinates as `geography(Point,4326)` and never (0,0), append-only history and ledger, no `ON DELETE CASCADE` that touches money or history.
+Ground rules used throughout: money in integer fils (`bigint`) today, with Decimal dinars (`numeric`, precision per column) approved as the target for financial columns only (D-A117, not implemented), time as `timestamptz` in UTC shown in Asia/Amman, server time for business events, coordinates as `geography(Point,4326)` and never (0,0), append-only history and ledger, no `ON DELETE CASCADE` that touches money or history.
 
 **Maintenance:** any change updates `EVOLUTION.md`, the affected dictionary rows, the editable ERD in [`erd/`](erd/README.md) (new dated revision), the text ERD, the transaction/read-model docs and [`../changes/CHANGELOG.md`](../changes/CHANGELOG.md) in the same task. Regenerate the dictionary/ERD with the generator described in `EVOLUTION.md`, then re-apply hand edits.

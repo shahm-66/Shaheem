@@ -22,11 +22,12 @@ listed for your task before implementing anything.**
   `--dart-define=SHAHM_API_BASE_URL=<origin>` (origin only; `/api/v1` is
   added in `lib/data/api/api_config.dart`) the app calls sign-in, refresh,
   sign-out, `me`, the Captain registration routes (D-A103) and
-  `GET /captain/profile` (rating), over one `ShahmApiTransport` and one
+  `GET /captain/profile` (rating), and `GET /captain/wallet` (balance and
+  commission history), over one `ShahmApiTransport` and one
   `CaptainApiSession` built in `main.dart` (`ConfiguredBackend`). Shared code
   lives in `lib/data/api/`, per-feature calls in `lib/data/api/modules/<feature>/`
   and adapters in `lib/data/repositories/`. Never add a second transport or
-  config. Every other feature still uses placeholders. Never invent endpoints,
+  config. Lifetime wallet statistics and other unimplemented reads still use placeholders. Never invent endpoints,
   payloads, tokens or rules beyond the written contracts.
 - **Authority:** the latest explicit owner approvals in
   `docs/decisions/ARCHITECTURAL_DECISIONS.md` (§1.1 and the resolution

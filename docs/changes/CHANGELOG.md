@@ -1,5 +1,43 @@
 # Changelog
 
+## 2026-12-15 — Finance handoff
+
+- Strengthened the local module-boundary tests and closed the direct Orders and Pricing dependencies covered by them. [Finance handoff](2026-12-15-finance-handoff.md).
+
+## 2026-12-12 — Decision: Decimal for financial data (D-A117)
+
+- Documentation only. Money and the commission rate will use exact Decimal types; every other field keeps the type that fits its meaning. Clarified the same day: precision and scale are chosen per financial field. This replaces the integer-fils representation and changes no financial rule. Code, schema, API and apps still use fils. [Task record](2026-12-12-financial-decimal-standard.md).
+
+## 2026-12-12 — Decision: commission snapshot at order creation (D-A116)
+
+- Documentation only. The commission is fixed when a Merchant or Admin external order is created, and later rate changes affect later orders only. This resolves D-P47. The decision package expected D-A111, which was already used. No code, schema or app change. [Task record](2026-12-12-commission-snapshot-at-order-creation.md).
+
+## 2026-12-12 — Admin operational readiness
+
+- Result: **NO-GO** for real operations, because the server has no dispatch or order lifecycle. Risk register, browser evidence and runbook are in the record. Remaining direct module access was replaced by contracts, with boundary and authorization tests. [Task record](2026-12-12-admin-operational-readiness.md).
+
+## 2026-12-12 — Backend and Web problems audit
+
+- The Staging grants now cover Captain registration, orders and the number sequences; without them the runtime login could not create accounts. A new test runs the API as that login. `Accounts` reads wallets and availability through Finance and Tracking contracts. No API or schema change. [Task record](2026-12-12-backend-web-problems-audit.md).
+
+## 2026-12-12 — Admin-managed global commission rate
+
+- An Admin can read and change the one global commission rate on `/admin/settings`, with audited history. New migration `FinanceCommissionSettingsR8`. A change applies only to commissions taken after it; no order takes one yet because the snapshot moment is open (D-P47). No holds. [Task record](2026-12-12-admin-global-commission-rate.md).
+
+## 2026-12-12 — Captain wallet audit
+
+- The Captain app now tells a missing wallet, an ended session and a refused account apart from a server failure, and the Wallet tab supports pull-to-refresh. Finance reads order labels through an Orders contract. The brief's hold and full-ledger clauses were not built because D-A74, D-A76, D-A84 and D-A109 replaced them. [Task record](2026-12-12-captain-wallet-audit.md).
+
+## 2026-12-12 — Backend restore and C# workspace
+
+- Updated the .NET security patch and configured VS Code to load a solution with one entry per backend project. [Task record](2026-12-12-backend-restore.md).
+
+## 2026-12-12 — Captain wallet read
+
+- Finance serves the Captain's own signed balance and seven-day commission history. [Task record](2026-12-12-captain-wallet-read.md).
+- Flutter connects the Wallet tab to the live read when the API origin is configured. [Task record](2026-12-12-captain-wallet-mobile.md).
+- Added wallet unit tests in .NET and Flutter, including exact rendering of the largest possible debit magnitude. [Task record](2026-12-12-captain-wallet-tests.md).
+
 ## 2026-12-09 — «طلب كابتن خارجي» design (D-A114), demo version and demo parity (D-A115), registration shortcut
 
 - **D-A114**, a new client request: an Admin creates an immediate order on behalf of one Merchant branch. Documented in the register §1.17, the feature spec, the planned API (`POST /admin/merchants/{id}/delivery-quotes`, `POST /admin/orders/external`), the planned R7 schema (origin, exact destination and zone-review columns on `orders.orders`; no new table) and new ERD and class-diagram pages. Open D-P58–D-P62. Server not implemented, and the live screen stays review only.

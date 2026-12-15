@@ -1019,6 +1019,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get walletLoadFailed => 'Couldn\'t load the wallet. Try again.';
 
   @override
+  String get walletMissing =>
+      'No wallet is linked to your account. Contact SHAHM support.';
+
+  @override
+  String get walletSessionEnded =>
+      'Your session ended. Sign in again to see your wallet.';
+
+  @override
+  String get walletAccessDenied =>
+      'Your account isn\'t allowed to view the wallet. Contact SHAHM support.';
+
+  @override
   String walletDebitSemantics(
     String amount,
     String merchant,

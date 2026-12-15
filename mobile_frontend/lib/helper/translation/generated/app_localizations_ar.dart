@@ -1000,6 +1000,18 @@ class AppLocalizationsAr extends AppLocalizations {
   String get walletLoadFailed => 'تعذّر تحميل المحفظة. حاول مرة أخرى.';
 
   @override
+  String get walletMissing =>
+      'لا توجد محفظة مرتبطة بحسابك. تواصل مع إدارة شهم.';
+
+  @override
+  String get walletSessionEnded =>
+      'انتهت جلستك. سجّل الدخول من جديد لعرض محفظتك.';
+
+  @override
+  String get walletAccessDenied =>
+      'حسابك غير مصرّح له بعرض المحفظة. تواصل مع إدارة شهم.';
+
+  @override
   String walletDebitSemantics(
     String amount,
     String merchant,

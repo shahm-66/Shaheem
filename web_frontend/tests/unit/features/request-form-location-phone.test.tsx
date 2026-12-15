@@ -1,10 +1,9 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { act, render, renderHook, screen } from '@testing-library/react';
+import { render, renderHook, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useAppStore } from '@/app/state';
-import { LOCATION_REQUIRED, PIN_OUTSIDE_COVERAGE, detectAreaForPin } from '@/domain/destination';
-import { polygonCentroid } from '@/domain/geo';
+import { LOCATION_REQUIRED, detectAreaForPin } from '@/domain/destination';
 import { CUSTOMER_PHONE_ERROR, isValidOptionalPhone } from '@/domain/phone';
 import type { ServiceArea } from '@/domain/types';
 import { RequestCaptainPanel } from '@/features/merchant/request-captain/RequestCaptainPanel';
@@ -13,7 +12,6 @@ import { useRequestCaptainForm } from '@/features/merchant/request-captain/useRe
 beforeEach(() => useAppStore.getState().resetDemo());
 
 const sanabel = () => useAppStore.getState().merchants.find((m) => m.id === 'm-sanabel')!;
-const area = (id: string) => useAppStore.getState().areas.find((a) => a.id === id)!;
 const renderPanel = () => render(<RequestCaptainPanel merchant={sanabel()} />);
 const submit = () => userEvent.click(screen.getByRole('button', { name: /تأكيد طلب كابتن/ }));
 

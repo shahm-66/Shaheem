@@ -59,6 +59,8 @@ public static class AuditTypes
     public const string WalletRecharged = "wallet.recharged";
     /// <summary>An Admin recorded a manual wallet debit (D-A109); the reason is the audit reason.</summary>
     public const string WalletDebited = "wallet.debited";
+    /// <summary>An Admin changed the global commission rate; changes hold the old and new basis points.</summary>
+    public const string CommissionRateChanged = "finance.commission_rate_changed";
     public const string Success = "success";
     public const string Denied = "denied";
 }

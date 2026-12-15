@@ -8,9 +8,9 @@ import { LiveCommissionSettingsSection } from './LiveCommissionSettingsSection';
 /**
  * Real Admin settings (`/admin/settings`, 2026-12-07): the signed-in account as the server reports
  * it, read-only, and sign-out. Sign-out asks first, then revokes the server session
- * (`POST /auth/logout`); the guard then returns to `/login`. «إعدادات العمولة» is read-only until the
- * server provides the setting (`LiveCommissionSettingsSection`, 2026-12-09). Operating settings stay
- * in the demo until the API provides them.
+ * (`POST /auth/logout`); the guard then returns to `/login`. «إعدادات العمولة» edits the server's global
+ * rate (`LiveCommissionSettingsSection`, 2026-12-12). Operating settings stay in the demo until the
+ * API provides them.
  */
 export function LiveAdminSettingsPage() {
   const backend = useBackend();

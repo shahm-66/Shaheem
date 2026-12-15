@@ -125,6 +125,7 @@ public sealed class ContractTests(ShahmApiFactory factory) : IClassFixture<Shahm
              "/api/v1/admin/captain-registration-requests/{requestId}/reject",
              "/api/v1/admin/captains", "/api/v1/admin/captains/{captainId}", "/api/v1/admin/captains/{captainId}/debits",
              "/api/v1/admin/captains/{captainId}/rating", "/api/v1/admin/captains/{captainId}/recharges",
+             "/api/v1/admin/commission", "/api/v1/admin/commission/history",
              "/api/v1/admin/governorates", "/api/v1/admin/governorates/{governorateId}", "/api/v1/admin/merchant-categories",
              "/api/v1/admin/merchants", "/api/v1/admin/merchants/{merchantId}", "/api/v1/admin/merchants/{merchantId}/coverage",
              "/api/v1/admin/merchants/{merchantId}/orders",
@@ -134,7 +135,7 @@ public sealed class ContractTests(ShahmApiFactory factory) : IClassFixture<Shahm
              "/api/v1/admin/merchants/{merchantId}/username", "/api/v1/admin/merchants/directory",
              "/api/v1/auth/login", "/api/v1/auth/logout", "/api/v1/auth/me", "/api/v1/auth/refresh",
              "/api/v1/captain/orders/{orderRef}", "/api/v1/captain/profile", "/api/v1/captain/registration-requests",
-             "/api/v1/captain/registration-requests/{requestId}/status",
+             "/api/v1/captain/registration-requests/{requestId}/status", "/api/v1/captain/wallet",
              "/api/v1/merchant/account", "/api/v1/merchant/delivery-quotes", "/api/v1/merchant/destinations", "/api/v1/merchant/orders",
              "/api/v1/merchant/orders/{orderRef}"],
             paths.Where(p => p.StartsWith("/api/", StringComparison.Ordinal)).ToList());
@@ -170,7 +171,7 @@ public sealed class ContractTests(ShahmApiFactory factory) : IClassFixture<Shahm
                      ("/api/v1/captain/registration-requests", "post"), ("/api/v1/captain/registration-requests/{requestId}/status", "get") })
             Assert.False(Op(path, method).TryGetProperty("security", out _), $"{method} {path} must be anonymous");
         foreach (var (path, method) in new[] { ("/api/v1/auth/me", "get"), ("/api/v1/auth/logout", "post"), ("/api/v1/captain/profile", "get"),
-                     ("/api/v1/admin/captain-registration-requests", "get") })
+                     ("/api/v1/captain/wallet", "get"), ("/api/v1/admin/captain-registration-requests", "get") })
             Assert.True(Op(path, method).TryGetProperty("security", out _), $"{method} {path} must require the Bearer token");
 
         // Contract headers follow the route's declared problems and markers.
@@ -181,6 +182,7 @@ public sealed class ContractTests(ShahmApiFactory factory) : IClassFixture<Shahm
         Assert.Equal(["X-Shahm-Csrf"], Headers(Op("/api/v1/auth/logout", "post")));
         Assert.Empty(Headers(Op("/api/v1/auth/login", "post")));
         Assert.Empty(Headers(Op("/api/v1/admin/captains", "get")));
+        Assert.Empty(Headers(Op("/api/v1/captain/wallet", "get")));
         // Admin Merchant management (2026-12-08): writes carry Idempotency-Key; the reads carry none.
         foreach (var (path, method) in new[] { ("/api/v1/admin/merchants", "post"), ("/api/v1/admin/merchants/{merchantId}", "patch"),
                      ("/api/v1/admin/merchants/{merchantId}/pickup", "patch"), ("/api/v1/admin/merchants/{merchantId}/username", "put"),

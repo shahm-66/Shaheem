@@ -18,6 +18,15 @@ enum WalletStatus {
   /// Offline while loading.
   noInternet,
 
+  /// The server has no wallet for this captain (wallet read only).
+  missing,
+
+  /// The session ended while loading; a new sign-in is needed.
+  sessionEnded,
+
+  /// The server refused this account's read.
+  accessDenied,
+
   /// The server failed while loading.
   failure,
 
@@ -53,7 +62,9 @@ class WalletState {
 
   /// Whether a Retry makes sense for the wallet read.
   bool get canRetry =>
-      status == WalletStatus.noInternet || status == WalletStatus.failure;
+      status == WalletStatus.noInternet ||
+      status == WalletStatus.missing ||
+      status == WalletStatus.failure;
 
   /// Whether a Retry makes sense for the statistics read.
   bool get canRetryStatistics =>

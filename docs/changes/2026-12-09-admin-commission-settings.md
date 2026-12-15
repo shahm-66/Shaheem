@@ -1,5 +1,7 @@
 # Real Admin settings: read-only commission card (2026-12-09)
 
+> Replaced on 2026-12-12 by the [editable global rate](2026-12-12-admin-global-commission-rate.md).
+
 **Source:** design review *SHAHM Admin — commission settings review* (Yousef Hamdan, 2026-12-09), "Proposed first step" and the Claude Code brief. **Status:** implemented by Claude Code, uncommitted on `merge/yousef-omar`. Codex verified the read-only web scope and updated the working Class Diagram. No owner rule changed: D-A84 stays as it is, and D-P47 (the snapshot moment), the exact half-fils tie-break and the editable rate bounds stay **open** in [OPEN_QUESTIONS](../decisions/OPEN_QUESTIONS.md).
 
 ## Scope

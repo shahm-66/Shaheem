@@ -1258,7 +1258,9 @@ void main() {
           .listSync(recursive: true)
           .whereType<File>()
           .where((f) => f.path.endsWith('.dart'))
-          .where((f) => !f.path.contains('lib/preview/'))
+          .where(
+            (f) => !f.path.replaceAll('\\', '/').startsWith('lib/preview/'),
+          )
           .where(
             (f) => f.readAsStringSync().contains(
               'preview/new_offer_sheet_preview.dart',

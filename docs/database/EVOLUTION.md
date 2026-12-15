@@ -16,7 +16,7 @@ Baseline: R2 of 2026-12-01 ([`baseline-R2-2026-12-01/`](baseline-R2-2026-12-01/R
 | **Clarified** `orders.pickup_arrived_at` is set once under the order lock and never cleared | D-A90/D-A91 race rule |
 | **Clarified** `readmodels.captain_delivery_statistics.earnings_fils` is net and NULL when a snapshot is missing | D-A84 (resolves D-P36) |
 | **Unchanged, flagged** `auth.users.normalized_username UNIQUE` does not reserve names forever | D-P45 |
-| **Unchanged, flagged** commission snapshot write point | D-P47 |
+| **Unchanged, flagged** commission snapshot write point | D-P47, resolved 2026-12-12 by D-A116: order creation |
 | **No table added or removed.** Count stays 32 + 6 | No proven need |
 
 R2 → this version, net: +3 columns, 0 tables.
@@ -109,6 +109,10 @@ Task record: [`../changes/2026-12-06-merchant-slice-b.md`](../changes/2026-12-06
 
 `MigrationTests` on PostgreSQL + PostGIS (Docker, 127.0.0.1:55433): applied list R1–R4, R4 reviewed SQL equal to the EF script, and upgrade R3 → R4 with existing users (numbered in creation order from 1001; a user created afterwards gets the next number). A throwaway database migrated from empty to R4 gave 27 tables, 185 columns, 47 FKs, 0 non-RESTRICT FKs. See [`../quality/VERIFICATION.md`](../quality/VERIFICATION.md).
 
+## 2026-12-12 — seventh migration `FinanceCommissionSettingsR8` (global commission rate)
+
+Task record: [`../changes/2026-12-12-admin-global-commission-rate.md`](../changes/2026-12-12-admin-global-commission-rate.md). It adds `finance.commission_settings` and its one row, and changes nothing else. `updated_by_user_id` is nullable, unlike the design, because the first value has no Admin. No commission snapshot column was added to `orders.orders`: the snapshot moment was open (D-P47) and was decided later the same day: order creation (D-A116). Down drops the table, which loses the current rate but not its audit history. The number skips R7, which the D-A114 design reserves.
+
 ## 2026-12-09 — sixth migration `FinanceRechargeMethodOptionalR6` (recharge without transfer method, D-A110)
 
 Task record: [`../changes/2026-12-09-admin-wallet-write-controls.md`](../changes/2026-12-09-admin-wallet-write-controls.md). Changes on R5 only: `finance.wallet_recharges.transfer_method` becomes nullable and `ck_wallet_recharges_transfer_method` becomes `transfer_method IS NULL OR transfer_method IN ('cliq','bank_transfer','e_wallet')`. Existing R5 rows keep their values. Down restores the R5 check and NOT NULL (it fails while any NULL row exists, by design). Reviewed idempotent SQL: `backend/shahm/Platform/Persistence/Migrations/sql/FinanceRechargeMethodOptionalR6.idempotent.sql` (R5 → R6). Local/test only; no hosted rollout.
@@ -138,6 +142,6 @@ Design approved; nothing created. It extends `orders.orders` with `origin` and t
 
 | Item | Status |
 |---|---|
-| PostgreSQL schema / migrations | **R1–R6**: `AuthIdentityR1` (16 tables), `CatalogueMerchantsPricingR2` (+7 tables, PostGIS), `CaptainRegistrationR3` (+1 table), `OrdersR4` (+3 tables, +1 column), `FinanceWalletR5` (+2 tables) and `FinanceRechargeMethodOptionalR6` (one column made nullable), applied to disposable local/test databases only. No hosted or production migration (the R3–R5 hosted rollouts are separate tasks) |
+| PostgreSQL schema / migrations | **R1–R6 and R8** (`FinanceCommissionSettingsR8`, +1 table): `AuthIdentityR1` (16 tables), `CatalogueMerchantsPricingR2` (+7 tables, PostGIS), `CaptainRegistrationR3` (+1 table), `OrdersR4` (+3 tables, +1 column), `FinanceWalletR5` (+2 tables) and `FinanceRechargeMethodOptionalR6` (one column made nullable), applied to disposable local/test databases only. No hosted or production migration (the R3–R5 hosted rollouts are separate tasks) |
 | Seed/reference data | Roles (R1) and Merchant categories (R2, 4 selectable + 6 legacy). Governorates and areas: none; the owner enters them manually (no official list invented) |
 | Legacy data migration (web prototype localStorage → DB) | Not applicable yet; the prototype's saved data is browser-only demo data |

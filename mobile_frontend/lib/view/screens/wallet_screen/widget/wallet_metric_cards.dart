@@ -39,7 +39,10 @@ class WalletMetricCards extends StatelessWidget {
       WalletStatus.initial || WalletStatus.loading => l10n.walletLoading,
       WalletStatus.notConfigured => l10n.walletMetricsNotConfigured,
       WalletStatus.noInternet => l10n.walletNoInternet,
+      WalletStatus.missing ||
+      WalletStatus.accessDenied ||
       WalletStatus.failure => l10n.walletMetricsLoadFailed,
+      WalletStatus.sessionEnded => l10n.walletSessionEnded,
       WalletStatus.noSession => l10n.walletNoSession,
       WalletStatus.loaded => null,
     };
