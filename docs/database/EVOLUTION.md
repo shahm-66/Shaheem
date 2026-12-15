@@ -151,12 +151,20 @@ Each Down refuses while data that depends on it exists. Catalogue: 29 → **32 t
 
 New ERD: [`erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-11_R7-dispatch-external.drawio`](erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-11_R7-dispatch-external.drawio). [Task record](../changes/2026-12-11-slice-c-r7-implementation.md).
 
+## 2026-12-15 — fourteenth migration `OrderWriteGuardHardeningR12` (write guard hardening, D-A129, local/test)
+
+- **Replaces** the R11 trigger function and re-creates the events trigger for INSERT, UPDATE and DELETE. **No table, column, FK, CHECK, index or grant change**; 32 tables, 239 columns; R10 ERD unchanged.
+- **Effect:** on an unmarked database only the de-escalation columns may change; snapshots, ownership, customer data and arrival are immutable; cancellation follows D-A91; offers close only from `open` with their timestamp; an assignment ends once; history refuses update and delete.
+- **Why additive:** R11 was already applied to the persistent Debug database (`shahm_debug_r7`, by the owner's `debug-web.sh` run on 2026-12-15), so R11 is not rewritten.
+- **Down** restores the R11 function and the INSERT-only events trigger (checked: Down to R11 and Up again on a disposable database).
+- Applied to disposable databases only; **not** to `shahm_debug_r7`. [Task record](../changes/2026-12-15-r11-database-write-guard-hardening.md).
+
 ## 2026-12-15 — thirteenth migration `OrderWriteGuardR11` (database-side real-order guard, D-A129, local/test)
 
 - **Adds** two functions in `system` and four BEFORE row triggers on the order tables (see RELATIONSHIPS_AND_CONSTRAINTS). No table, column, FK or constraint; ERD unchanged (R10 diagram current).
 - **Effect:** on a database not marked synthetic in its own cluster, no writer (EF, bulk update, raw SQL, owner) can create or advance orders; cancelling and expiry still work.
 - **Down** drops the triggers and functions.
-- Checked on disposable databases (trigger and API rules over every transition, raw SQL, `ExecuteUpdate`, owner and runtime login). Not applied to the Debug database.
+- Checked on disposable databases (trigger and API rules over every transition, raw SQL, `ExecuteUpdate`, owner and runtime login). **Correction (2026-12-15):** the owner's later `debug-web.sh` run applied R10 and R11 to `shahm_debug_r7`; the database stays unmarked.
 
 ## 2026-12-15 — twelfth migration `PickupSourceR10` (pickup-point provenance, D-A128, local/test)
 
@@ -189,6 +197,6 @@ Applied to disposable local databases only. ERD: [`erd/SHAHM_DATABASE_IMPLEMENTE
 
 | Item | Status |
 |---|---|
-| PostgreSQL schema / migrations | **R1–R11** (plus C1/C2): `AuthIdentityR1` (16 tables), `CatalogueMerchantsPricingR2` (+7 tables, PostGIS), `CaptainRegistrationR3` (+1 table), `OrdersR4` (+3 tables, +1 column), `FinanceWalletR5` (+2 tables), `FinanceRechargeMethodOptionalR6` (one column made nullable), and since 2026-12-11 `DispatchPrivateOfferC1` (+3 tables, schema `dispatch`), `OrderArrivalCancellationC2` (+2 columns) and `OrdersAdminExternalR7` (+6 columns), and since 2026-12-13 `CaptainNumberR8` (+1 column and a sequence), and since 2026-12-14 `GovernorateCatalogueR9` (+1 column and the governorate seed), and since 2026-12-15 `PickupSourceR10` (+1 column, D-A128) and `OrderWriteGuardR11` (triggers only, D-A129), applied to disposable local/test databases only. No hosted or production migration (the R3–R5 hosted rollouts are separate tasks) |
+| PostgreSQL schema / migrations | **R1–R12** (plus C1/C2): `AuthIdentityR1` (16 tables), `CatalogueMerchantsPricingR2` (+7 tables, PostGIS), `CaptainRegistrationR3` (+1 table), `OrdersR4` (+3 tables, +1 column), `FinanceWalletR5` (+2 tables), `FinanceRechargeMethodOptionalR6` (one column made nullable), and since 2026-12-11 `DispatchPrivateOfferC1` (+3 tables, schema `dispatch`), `OrderArrivalCancellationC2` (+2 columns) and `OrdersAdminExternalR7` (+6 columns), and since 2026-12-13 `CaptainNumberR8` (+1 column and a sequence), and since 2026-12-14 `GovernorateCatalogueR9` (+1 column and the governorate seed), and since 2026-12-15 `PickupSourceR10` (+1 column, D-A128) and `OrderWriteGuardR11` (triggers only, D-A129), applied to disposable local/test databases only. No hosted or production migration (the R3–R5 hosted rollouts are separate tasks) |
 | Seed/reference data | Roles (R1), Merchant categories (R2, 4 selectable + 6 legacy) and, since R9 (2026-12-14, D-A125), the twelve Jordanian governorates. Areas and subdivisions: none; the official area list is still open, so Admins enter them |
 | Legacy data migration (web prototype localStorage → DB) | Not applicable yet; the prototype's saved data is browser-only demo data |

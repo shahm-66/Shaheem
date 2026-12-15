@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-15 — R11 database write guard hardening (migration R12)
+
+- **R12** (`OrderWriteGuardHardeningR12`, additive; R11 is already on the Debug database) replaces the guard function. On an unmarked database only the listed columns may change: order snapshots, ownership, customer data and arrival are immutable; cancellation follows D-A91 (before arrival, from the cancellable statuses); offers only `open → expired/withdrawn` with their timestamp; an assignment ends once; event history is append-only for the owner too.
+- `OrderWriteRules` (EF backstop) mirrors the trigger; a parity test runs 300+ cases on both. No table or column change; D-P65 open.
+- Backend **494 / 494** (normal and restricted); gate, proxy/copy and backup scripts pass. [Record](2026-12-15-r11-database-write-guard-hardening.md).
+
 ## 2026-12-15 — Local-only safety, order write guard and pickup source fix (D-A129)
 
 - **Local development mode** now also needs loopback-only listeners configured explicitly; with local opt-ins, `0.0.0.0`, `HTTP_PORTS` or no listener refuse to start, and a local run bound beyond loopback stops.

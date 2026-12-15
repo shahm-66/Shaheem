@@ -2,6 +2,19 @@
 
 Record actual runs only, with the date, the command and the result. Planned checks are labelled as planned.
 
+## 2026-12-15 — R11 database write guard hardening (migration R12)
+
+[Record](../changes/2026-12-15-r11-database-write-guard-hardening.md#5-tests-and-checks-actual-runs-2026-12-15-disposable-postgis-postgispostgis18-36-only). Branch `fix/r11-database-write-guard`; disposable PostGIS on 127.0.0.1:55504–55506, removed afterwards.
+
+| Check | Result |
+|---|---|
+| `dotnet build tests/Integration`; Release build of `shahm` | 0 warnings, 0 errors |
+| `dotnet test tests/Integration` (owner / restricted runtime login) | **494 / 494 passed** each; 4,006 requests as the runtime login, 0 other, 4 unreadable |
+| Guard tests: direct SQL (runtime + owner), parity (300+ cases), model columns | pass; two mutations (SQL and C#) each fail the tests, files restored |
+| Migration: reviewed SQL = generated; all reviewed SQL twice on a fresh database; R12 Down/Up | equal; 0 failures; pass |
+| Release gate, proxy/copy, backup/restore scripts | PASS, PASS, ALL CASES OK |
+| Deploy policy script | PASS with the committed `debug-web.sh` (the uncommitted local launcher edit fails 2 checks; not in this change) |
+
 ## 2026-12-15 — Local-only safety, order write guard and pickup source fix
 
 [Record](../changes/2026-12-15-local-safety-order-write-guard-and-pickup-source-fix.md#11-checks-run). Local, uncommitted. Disposable PostGIS on 127.0.0.1:55501 and :55502.

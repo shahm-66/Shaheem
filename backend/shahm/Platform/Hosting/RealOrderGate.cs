@@ -239,10 +239,18 @@ public static class RealOrderGateConventions
 }
 
 /// <summary>
-/// What counts as creating or advancing order work (D-A129). One rule set, used by the EF backstop below and mirrored by
-/// the database trigger of migration <c>OrderWriteGuardR11</c> (a test runs both over the same transitions). Allowed
-/// without the gate: cancellation (order <c>cancelled</c>, offer <c>withdrawn</c>, assignment ended), expiry (offer
-/// <c>expired</c>, order back to <c>pending_dispatch</c> from an offer, or <c>dispatch_expired</c>) and their events.
+/// What counts as creating or advancing order work (D-A129, hardened in R12). One rule set, used by the EF backstop below and
+/// mirrored by the database trigger function of migration <c>OrderWriteGuardHardeningR12</c> (a test runs both over the same
+/// changes). Outside a synthetic database only de-escalation is allowed, and only these columns may change; every other
+/// column (identity, ownership, snapshots, customer data, timestamps) is immutable:
+/// <list type="bullet">
+/// <item>Order: <c>status</c> with <c>updated_at</c>, plus <c>cancelled_at</c> when cancelling. Cancel from
+/// <see cref="OrderStatuses.MerchantCancellable"/> before the first arrival (D-A91); back to <c>pending_dispatch</c> from an
+/// offer (expiry); <c>dispatch_expired</c> from any status (current behaviour kept: no approved source states).</item>
+/// <item>Offer: <c>open → expired</c> setting <c>responded_at</c>, or <c>open → withdrawn</c> setting <c>withdrawn_at</c>.</item>
+/// <item>Assignment: <c>ended_at</c> from null to a time, once.</item>
+/// <item>Event: inserting a cancellation or expiry event; the history is append-only (no update or delete).</item>
+/// </list>
 /// </summary>
 public static class OrderWriteRules
 {
@@ -253,38 +261,86 @@ public static class OrderWriteRules
     public static readonly IReadOnlyList<string> AdvancingEvents =
         [OrderEventTypes.OfferedPrivately, OrderEventTypes.OfferAccepted, OrderEventTypes.PickupArrived];
 
-    /// <summary>An order status change that de-escalates (cancel, expire) rather than advances.</summary>
-    public static bool OrderStatusChangeAllowed(string from, string to) =>
-        to is OrderStatuses.Cancelled or OrderStatuses.DispatchExpired
-        || (to == OrderStatuses.PendingDispatch && from is OrderStatuses.OfferedPrivately or OrderStatuses.AwaitingCaptain);
+    /// <summary>The <c>orders.orders</c> columns a de-escalation may change.</summary>
+    public static readonly IReadOnlyList<string> OrderMutableColumns = ["status", "cancelled_at", "updated_at"];
 
-    /// <summary>An offer status change that closes the offer (expiry, withdrawal) rather than accepts it.</summary>
-    public static bool OfferStatusChangeAllowed(string to) => to is OfferStatuses.Expired or OfferStatuses.Withdrawn;
+    /// <summary>The <c>dispatch.order_offers</c> columns a de-escalation may change.</summary>
+    public static readonly IReadOnlyList<string> OfferMutableColumns = ["status", "responded_at", "withdrawn_at"];
 
-    /// <summary>True when the tracked change creates or advances order work.</summary>
+    /// <summary>The <c>orders.order_assignments</c> column ending an assignment may change.</summary>
+    public static readonly IReadOnlyList<string> AssignmentMutableColumns = ["ended_at"];
+
+    /// <summary>
+    /// An order status change that de-escalates: cancelling before the first arrival from a cancellable status (D-A91),
+    /// expiry back to <c>pending_dispatch</c>, or <c>dispatch_expired</c>.
+    /// </summary>
+    public static bool OrderStatusChangeAllowed(string from, string to, bool arrived) => to switch
+    {
+        OrderStatuses.Cancelled => OrderStatuses.MerchantCancellable.Contains(from) && !arrived,
+        OrderStatuses.PendingDispatch => from is OrderStatuses.OfferedPrivately or OrderStatuses.AwaitingCaptain,
+        // No approved rule names the statuses dispatch_expired may follow; the R11 behaviour (any) is kept (open question).
+        OrderStatuses.DispatchExpired => true,
+        _ => false,
+    };
+
+    /// <summary>
+    /// An update of one order row: <paramref name="changed"/> are the columns whose value differs; the other arguments are
+    /// the stored (old) and new status and the stored arrival and cancellation times.
+    /// </summary>
+    public static bool OrderUpdateAllowed(IReadOnlyCollection<string> changed, string from, string to, bool arrived, bool wasCancelledAt) =>
+        changed.Count == 0
+        || (changed.All(OrderMutableColumns.Contains) && changed.Contains("status")
+            && (!changed.Contains("cancelled_at") || (to == OrderStatuses.Cancelled && !wasCancelledAt))
+            && OrderStatusChangeAllowed(from, to, arrived));
+
+    /// <summary>
+    /// An update of one offer row: only an open offer closes, by expiry (setting <c>responded_at</c>) or withdrawal
+    /// (setting <c>withdrawn_at</c>); an accepted, expired or withdrawn offer never changes.
+    /// </summary>
+    public static bool OfferUpdateAllowed(IReadOnlyCollection<string> changed, string from, string to, bool wasResponded, bool wasWithdrawn) =>
+        changed.Count == 0
+        || (changed.All(OfferMutableColumns.Contains) && changed.Contains("status") && from == OfferStatuses.Open
+            && to switch
+            {
+                OfferStatuses.Expired => changed.Contains("responded_at") && !changed.Contains("withdrawn_at") && !wasResponded,
+                OfferStatuses.Withdrawn => changed.Contains("withdrawn_at") && !changed.Contains("responded_at") && !wasWithdrawn,
+                _ => false,
+            });
+
+    /// <summary>An update of one assignment row: only ending an active assignment, once.</summary>
+    public static bool AssignmentUpdateAllowed(IReadOnlyCollection<string> changed, bool wasEnded) =>
+        changed.Count == 0 || (changed.Count == 1 && changed.Contains("ended_at") && !wasEnded);
+
+    /// <summary>True when the tracked change creates or advances order work, or rewrites what must not change.</summary>
     public static bool Advances(EntityEntry entry) => entry.State switch
     {
         EntityState.Added => entry.Entity is Order or OrderOffer or OrderAssignment
             || (entry.Entity is OrderEvent e && AdvancingEvents.Contains(e.EventType)),
         EntityState.Modified => entry.Entity switch
         {
-            Order => (Changed(entry, nameof(Order.Status)) is { } status && !OrderStatusChangeAllowed(status.From, status.To))
-                || (entry.Property(nameof(Order.PickupArrivedAt)).IsModified && entry.Property(nameof(Order.PickupArrivedAt)).CurrentValue is not null),
-            OrderOffer => Changed(entry, nameof(OrderOffer.Status)) is { } offer && !OfferStatusChangeAllowed(offer.To),
-            // An assignment may only be ended; any other change (reopening, another order or Captain) advances work.
-            OrderAssignment => entry.Properties.Any(p => p.IsModified && p.Metadata.Name != nameof(OrderAssignment.EndedAt))
-                || (entry.Property(nameof(OrderAssignment.EndedAt)).IsModified && entry.Property(nameof(OrderAssignment.EndedAt)).CurrentValue is null),
+            Order => !OrderUpdateAllowed(ChangedColumns(entry),
+                Original<string>(entry, nameof(Order.Status)), Current<string>(entry, nameof(Order.Status)),
+                Original<DateTimeOffset?>(entry, nameof(Order.PickupArrivedAt)) is not null,
+                Original<DateTimeOffset?>(entry, nameof(Order.CancelledAt)) is not null),
+            OrderOffer => !OfferUpdateAllowed(ChangedColumns(entry),
+                Original<string>(entry, nameof(OrderOffer.Status)), Current<string>(entry, nameof(OrderOffer.Status)),
+                Original<DateTimeOffset?>(entry, nameof(OrderOffer.RespondedAt)) is not null,
+                Original<DateTimeOffset?>(entry, nameof(OrderOffer.WithdrawnAt)) is not null),
+            OrderAssignment => !AssignmentUpdateAllowed(ChangedColumns(entry),
+                Original<DateTimeOffset?>(entry, nameof(OrderAssignment.EndedAt)) is not null),
             OrderEvent => true, // the history is append-only
             _ => false,
         },
+        EntityState.Deleted => entry.Entity is OrderEvent, // the history is append-only
         _ => false,
     };
 
-    private static (string From, string To)? Changed(EntityEntry entry, string property)
-    {
-        var p = entry.Property(property);
-        return p.IsModified && !Equals(p.OriginalValue, p.CurrentValue) ? ((string)p.OriginalValue!, (string)p.CurrentValue!) : null;
-    }
+    /// <summary>The column names of the properties whose value differs from the loaded one.</summary>
+    private static List<string> ChangedColumns(EntityEntry entry) =>
+        [.. entry.Properties.Where(p => p.IsModified && !Equals(p.OriginalValue, p.CurrentValue)).Select(p => p.Metadata.GetColumnName())];
+
+    private static T Original<T>(EntityEntry entry, string property) => (T)entry.Property(property).OriginalValue!;
+    private static T Current<T>(EntityEntry entry, string property) => (T)entry.Property(property).CurrentValue!;
 }
 
 /// <summary>
@@ -292,7 +348,7 @@ public static class OrderWriteRules
 /// work (<see cref="OrderWriteRules.Advances"/>: added orders, offers, assignments, progress events, and modifications that
 /// accept, arrive or reopen) is refused before any SQL is sent, with or without a request. Cancelling, expiry and every
 /// non-order write stay allowed. This interceptor sees EF saves only: bulk updates (<c>ExecuteUpdate</c>/<c>ExecuteDelete</c>)
-/// and raw SQL bypass it, so the database trigger of <c>OrderWriteGuardR11</c> refuses the same writes on any database that is
+/// and raw SQL bypass it, so the database trigger (migrations <c>OrderWriteGuardR11</c> and <c>OrderWriteGuardHardeningR12</c>) refuses the same writes on any database that is
 /// not marked synthetic, and an architecture test forbids bulk or raw writes to the order tables in the API's code.
 /// </summary>
 internal sealed class RealOrderWriteGuard(RealOrderGate gate, IHttpContextAccessor http) : SaveChangesInterceptor

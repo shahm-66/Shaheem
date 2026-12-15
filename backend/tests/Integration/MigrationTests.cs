@@ -8,7 +8,7 @@ using Shahm.Platform.Persistence;
 namespace Shahm.IntegrationTests;
 
 /// <summary>
-/// Migration safety for R2 to R10: upgrades from R1, R2, R3, R4, R5, R6, C1, C2, R7, R8 and R9 databases with existing rows, the
+/// Migration safety for R2 to R12: upgrades from R1, R2, R3, R4, R5, R6, C1, C2, R7, R8 and R9 databases with existing rows, the
 /// reviewed idempotent SQL files matching the migrations, and the named constraints.
 /// </summary>
 public sealed class MigrationTests : IAsyncLifetime
@@ -26,6 +26,7 @@ public sealed class MigrationTests : IAsyncLifetime
     private const string R9 = "20261214145315_GovernorateCatalogueR9";
     private const string R10 = "20261215123811_PickupSourceR10";
     private const string R11 = "20261215144258_OrderWriteGuardR11";
+    private const string R12 = "20261215163429_OrderWriteGuardHardeningR12";
 
     // The database is created but not migrated by the factory: each test drives the migrator itself.
     private readonly ShahmApiFactory _factory = new();
@@ -143,6 +144,8 @@ public sealed class MigrationTests : IAsyncLifetime
         Assert.Equal(Normalize(r10), Normalize(ReadSql("PickupSourceR10.idempotent.sql")));
         var r11 = migrator.GenerateScript(R10, R11, MigrationsSqlGenerationOptions.Idempotent);
         Assert.Equal(Normalize(r11), Normalize(ReadSql("OrderWriteGuardR11.idempotent.sql")));
+        var r12 = migrator.GenerateScript(R11, R12, MigrationsSqlGenerationOptions.Idempotent);
+        Assert.Equal(Normalize(r12), Normalize(ReadSql("OrderWriteGuardHardeningR12.idempotent.sql")));
         // The committed R1 file carries one extra trailing newline from its original save; content is otherwise identical.
         Assert.Equal(Normalize(r1), Normalize(ReadSql("AuthIdentityR1.idempotent.sql")));
         Assert.Equal(Normalize(r2), Normalize(ReadSql("CatalogueMerchantsPricingR2.idempotent.sql")));
@@ -188,7 +191,7 @@ public sealed class MigrationTests : IAsyncLifetime
         await migrator.MigrateAsync();
 
         await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
-        Assert.Equal([R1, R2, R3, R4, R5, R6, C1, C2, R7, R8, R9, R10, R11], await db.Database.GetAppliedMigrationsAsync());
+        Assert.Equal([R1, R2, R3, R4, R5, R6, C1, C2, R7, R8, R9, R10, R11, R12], await db.Database.GetAppliedMigrationsAsync());
         Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM accounts.captain_registration_requests").SingleAsync());
         Assert.Equal(1500L, await db.Database.SqlQuery<long>($"SELECT balance_fils AS \"Value\" FROM finance.wallets WHERE captain_user_id = {captain}").SingleAsync());
 
@@ -724,7 +727,7 @@ public sealed class MigrationTests : IAsyncLifetime
         var db = scope.ServiceProvider.GetRequiredService<ShahmDbContext>();
         await db.GetService<IMigrator>().MigrateAsync();
         await _factory.ReapplyRuntimeGrantsAsync(); // runtime-role mode: grants for the objects this migration recreated
-        Assert.Equal([R9, R10, R11], (await db.Database.GetAppliedMigrationsAsync()).TakeLast(3)); // R10 and R11 follow R9
+        Assert.Equal([R9, R10, R11, R12], (await db.Database.GetAppliedMigrationsAsync()).TakeLast(4)); // R10 to R12 follow R9
 
         var rows = await GovernoratesAsync(db);
         Assert.Equal(SeededNames, rows.Select(r => r.Name));

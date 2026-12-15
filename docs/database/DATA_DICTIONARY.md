@@ -1234,6 +1234,24 @@ Read from the SQL generated for each migration and checked against the catalogue
   - `ck_orders_arrival_after_created` and `ck_orders_cancelled_after_created`.
 - R7 adds the six columns in the planned table below, exactly as planned. `ck_orders_admin_external_shape` counts characters with `char_length` (code points), and the server counts the same way.
 
+## Implemented R11 and R12 (`OrderWriteGuardR11`, `OrderWriteGuardHardeningR12`) — 2026-12-15, local/test
+
+**No table or column changes.** Two functions in `system` (`shahm_database_is_synthetic()`,
+`shahm_refuse_order_work_unless_synthetic()`) and four triggers. Meaning for the existing columns on a database not marked
+synthetic (since R12):
+
+| Columns | Writable without the synthetic marker |
+|---|---|
+| `orders.orders.status`, `updated_at`, `cancelled_at` | only by a cancellation (before `pickup_arrived_at`, from a cancellable status; `cancelled_at` set once) or an expiry |
+| every other `orders.orders` column, including `pickup_arrived_at` | never changed |
+| `dispatch.order_offers.status`, `responded_at`, `withdrawn_at` | only `open → expired` (with `responded_at`) or `open → withdrawn` (with `withdrawn_at`) |
+| every other `dispatch.order_offers` column | never changed |
+| `orders.order_assignments.ended_at` | null → time, once |
+| every other `orders.order_assignments` column | never changed |
+| `orders.order_events` (all columns) | append-only: no update, no delete; progress event types need the marker |
+
+Rules and tests: [constraints](RELATIONSHIPS_AND_CONSTRAINTS.md#implemented-r12-orderwriteguardhardeningr12-2026-12-15-localtest). [Task record](../changes/2026-12-15-r11-database-write-guard-hardening.md).
+
 ## Implemented R10 (`PickupSourceR10`) — 2026-12-15, local/test
 
 | Column | Type | Null | Keys / constraints | Meaning |

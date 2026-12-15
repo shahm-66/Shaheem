@@ -121,6 +121,8 @@ The sections below were first written on 2026-12-05 at `488c579` and extended si
 
 ## Operations (2026-12-15, local, uncommitted)
 
+**R11 write guard hardening ([record](../changes/2026-12-15-r11-database-write-guard-hardening.md), migration R12):** on an unmarked database the trigger and `OrderWriteRules` allow only the de-escalation columns (order `status`/`updated_at`/`cancelled_at`, offer `status`/`responded_at`/`withdrawn_at`, assignment `ended_at` once); snapshots, ownership and arrival are immutable; cancellation follows D-A91; event history refuses update and delete. No table or column change. Backend 494/494 normal and restricted.
+
 **Local safety and order write guard ([record](../changes/2026-12-15-local-safety-order-write-guard-and-pickup-source-fix.md), D-A129):** listener-aware local development mode; R11 database triggers refuse order work on unmarked databases; EF backstop covers modifications; readiness reports object privileges beyond the grants file; pickup edits may omit `source` only for the unchanged point.
 
 **Deployment threat model and pickup provenance ([record](../changes/2026-12-15-deployment-threat-model-and-pickup-provenance.md), D-A128):** `LocalDevelopment` mode (Debug + `Development`/`Testing` + explicit opt-in) replaces every environment-name relaxation (Swagger/OpenAPI, team gate, `local-test` profile, over-privileged login); `HostedConfigurationGuard` refuses unsafe hosted configurations at startup; HSTS always on; the synthetic marker is bound to the cluster (v2) and a non-loopback listener refuses orders; migration R10 adds `accounts.merchant_pickup_locations.source` with the Google sources refused. Backend 466 passed in both modes; CI executed locally only.

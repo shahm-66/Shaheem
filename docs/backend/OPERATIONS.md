@@ -68,6 +68,11 @@ events, re-targeted assignments) on any database not marked synthetic in its own
 login cannot). The API answers that refusal (`SH065`) as `403 orders_not_enabled`. Cancelling and expiry stay allowed. The
 EF backstop now also refuses modifications that advance orders, and a source scan forbids bulk or raw writes to the order
 tables in the API. The database only knows the marker layer; on a marked local database the API's other layers apply.
+**R12 hardening ([record](../changes/2026-12-15-r11-database-write-guard-hardening.md)):** an UPDATE may change only the de-escalation columns (order `status`, `updated_at`, `cancelled_at`;
+offer `status`, `responded_at`, `withdrawn_at`; assignment `ended_at` from null, once); the trigger compares the whole row, so
+snapshots, ownership, customer data and arrival are immutable. Cancellation needs a cancellable status and no arrival
+(D-A91); offers close only from `open`; order history refuses UPDATE and DELETE for every login. R12 is additive (R11 is
+already on the Debug database); apply it like any reviewed migration.
 
 **Local development mode (D-A128, D-A129)** = Debug build + `Development`/`Testing` + `LocalDevelopment:Enabled=true` +
 **loopback-only listeners configured explicitly** (`ASPNETCORE_URLS` or `Kestrel:Endpoints`; `HTTP_PORTS`, all-interface or

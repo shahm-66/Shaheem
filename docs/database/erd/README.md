@@ -1,6 +1,6 @@
 # Editable ERD (owner-designated location)
 
-The current physical diagram is **R10** ([`SHAHM_DATABASE_IMPLEMENTED_2026-12-15_R10-pickup-source.drawio`](SHAHM_DATABASE_IMPLEMENTED_2026-12-15_R10-pickup-source.drawio)). It covers all twelve migrations, R1–R10 with C1 and C2. Use **Implemented constraints · index** to review the exact CHECK and UNIQUE definitions by schema. The [backend diagram bundle](../../backend/diagrams/README.md) opens at **00 START** and includes the same R8 catalog, the current module views and the reconciliation against R4.1. The R3 package is preserved as a historical owner handoff.
+The current physical diagram is **R10** ([`SHAHM_DATABASE_IMPLEMENTED_2026-12-15_R10-pickup-source.drawio`](SHAHM_DATABASE_IMPLEMENTED_2026-12-15_R10-pickup-source.drawio)). It covers all twelve migrations, R1–R10 with C1 and C2; R11 and R12 add only trigger functions and triggers (no table, column or constraint), so it stays current. Use **Implemented constraints · index** to review the exact CHECK and UNIQUE definitions by schema. The [backend diagram bundle](../../backend/diagrams/README.md) opens at **00 START** and includes the same R8 catalog, the current module views and the reconciliation against R4.1. The R3 package is preserved as a historical owner handoff.
 
 | File | What it is |
 |---|---|

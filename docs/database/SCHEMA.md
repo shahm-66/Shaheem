@@ -82,6 +82,14 @@ These three migrations were applied only to disposable local databases. A databa
 
 ERD generated from the R7 catalog: [`erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-11_R7-dispatch-external.drawio`](erd/SHAHM_DATABASE_IMPLEMENTED_2026-12-11_R7-dispatch-external.drawio).
 
+## Implemented subset — migration `OrderWriteGuardHardeningR12` (2026-12-15, local/test)
+
+`20261215163429_OrderWriteGuardHardeningR12` adds **no table or column** (32 tables, 239 columns; the R10 ERD stays current).
+It replaces `system.shahm_refuse_order_work_unless_synthetic()` and re-creates `trg_order_events_real_order_guard` for
+INSERT, UPDATE and DELETE. On an unmarked database an UPDATE may change only the de-escalation columns; every other column is
+immutable (see [constraints](RELATIONSHIPS_AND_CONSTRAINTS.md#implemented-r12-orderwriteguardhardeningr12-2026-12-15-localtest)).
+Reviewed SQL: `backend/shahm/Platform/Persistence/Migrations/sql/OrderWriteGuardHardeningR12.idempotent.sql`. [Task record](../changes/2026-12-15-r11-database-write-guard-hardening.md).
+
 ## Implemented subset — migration `OrderWriteGuardR11` (2026-12-15, local/test)
 
 `20261215144258_OrderWriteGuardR11` (D-A129) adds no table or column: two functions in schema `system`

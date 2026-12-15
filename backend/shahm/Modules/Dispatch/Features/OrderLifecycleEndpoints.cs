@@ -27,11 +27,7 @@ public static class OrderLifecycleEndpoints
     public const string CancelCommand = "merchant.order.cancel";
 
     /// <summary>Statuses the Merchant can cancel from, while the Captain has not arrived (D-A91).</summary>
-    public static readonly IReadOnlyList<string> CancellableStatuses =
-    [
-        OrderStatuses.PendingDispatch, OrderStatuses.AwaitingCaptain, OrderStatuses.OfferedPrivately,
-        OrderStatuses.Accepted, OrderStatuses.HeadingToPickup, OrderStatuses.DispatchExpired,
-    ];
+    public static readonly IReadOnlyList<string> CancellableStatuses = OrderStatuses.MerchantCancellable;
 
     /// <summary>Statuses in which the assigned Captain records the first arrival.</summary>
     public static readonly IReadOnlyList<string> ArrivalStatuses = [OrderStatuses.Accepted, OrderStatuses.HeadingToPickup];

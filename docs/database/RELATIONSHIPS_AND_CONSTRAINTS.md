@@ -206,7 +206,25 @@ Transactions:
 
 R7 checks: `ck_orders_origin`, `ck_orders_admin_external_shape`, `ck_orders_destination_address_not_blank`, `ck_orders_destination_building_not_blank`. C2 checks: `ck_orders_cancelled_at`, `ck_orders_cancel_before_arrival`, `ck_orders_arrival_after_created`, `ck_orders_cancelled_after_created`. [Dictionary](DATA_DICTIONARY.md#implemented-c1c2r7-dispatchprivateofferc1-orderarrivalcancellationc2-ordersadminexternalr7--2026-12-11-localtest).
 
+## Implemented R12 (`OrderWriteGuardHardeningR12`, 2026-12-15, local/test)
+
+R12 replaces the R11 trigger function (same triggers; the events trigger now also fires on UPDATE and DELETE). On a database
+not marked synthetic, the trigger compares the whole row (`to_jsonb(NEW)` against `to_jsonb(OLD)`) and refuses with `SH065`:
+
+| Trigger | Table | Allowed on an unmarked database | Refused |
+|---|---|---|---|
+| `trg_orders_real_order_guard` | `orders.orders` | changing only `status`, `updated_at`, `cancelled_at`: to `cancelled` from `pending_dispatch`, `awaiting_captain`, `offered_privately`, `accepted`, `heading_to_pickup`, `dispatch_expired` with no `pickup_arrived_at` (D-A91); to `pending_dispatch` from `offered_privately`/`awaiting_captain`; to `dispatch_expired` from any status (R11 rule kept; source states not approved) | insert; any other column (ownership, area, fee, customer data, snapshots, number, `created_at`, `pickup_arrived_at` set or cleared); `updated_at`/`cancelled_at` without an allowed status change |
+| `trg_order_offers_real_order_guard` | `dispatch.order_offers` | `open → expired` setting `responded_at`; `open → withdrawn` setting `withdrawn_at` | insert; any other column or transition, including changes to an accepted, expired or withdrawn offer |
+| `trg_order_assignments_real_order_guard` | `orders.order_assignments` | `ended_at` from null to a time | insert; reopening, re-ending, any other column |
+| `trg_order_events_real_order_guard` | `orders.order_events` | inserting `offer_expired`, `order_cancelled` | inserting `offered_privately`, `offer_accepted`, `pickup_arrived`; UPDATE; DELETE |
+
+`OrderWriteRules` in the API holds the same rules (`OrderWriteDatabaseGuardTests` runs both). DELETE of orders, offers and
+assignments is not guarded by the trigger (the runtime login has no DELETE grant). [Task record](../changes/2026-12-15-r11-database-write-guard-hardening.md).
+
 ## Implemented R11 (`OrderWriteGuardR11`, 2026-12-15, local/test)
+
+R11's rules below are superseded by R12 above.
+
 
 Database-side part of the real-order restriction (D-P65 open; D-A129). Triggers, not constraints: they fire for every login,
 including the owner, and only a table owner or superuser can disable them (the runtime login cannot).

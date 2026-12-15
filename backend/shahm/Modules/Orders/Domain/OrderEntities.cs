@@ -229,6 +229,13 @@ public static class OrderStatuses
 
     /// <summary>Terminal statuses: an assignment on such an order is not an active delivery.</summary>
     public static readonly IReadOnlyList<string> Terminal = [Delivered, Cancelled];
+
+    /// <summary>
+    /// Statuses the Merchant can cancel from, while the Captain has not arrived (D-A91). The cancel route and the database
+    /// write guard (<c>OrderWriteRules</c>, migration R12) both read this list.
+    /// </summary>
+    public static readonly IReadOnlyList<string> MerchantCancellable =
+        [PendingDispatch, AwaitingCaptain, OfferedPrivately, Accepted, HeadingToPickup, DispatchExpired];
 }
 
 /// <summary>
