@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-15 — Order creation in one Orders service (P-2, step 1)
+
+- Merchant order creation moved from the endpoint into the internal `OrderCreation` service, so a later external-order route and the commission snapshot share one path. Same checks in the same order, same transaction, Idempotency-Key and audit entry. No API, schema or behaviour change. Unit tests: 47 passed. Integration tests on `postgis/postgis:18-3.6`: 217 passed. [Plan](../backend/proposals/2026-12-15-commission-snapshot-implementation-ar.md).
+
 ## 2026-12-15 — Finance handoff
 
 - Strengthened the local module-boundary tests and closed the direct Orders and Pricing dependencies covered by them. [Finance handoff](2026-12-15-finance-handoff.md).

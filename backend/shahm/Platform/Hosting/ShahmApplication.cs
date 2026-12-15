@@ -98,6 +98,7 @@ public static class ShahmApplication
         services.AddScoped<ICaptainActiveDeliveryReader, AssignmentActiveDeliveryReader>();
         services.AddScoped<IMerchantOrderReader, MerchantOrderReader>();
         services.AddScoped<IOrderLabelReader, OrderLabelReader>();
+        services.AddScoped<OrderCreation>();
         services.AddOptions<OrderOptions>().Bind(configuration.GetSection(OrderOptions.Section)).ValidateOnStart();
         services.AddSingleton<IValidateOptions<OrderOptions>, OrderOptionsValidator>();
         services.AddScoped<AuditWriter>();

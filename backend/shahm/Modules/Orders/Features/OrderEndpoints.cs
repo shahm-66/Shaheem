@@ -4,7 +4,6 @@ using Shahm.Modules.Accounts.Contracts;
 using Shahm.Modules.Identity.Security;
 using Shahm.Modules.Orders.Domain;
 using Shahm.Modules.Pricing.Contracts;
-using Shahm.Platform.Audit;
 using Shahm.Platform.Hosting;
 using Shahm.Platform.Idempotency;
 using Shahm.Platform.Persistence;
@@ -89,7 +88,7 @@ public static class MerchantOrderEndpoints
         var actor = http.Current();
         if (await branches.FindIdByUserAsync(actor.UserId, ct) is not { } merchantId || await ordering.EvaluateAsync(merchantId, ct) is not { } state)
             return ApiProblems.Result(ApiProblems.NotFound, http);
-        if (Unavailable(state, areaId, out var destination) is { } failure) return ApiProblems.Result(failure.Kind, http, failure.Errors);
+        if (OrderingChecks.Unavailable(state, areaId, out var destination) is { } failure) return ApiProblems.Result(failure.Kind, http, failure.Errors);
 
         var now = clock.GetUtcNow();
         var quote = new DeliveryQuote
@@ -102,8 +101,8 @@ public static class MerchantOrderEndpoints
         return TypedResults.Json(new DeliveryQuoteDto(quote.Id, areaId, destination.Label, quote.DeliveryFeeFils, quote.ExpiresAt), statusCode: StatusCodes.Status201Created);
     }
 
-    private static async Task<IResult> CreateAsync(CreateOrderRequest? body, HttpContext http, IdempotentCommandRunner runner, ShahmDbContext db,
-        IMerchantBranches branches, IMerchantOrdering ordering, AuditWriter audit, TimeProvider clock, CancellationToken ct)
+    private static async Task<IResult> CreateAsync(CreateOrderRequest? body, HttpContext http, IdempotentCommandRunner runner,
+        IMerchantBranches branches, OrderCreation creation)
     {
         if (body is null) return ApiProblems.Result(ApiProblems.InvalidRequest, http);
         var errors = new Dictionary<string, string[]>();
@@ -126,39 +125,10 @@ public static class MerchantOrderEndpoints
         {
             if (await branches.FindIdByUserAsync(actor.UserId, ct2) is not { } merchantId) return new ApiFailure(ApiProblems.NotFound);
 
-            // Lock the quote so two submissions with different keys cannot both use it.
-            var quote = await db.Set<DeliveryQuote>()
-                .FromSql($"SELECT * FROM orders.delivery_quotes WHERE id = {qid} AND merchant_id = {merchantId} FOR UPDATE")
-                .AsNoTracking().SingleOrDefaultAsync(ct2);
-            // Another branch's quote answers like an unknown one, so it reveals nothing.
-            if (quote is null) return ApiFailure.Field(ApiProblems.ValidationFailed, "quoteId", "quote_invalid");
-            if (quote.DestinationAreaId != aid) return ApiFailure.Field(ApiProblems.ValidationFailed, "destinationAreaId", "quote_destination_mismatch");
-            if (await db.Set<Order>().AnyAsync(o => o.QuoteId == qid, ct2)) return new ApiFailure(ApiProblems.QuoteAlreadyUsed);
-            var now = clock.GetUtcNow();
-            if (now >= quote.ExpiresAt) return new ApiFailure(ApiProblems.QuoteExpired);
-
-            // Current eligibility is still required; only the fee is honored from the quote.
-            if (await ordering.EvaluateAsync(merchantId, ct2) is not { } state) return new ApiFailure(ApiProblems.NotFound);
-            if (Unavailable(state, aid, out var destination) is { } failure) return failure;
-
-            var order = new Order
-            {
-                Id = Guid.NewGuid(), MerchantId = merchantId, CreatedByUserId = actor.UserId, PickupLocationId = state.Branch.Pickup!.Id,
-                DestinationAreaId = aid, QuoteId = qid, OrderKind = OrderKinds.Instant, Status = OrderStatuses.PendingDispatch,
-                MerchantNameSnapshot = state.Branch.StoreName, PickupPointSnapshot = state.Branch.Pickup.Point, DestinationLabelSnapshot = destination!.Label,
-                CustomerName = customerName, CustomerPhone = phone, DeliveryNotes = notes,
-                DeliveryFeeFils = quote.DeliveryFeeFils, GoodsAmountFils = goods, CreatedAt = now, UpdatedAt = now,
-            };
-            db.Add(order);
-            await db.SaveChangesAsync(ct2);
-            audit.Add(AuditTypes.OrderCreated, AuditTypes.Success, actor: actor.UserId, session: actor.SessionId,
-                resourceType: "order", resourceId: order.Id.ToString("D"),
-                changes: new
-                {
-                    orderNumber = OrderReferences.Format(order.OrderNumber), quoteId = qid, deliveryFeeFils = order.DeliveryFeeFils,
-                    currentPriceFils = destination.DeliveryFeeFils, goodsAmountEntered = goods is not null,
-                });
-            await db.SaveChangesAsync(ct2);
+            var created = await creation.CreateAsync(
+                new NewOrder(merchantId, actor.UserId, actor.SessionId, qid, aid, customerName, phone, notes, goods), ct2);
+            if (created.Failure is { } failure) return failure;
+            var order = created.Order!;
             return new CommandSuccess(StatusCodes.Status201Created, ToMerchantDto(order), $"/api/v1/merchant/orders/{order.Id:D}");
         });
     }
@@ -180,15 +150,6 @@ public static class MerchantOrderEndpoints
         var order = await OrderLookup.ByReference(db.Set<Order>().AsNoTracking(), id, number)
             .Where(o => o.MerchantId == merchantId).SingleOrDefaultAsync(ct);
         return order is null ? ApiProblems.Result(ApiProblems.NotFound, http) : TypedResults.Ok(ToMerchantDto(order));
-    }
-
-    /// <summary>A blocker failure, or null with the orderable destination for <paramref name="areaId"/>.</summary>
-    private static ApiFailure? Unavailable(OrderingState state, Guid areaId, out OrderableDestination? destination)
-    {
-        destination = null;
-        if (!state.Available) return new ApiFailure(ApiProblems.OrderingUnavailable, new Dictionary<string, string[]> { ["ordering"] = [.. state.Blockers] });
-        destination = state.Destinations.FirstOrDefault(d => d.AreaId == areaId);
-        return destination is null ? ApiFailure.Field(ApiProblems.OrderingUnavailable, "destinationAreaId", "destination_not_orderable") : null;
     }
 
     private static MerchantOrderDto ToMerchantDto(Order o) => new(
