@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-16 — Owner Finance wallet decisions recorded (documentation only)
+
+- Register §1.21 gains a dated addition (no new IDs): a legacy wallet opening balance is one immutable `opening_balance` ledger entry per wallet (balance minus existing entries, system-generated, excluded from revenue and earnings), and a commission debit may be reversed in full only by a `commission_reversal` entry (authorized Admin, reason, audit, idempotency; order status unchanged). Open questions updated (opening balance resolved; refunds and D-P48 narrowed to eligibility). Stale snapshot status text corrected. Committed together with the 2026-12-15 reconciliation, documentation only, not pushed. No code, schema, migration or test change. [Task record](2026-12-16-finance-wallet-decisions.md).
+
+## 2026-12-15 — Finance decision registry reconciliation (documentation only)
+
+- The owner's 2026-12-15 Finance decisions are recorded in register §1.21 as dated amendments of D-A117 and the D-A116 units, with no new IDs (another branch uses D-A118 and later). Superseded and proposed wording kept and marked. Open questions updated; the half-fils tie-break and the Decimal API form are resolved. No code, schema, migration, test, configuration, API, Web or Flutter change; no database accessed. [Task record](2026-12-15-finance-decision-reconciliation.md).
+
 ## 2026-12-15 — Commission snapshot at order creation (D-A116, steps 2–4)
 
 - New Merchant orders store the commission rate, amount and rate version from Finance in the creation transaction. Existing orders keep NULL, with no backfill. New migration `OrdersCommissionSnapshotR9`. No API change. D-A117 is not implemented. Unit 59/59, integration 228/228 on `postgis/postgis:18-3.6`. Local, for owner review. [Task record](2026-12-15-commission-snapshot-steps-2-4.md).

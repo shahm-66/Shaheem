@@ -1,5 +1,9 @@
 # SHAHM Flutter — Project Status
 
+**2026-12-16 — Wallet opening balance and commission reversal recorded (documentation only).** Register §1.21 addition: one immutable `opening_balance` ledger entry per legacy wallet, and a full-only `commission_reversal` entry by an authorized Admin. Neither is implemented; no Flutter change (the Captain wallet still lists commission debits only). [Task](../../../docs/changes/2026-12-16-finance-wallet-decisions.md).
+
+**2026-12-15 — Finance decisions recorded (documentation only).** The owner's Finance decisions are recorded in the register (§1.21, amendments of D-A117 and the D-A116 units): money precision per field, rate as a percentage, rounding halves away from zero, decimal-string API with strict input validation and a gradual transition, and Finance feature slices. None is implemented; the Captain app still reads integer fils, and no Flutter change is needed until the API transition starts. [Task](../../../docs/changes/2026-12-15-finance-decision-reconciliation.md).
+
 **2026-12-12 — Captain wallet states.** A missing wallet, an ended session and a refused account each have their own message, and the Wallet tab supports pull-to-refresh. [Task](../../../docs/changes/2026-12-12-captain-wallet-audit.md).
 
 **2026-12-12 — Captain wallet API.** Configured builds read the signed balance and seven-day commission history through the shared Captain session. Commission debit magnitudes are displayed exactly across the ledger's integer range. Builds without an API origin use the placeholder. Lifetime delivery statistics remain pending. [Backend contract](../../../docs/backend/API_CONTRACTS.md#captain-wallet-read-d-a76-d-a84).

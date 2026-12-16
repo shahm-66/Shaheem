@@ -27,7 +27,7 @@ Flutter unless `PROJECT_STATUS.md` says so.
 | Purpose | B2B delivery operations: merchants request delivery captains; an Admin runs dispatch, merchants, captains and wallets |
 | UI language and direction | Arabic, RTL |
 | Default geography | Amman, Jordan |
-| Currency | Jordanian Dinar (JOD, د.أ); 1 JOD = 1,000 fils. Approved storage: exact Decimal dinars (D-A117). The current code still stores integer fils |
+| Currency | Jordanian Dinar (JOD, د.أ); 1 JOD = 1,000 fils. Approved storage: exact Decimal dinars (D-A117). JOD only; whether the currency is stored per record is open (2026-12-15, register §1.21). The current code still stores integer fils |
 
 ## 2. Roles
 
@@ -142,12 +142,12 @@ as history in the decisions registry.
 
 | Rule | Current business contract |
 |---|---|
-| Data types (D-A117) | Every field uses the type that fits its business meaning. **Decimal is only for financial data:** money and the commission rate, exact, never binary float. Amounts are in dinars with three decimals; database precision is chosen per field. IDs, counts, statuses, flags, times, coordinates and ratings keep their types. Not implemented: the current code uses integer fils. [Details](../../../docs/backend/financial-decimal-2026-12-12/SHAHM_FINANCIAL_DECIMAL_ARCHITECTURE_DECISION.md) |
+| Data types (D-A117) | Every field uses the type that fits its business meaning. **Decimal is only for financial data:** money and the commission rate, exact, never binary float. Amounts are in dinars with three decimals; database precision is chosen per field (approved 2026-12-15, register §1.21: money `numeric(19,3)`, goods amount `numeric(8,3)`, rate `numeric(5,2)` percent). The API carries money as decimal strings with three decimals and the rate with two. IDs, counts, statuses, flags, times, coordinates and ratings keep their types. Not implemented: the current code uses integer fils. [Details](../../../docs/backend/financial-decimal-2026-12-12/SHAHM_FINANCIAL_DECIMAL_ARCHITECTURE_DECISION.md) |
 | Delivery fee | Fixed at order creation for the chosen destination area, in **0.500 JOD** increments; not derived from map distance. Orders and offers show the **full delivery fee** |
 | Global rate | **20%** initially; one Admin-adjustable rate for all captains, no captain-specific percentages; existing orders keep their snapshot |
-| Commission | Percentage of **delivery fee only**, calculated with exact Decimal arithmetic and **rounded to nearest fils** |
+| Commission | Percentage of **delivery fee only**, calculated with exact Decimal arithmetic and **rounded to nearest fils** (0.001 JOD), **halves away from zero** (approved 2026-12-15, register §1.21; not implemented). Formula: fee × rate percent / 100. Rate limits are open |
 | Snapshot moment (D-A116) | **Successful order creation**, for Merchant orders and Admin external orders, at the global rate active at that moment. The order and its snapshot are saved together or not at all |
-| Snapshot content | Rate, delivery fee, commission amount (a whole number of fils, stored per D-A117) and UTC time, plus the rate version where supported |
+| Snapshot content | Rate, delivery fee, commission amount (a whole number of fils, stored per D-A117; target: rate as a percentage and amount in JOD, register §1.21). Merchant orders store it in basis points and fils since commit `201b572` (local/test); Admin external orders are not implemented and UTC time, plus the rate version where supported |
 | Snapshot use | Never changes after creation. A new rate applies only to orders created after it becomes effective. Dispatch reads the snapshot and never creates or recalculates it. The completion debit uses it, never the current rate |
 | Reservation | **None at any stage** — not on the snapshot, an offer, instant acceptance, scheduled assignment, cancellation or reassignment |
 | Balance | **One** wallet balance: confirmed recharge credits − commission debits (plus audited explicit adjustments). There is no held or hold-derived available balance |

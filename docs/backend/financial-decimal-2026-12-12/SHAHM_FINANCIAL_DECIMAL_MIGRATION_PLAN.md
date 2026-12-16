@@ -2,6 +2,8 @@
 
 **Date:** 2026-12-12. **Status: PROPOSED.** Nothing has been run or created. Each phase needs its own approval. The type rule itself is approved ([D-A117](SHAHM_FINANCIAL_DECIMAL_ARCHITECTURE_DECISION.md)).
 
+**Update 2026-12-15 (register §1.21):** the precision values, the percentage rate, rounding halves away from zero, the API form and the gradual API transition are approved. **The migration strategy in this plan is not approved:** it is open and conditional on operational evidence; a destructive rollback is never allowed, and one migration across all modules is not required. This plan stays a proposal. Nothing was run.
+
 **Companion file:** [field inventory](SHAHM_FINANCIAL_FIELD_INVENTORY.md)
 
 ## 1. Summary
@@ -10,7 +12,7 @@
 - The database and the server change together, in one short stop. The API then offers old and new fields side by side, so the web and the app can move at their own pace.
 - Only these columns change. Every non-financial column keeps its type (D-A117).
 - No amount, balance or past commission is recalculated.
-- **Recommended order:** do this before the D-A116 commission snapshot columns are added, so they are created as Decimal once.
+- **Recommended order:** do this before the D-A116 commission snapshot columns are added, so they are created as Decimal once. *Overtaken 2026-12-15:* migrations R9/R10 (commit `201b572`, branch `new-omar`, local/test) created `commission_rate_bps_snapshot` (`integer`) and `commission_amount_fils_snapshot` (`bigint`), so these columns must be converted too.
 
 ## 2. What could go wrong
 
@@ -187,8 +189,10 @@ Dispatch should start after phase 3, so that it never sees the old form.
 
 | Point | Status |
 |---|---|
-| Exact-half rounding, rate limits | **OWNER DECISION REQUIRED**. Present behaviour is kept |
-| Length of API stage B | **OWNER DECISION REQUIRED** |
+| Exact-half rounding | **Resolved 2026-12-15:** away from zero (register §1.21). Not implemented |
+| Rate limits | **OWNER DECISION REQUIRED** |
+| Migration strategy | **OPEN — CONDITIONAL ON OPERATIONAL EVIDENCE** (2026-12-15). A later read-only Staging schema inspection needs separate authorization |
+| Length of API stage B | **OWNER DECISION REQUIRED** (criteria for removing the old fields) |
 | Length of the stop | **OWNER DECISION REQUIRED**. Duration not measured |
 | Data in Staging or Production | **NOT VERIFIED** |
 | Other systems that read the database | **NOT VERIFIED**. None is recorded |

@@ -2,6 +2,8 @@
 
 **Date:** 2026-12-12. **Describes:** the working tree on `New-Omar` (HEAD `05195c3` plus uncommitted work). Only fields found in the repository are listed.
 
+**Update 2026-12-15:** the precision values marked "Proposed" below are approved (register §1.21); nothing is implemented. Since commit `201b572` (branch `new-omar`, local/test) the two snapshot columns in section 2 exist, as `integer` basis points and `bigint` fils (R9/R10). This inventory was not re-run for that commit.
+
 **Companion files:** [decision](SHAHM_FINANCIAL_DECIMAL_ARCHITECTURE_DECISION.md) · [migration plan](SHAHM_FINANCIAL_DECIMAL_MIGRATION_PLAN.md)
 
 ## How to read it
@@ -34,7 +36,9 @@ Eight columns in seven tables. None of them is indexed.
 | `system.audit_events.changes` | Amounts, balances, fees and rates under names containing `Fils` or `Bps` | Never rewritten. Readers must accept the old form |
 | `system.idempotency_records.response_payload` | Saved replies, including wallet receipts | Never rewritten |
 
-## 2. Designed columns that do not exist
+## 2. Designed columns that did not exist on 2026-12-12
+
+*2026-12-15: the first two now exist as `integer`/`bigint` (R9, commit `201b572`) and need conversion; see the note at the top.*
 
 | Column in the design documents | Proposed instead | Source |
 |---|---|---|

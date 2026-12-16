@@ -1170,7 +1170,7 @@ A quote serves one order (`uq_orders_quote_id`). Rows are kept; no cleanup job y
 | `goods_amount_fils` | `bigint` | نعم | `ck_orders_goods_amount_range` (0–99,999,999) | **New (D-A105).** «مجموع الطلب» exactly as entered in fils: NULL = not entered, 0 = explicit zero. Shown to the assigned Captain as the amount to collect; never feeds fee, commission, earnings or wallet |
 | `created_at`, `updated_at` | `timestamptz` | لا | server time | as designed |
 
-Designed columns **not yet created** (they need dispatch, transitions or open decisions): `pickup_label_snapshot`, `pickup_instructions`, `commission_rate_bps_snapshot`, `commission_amount_fils_snapshot` (written at creation, D-A116), `scheduled_pickup_at` (D-P49), `pickup_arrived_at`, `delivered_at`, `cancelled_at`.
+Designed columns **not yet created** (they need dispatch, transitions or open decisions): `pickup_label_snapshot`, `pickup_instructions`, `scheduled_pickup_at` (D-P49), `pickup_arrived_at`, `delivered_at`, `cancelled_at`. *Updated 2026-12-15:* `commission_rate_bps_snapshot` and `commission_amount_fils_snapshot` (D-A116) were created by R9 (commit `201b572`, branch `new-omar`, local/test) and are described in the `orders.orders` table above.
 
 ### `orders.order_assignments` — **implemented subset**
 
@@ -1236,9 +1236,9 @@ Shape checks: `ck_wallet_entries_recharge_shape` (delta > 0, recharge set, no or
 
 ## Approved target: financial columns as Decimal (D-A117)
 
-**Approved:** every column uses the type that fits its meaning, Decimal is only for financial columns, and precision and scale are chosen per column. **Proposed:** the values and names below. **No migration exists**, so the tables above describe the database as it is. Amounts convert × 0.001 and the rate × 0.01, both exactly.
+**Approved:** every column uses the type that fits its meaning, Decimal is only for financial columns, and precision and scale are chosen per column. **Approved 2026-12-15 (register §1.21): the types below**, with the rate as a percentage and rounding to 0.001 halves away from zero. **Proposed:** the column names below. *Earlier wording (2026-12-12): "Proposed: the values and names below."* **No migration exists**, so the tables above describe the database as it is. Amounts convert × 0.001 and the rate × 0.01, both exactly.
 
-| Column today | Type today | Proposed column | Proposed type | Rules after conversion |
+| Column today | Type today | Proposed column | Approved type | Rules after conversion |
 |---|---|---|---|---|
 | `finance.wallets.balance_fils` | `bigint` | `balance` | `numeric(19,3)` | Signed, no range limit (D-A109); not `NaN` |
 | `finance.wallet_recharges.amount_fils` | `bigint` | `amount` | `numeric(19,3)` | > 0; not `NaN` |
@@ -1248,8 +1248,10 @@ Shape checks: `ck_wallet_entries_recharge_shape` (delta > 0, recharge set, no or
 | `orders.delivery_quotes.delivery_fee_fils` | `bigint` | `delivery_fee` | `numeric(19,3)` | > 0, multiple of 0.500 |
 | `orders.orders.delivery_fee_fils` | `bigint` | `delivery_fee` | `numeric(19,3)` | > 0, multiple of 0.500 |
 | `orders.orders.goods_amount_fils` | `bigint`, null | `goods_amount` | `numeric(8,3)`, null | Null or 0 to 99,999.999; the type holds exactly this limit |
-| `commission_rate_bps_snapshot` (designed only) | — | `commission_rate_percent_snapshot` | `numeric(5,2)` | Written once with the order (D-A116) |
-| `commission_amount_fils_snapshot` (designed only) | — | `commission_amount_snapshot` | `numeric(19,3)` | 0 to the delivery fee; written once (D-A116) |
+| `orders.orders.commission_rate_bps_snapshot` (R9) | `integer`, null | `commission_rate_percent_snapshot` | `numeric(5,2)` | Written once with the order (D-A116) |
+| `orders.orders.commission_amount_fils_snapshot` (R9) | `bigint`, null | `commission_amount_snapshot` | `numeric(19,3)` | 0 to the delivery fee; written once (D-A116) |
 | `earnings_fils` (read model, designed only) | — | `earnings` | Exact `numeric`, calculated and not stored | Null when a snapshot is missing |
+
+The migration strategy is open and conditional on operational evidence (register §1.21); orders created before snapshots are not backfilled.
 
 Every other column is not financial and keeps its type: `uuid` IDs, `bigint` display numbers (`order_number`, `user_number`), text and statuses, `boolean` flags, `timestamptz` times, `geography` locations, and `admin_rating` (`numeric(3,2)`, a score). Evidence: [field inventory](../backend/financial-decimal-2026-12-12/SHAHM_FINANCIAL_FIELD_INVENTORY.md). Conversion: [migration plan](../backend/financial-decimal-2026-12-12/SHAHM_FINANCIAL_DECIMAL_MIGRATION_PLAN.md).

@@ -2,6 +2,8 @@
 
 **Date:** 2026-12-12. **The type rule is approved by the owner. Nothing is implemented:** code, database, API, Admin Web and the Captain app still use integer fils.
 
+**Update 2026-12-15:** the owner approved the precision values (section 4), the percentage rate, rounding halves away from zero (section 5), the API form, input validation and a gradual API transition (section 6). They are recorded as dated amendments of D-A117 in register §1.21. They are **not implemented**. The migration strategy stays open (section 9). Earlier wording below is kept and marked where it was replaced.
+
 **Companion files:** [field inventory](SHAHM_FINANCIAL_FIELD_INVENTORY.md) · [migration plan](SHAHM_FINANCIAL_DECIMAL_MIGRATION_PLAN.md)
 
 The binding entry is [D-A117 in the approvals register](../../../mobile_frontend/docs/decisions/ARCHITECTURAL_DECISIONS.md), §1.20. This file explains it.
@@ -17,7 +19,9 @@ Money is held in **dinars as an exact decimal** (2.500), no longer in integer fi
 | Status | Content |
 |---|---|
 | **Approved** | The type rule (section 2), the types per layer (section 3), precision and scale chosen per field, the replacement of the integer-fils rule (section 8) |
-| **Proposed, needs technical review** | The precision and scale values (section 4), API shape (section 6), migration order |
+| **Approved 2026-12-15 (register §1.21)** | The precision and scale values (section 4), the rounding mode (section 5), the API form, input validation and transition (section 6) |
+| **Open, conditional on operational evidence** | The migration strategy and order ([plan](SHAHM_FINANCIAL_DECIMAL_MIGRATION_PLAN.md)) |
+| *Earlier status (2026-12-12)* | *"Proposed, needs technical review: the precision and scale values (section 4), API shape (section 6), migration order"* |
 | **Owner decision required** | Section 9 |
 
 ## 2. What is financial
@@ -62,7 +66,7 @@ The [inventory](SHAHM_FINANCIAL_FIELD_INVENTORY.md) lists every field found. Ava
 
 **No financial calculation uses `float` or `double` on the server today**, and the Captain app has none either. The web divides by 1,000 only to display. So this decision does not repair a known money error. It makes one representation the standard.
 
-## 4. Precision and scale (proposed)
+## 4. Precision and scale (approved 2026-12-15; proposed 2026-12-12)
 
 Facts used:
 
@@ -97,13 +101,13 @@ commission = round(delivery_fee × rate_percent / 100, 3 decimals, half away fro
 ```
 
 - **Only one place rounds:** Finance's `CommissionRules`, when the commission amount is produced. Everything else adds, subtracts or compares exact values.
-- **The rounding rule does not change.** "Nearest fils" is approved. Rounding an exact half up is what the code does now and **still awaits owner approval**.
+- **The rounding rule does not change.** "Nearest fils" is approved. **Exact halves: away from zero, approved 2026-12-15** (register §1.21): 1.2345 → 1.235, −1.2345 → −1.235. For positive values this matches what the code does now. *Earlier text (2026-12-12): "Rounding an exact half up is what the code does now and still awaits owner approval."*
 - **The mode must be written explicitly.** `Math.Round` on a `decimal` rounds a half to the even digit by default: 0.0625 gives 0.062. The current code gives 0.063.
 - **PostgreSQL must not do the rounding.** A column with three decimals silently rounds extra decimals. The application refuses them first.
 
 **Check made for this document.** A throwaway program outside the repository compared the current integer formula with the decimal formula, for every fee from 0.500 to 100.000 JOD and every rate from 0.00% to 100.00%. All 2,000,200 results were equal. An exact half occurred in 180,000 of them, and never at a whole percentage. This checks the arithmetic, not an implementation.
 
-## 6. API representation (proposed, separate approval needed)
+## 6. API representation (approved 2026-12-15; not implemented)
 
 | Rule | Value |
 |---|---|
@@ -111,14 +115,15 @@ commission = round(delivery_fee × rate_percent / 100, 3 decimals, half away fro
 | Money in responses | Always three decimals: `"2.500"`, `"-1.001"`, `"0.000"` |
 | Rate in responses | Always two decimals: `"20.00"` |
 | Separator | `.` in every culture. No thousands separator, exponent, `+`, spaces or currency symbol |
-| Requests | Zero to three decimals (zero to two for a rate). More are refused, never rounded |
-| Negative values | Only where the field is signed, such as a balance. Never `-0.000` |
+| Requests | At most three meaningful decimals (two for a rate). Trailing zeros beyond that are accepted (`"1.2500"` = 1.250). A non-zero digit beyond them is refused, never rounded. *Replaces the 2026-12-12 proposal "More are refused".* |
+| Both forms in one request | Refused during the transition |
+| Negative values | Only where the field is signed, such as a balance. Never `-0.000` (detail kept from the 2026-12-12 proposal; not in the 2026-12-15 owner brief) |
 
 **Why strings.** JavaScript reads the JSON number 9999999999999999.999 as 10000000000000000. A number would also lose its trailing zeros.
 
 **New names, never new units under old names.** `deliveryFeeFils: 2500` becomes `deliveryFee: "2.500"`. A field whose name ends in `Fils` must never carry dinars, because a client would be wrong by a factor of 1,000. The same applies to columns, C# properties and `Bps` fields.
 
-Nothing changes in the current API until this is approved. The [migration plan](SHAHM_FINANCIAL_DECIMAL_MIGRATION_PLAN.md#5-api-rollout) describes a period with both forms.
+Nothing changes in the current API until it is implemented in its own task. **Approved transition (2026-12-15):** new fields beside the old ones, both served, either form accepted in a request, both forms in one request refused, old fields removed only when the open removal criteria are met. Field names are proposals until the OpenAPI operation is written. The [migration plan](SHAHM_FINANCIAL_DECIMAL_MIGRATION_PLAN.md#5-api-rollout) describes a period with both forms.
 
 ## 7. Module ownership
 
@@ -155,13 +160,14 @@ One existing gap matters here: the method that moves a balance is private to an 
 
 | Question | Today | Blocks |
 |---|---|---|
-| Is an exact half fils rounded up? | The code rounds up | Nothing at whole percentages. The migration keeps current behaviour |
+| ~~Is an exact half fils rounded up?~~ **Resolved 2026-12-15:** away from zero (register §1.21) | The code rounds up for positive values | Nothing |
 | Lowest and highest commission rate | 0 to 100% accepted | Nothing here |
 | Are two decimals enough for a rate? | The current limit is 0.01% | Only if finer rates are wanted |
 | Is there a maximum delivery fee? | None | Nothing. A smaller column type becomes possible |
-| Approve the API change and how long both forms stay | Not decided | API phase |
-| Is a short stop of the service acceptable for the migration? | Not decided | Database phase |
-| Should the Captain rating keep `numeric(3,2)`? | It does | Nothing. It is not financial, and it is left alone unless the owner asks |
+| ~~Approve the API change~~ **Approved 2026-12-15** (register §1.21). Still open: criteria for removing the old fields | Not decided | Removal of old fields |
+| Currency stored per record or implicit JOD | Implicit | Nothing today |
+| Migration strategy, including whether a short stop is acceptable | Open, conditional on operational evidence (2026-12-15) | Database phase |
+| ~~Should the Captain rating keep `numeric(3,2)`?~~ **Settled 2026-12-15:** it keeps `numeric(3,2)` as a non-financial exception | It does | Nothing |
 | Orders already created without a snapshot | Open since D-A116 | Not caused by this change; stays empty, never zero |
 
 ## 10. Not part of this decision

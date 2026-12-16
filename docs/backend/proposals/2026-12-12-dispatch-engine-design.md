@@ -6,6 +6,8 @@
 
 **Updated the same day for D-A117:** financial values will be stored as Decimal dinars instead of integer fils. Only financial values: distances, coordinates, batch sizes, durations, counts, IDs, statuses and times in this design keep the types given here. Sections 12.2, 13.4 and 14.3 name the Decimal form. Amounts in fils elsewhere in this document are the same values in today's unit (−1,000 fils = −1.000 JOD).
 
+**Note 2026-12-15 (not a design change):** the Decimal types, percentage rate and rounding are approved in register §1.21, not implemented. The Merchant order commission snapshot now exists in basis points and fils (commit `201b572`, branch `new-omar`, local/test), so the "Missing" and "not called yet" entries in sections 4 and 6 describe 2026-12-12 and are stale for Merchant orders.
+
 Scope: how an order moves from creation to dispatch, assignment, pickup, delivery or cancellation, and commission settlement. No code, schema, migration or client was changed for this document, and no test was run for it.
 
 **How to read it**

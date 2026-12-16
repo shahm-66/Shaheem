@@ -4,7 +4,7 @@ There is **one approvals register**: [`mobile_frontend/docs/decisions/ARCHITECTU
 
 | Need | Go to |
 |---|---|
-| Is a rule approved, pending or rejected? | Register §1 (Approved, latest first: §1.20 = 2026-12-12 (D-A117 financial data types), §1.19 = 2026-12-12 (D-A116 commission snapshot at order creation), §1.18–§1.12 = 2026-12-09 (§1.18 D-A115 demo parity, §1.17 D-A114 external captain request), §1.11/§1.10 = 2026-12-08, §1.9/§1.8 = 2026-12-06, §1.7/§1.6 = 2026-12-02), §2 (Rejected), §3 (resolution ledger) |
+| Is a rule approved, pending or rejected? | Register §1 (Approved, latest first: §1.21 = 2026-12-15 (Finance representation, API contract and feature slices; amends D-A117 and the D-A116 units, no new IDs; addition of 2026-12-16: wallet opening balance entry and full commission reversal), §1.20 = 2026-12-12 (D-A117 financial data types), §1.19 = 2026-12-12 (D-A116 commission snapshot at order creation), §1.18–§1.12 = 2026-12-09 (§1.18 D-A115 demo parity, §1.17 D-A114 external captain request), §1.11/§1.10 = 2026-12-08, §1.9/§1.8 = 2026-12-06, §1.7/§1.6 = 2026-12-02), §2 (Rejected), §3 (resolution ledger) |
 | What the 2026-12-02 and 2026-12-06 decisions changed in code | [`IMPLEMENTATION_ALIGNMENT.md`](IMPLEMENTATION_ALIGNMENT.md) |
 | What is still undecided and what it blocks | [`OPEN_QUESTIONS.md`](OPEN_QUESTIONS.md) |
 | Current business rules in prose | [`mobile_frontend/docs/project/PRODUCT_OVERVIEW.md`](../../mobile_frontend/docs/project/PRODUCT_OVERVIEW.md) |
@@ -14,12 +14,27 @@ There is **one approvals register**: [`mobile_frontend/docs/decisions/ARCHITECTU
 
 ## Precedence
 
-1. The latest explicit owner decision, within its stated scope (D-A117 Decimal for financial data → §1.20, D-A116 commission snapshot at order creation → §1.19, D-A115 demo parity for every new feature → §1.18, D-A114 «طلب كابتن خارجي» → §1.17, D-A113 for the 2026-12-09 Omar remaining items (Captain simulator link, live-map deferral, demo money, Google pickup map) → §1.16, D-A112 for the 2026-12-09 Admin sidebar «الكباتن» group → §1.15, D-A111 for the 2026-12-09 demo Distribution Center layout → §1.14, D-A110 for the 2026-12-09 recharge input and wallet controls → §1.13, D-A109 for the 2026-12-09 wallet rules → §1.12, the 2026-12-08 UI decisions → §1.11/§1.10, the 2026-12-06 Merchant Slice B decisions → register §1.9 and the 2026-12-06 Captain self-registration decision → §1.8, then the 2026-12-02 assignments → §1.7, §1.6).
+1. The latest explicit owner decision, within its stated scope (the 2026-12-15 Finance reconciliation amending D-A117 and the D-A116 units → §1.21, D-A117 Decimal for financial data → §1.20, D-A116 commission snapshot at order creation → §1.19, D-A115 demo parity for every new feature → §1.18, D-A114 «طلب كابتن خارجي» → §1.17, D-A113 for the 2026-12-09 Omar remaining items (Captain simulator link, live-map deferral, demo money, Google pickup map) → §1.16, D-A112 for the 2026-12-09 Admin sidebar «الكباتن» group → §1.15, D-A111 for the 2026-12-09 demo Distribution Center layout → §1.14, D-A110 for the 2026-12-09 recharge input and wallet controls → §1.13, D-A109 for the 2026-12-09 wallet rules → §1.12, the 2026-12-08 UI decisions → §1.11/§1.10, the 2026-12-06 Merchant Slice B decisions → register §1.9 and the 2026-12-06 Captain self-registration decision → §1.8, then the 2026-12-02 assignments → §1.7, §1.6).
 2. Earlier approvals that it did not supersede (register §1.5 back to §1).
 3. Code and screenshots show what exists; they never cancel a newer decision.
 4. Proposals, prototype assumptions and R2 technical details are not approvals.
 
 A file's modification date alone never decides precedence. Superseded rows keep their text with a **Superseded** prefix; nothing is deleted.
+
+## Main supersessions and clarifications of 2026-12-15
+
+All rows are approved design and **not implemented**: code, schema and API still use integer fils and basis points. They are recorded in register §1.21 as amendments of D-A117, with no new IDs, because another branch uses D-A118 and later for other decisions.
+
+| Old | New |
+|---|---|
+| Decimal precision per field proposed only (D-A117) | Money fields `numeric(19,3)` JOD; rate `numeric(5,2)` percent; goods amount `numeric(8,3)` (max 99,999.999); rating `numeric(3,2)` |
+| Commission rate in basis points | Rate as a percentage; `commissionAmount = deliveryFee × commissionRate / 100`. Minimum and maximum rate open |
+| Nearest fils; exact-half tie-break open | 3 decimals, halves away from zero |
+| Money on the wire as `…Fils` integers; target shape proposed | Decimal strings with exactly 3 decimals; rate string with 2 decimals; no JOD amount under a `Fils` name; gradual transition serving both fields, and a request with both forms is rejected |
+| "Extra decimals refused" (proposed) | Trailing zeros accepted; a non-zero digit after the third decimal is rejected, never rounded |
+| D-A116 snapshot in bps and fils | Snapshot rate in percent, amount in JOD; no backfill |
+| No rule on the Finance module's internal structure | Finance feature slices inside the existing module; no separate Application project |
+| Decimal migration plan proposed as one ordered migration | Strategy open, conditional on operational evidence; never a destructive rollback |
 
 ## Main supersessions of 2026-12-12
 
