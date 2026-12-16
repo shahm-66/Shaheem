@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Shahm.Modules.Finance.Domain;
+using Shahm.Modules.Finance.Infrastructure;
 using Shahm.Modules.Identity.Security;
 using Shahm.Platform.Audit;
 using Shahm.Platform.Hosting;
@@ -94,7 +95,7 @@ public static class WalletEndpoints
         {
             var wallet = await LockWalletAsync(db, id, ct);
             if (wallet is null) return new ApiFailure(ApiProblems.NotFound);
-            if (CaptainWalletRules.TryApply(wallet.BalanceFils, amount) is not { } after) return BalanceOutOfRange();
+            if (CaptainWalletRules.TryApply(wallet.BalanceFils, amount) is null) return BalanceOutOfRange();
 
             var now = clock.GetUtcNow();
             var recharge = new WalletRecharge
@@ -103,7 +104,7 @@ public static class WalletEndpoints
                 ExternalReference = reference, ConfirmedByUserId = actor.UserId, ConfirmedAt = now,
             };
             db.Set<WalletRecharge>().Add(recharge);
-            var receipt = Post(db, wallet, WalletEntryKinds.RechargeCredit, amount, amount, after, actor.UserId, null, recharge.Id, now);
+            var receipt = Post(db, wallet, WalletEntryKinds.RechargeCredit, amount, amount, actor.UserId, null, recharge.Id, now);
             audit.Add(AuditTypes.WalletRecharged, AuditTypes.Success, actor: actor.UserId, subject: id, session: actor.SessionId,
                 resourceType: "wallet", resourceId: wallet.Id.ToString("D"),
                 changes: new { receipt.EntryId, receipt.Kind, receipt.AmountFils, receipt.DeltaFils, receipt.BalanceBeforeFils, receipt.BalanceAfterFils, transferMethod = method, rechargeId = recharge.Id });
@@ -131,10 +132,10 @@ public static class WalletEndpoints
             var wallet = await LockWalletAsync(db, id, ct);
             if (wallet is null) return new ApiFailure(ApiProblems.NotFound);
             // The amount is at most MaxExactFils, so its negation never overflows.
-            if (CaptainWalletRules.TryApply(wallet.BalanceFils, -amount) is not { } after) return BalanceOutOfRange();
+            if (CaptainWalletRules.TryApply(wallet.BalanceFils, -amount) is null) return BalanceOutOfRange();
 
             var now = clock.GetUtcNow();
-            var receipt = Post(db, wallet, WalletEntryKinds.ManualAdjustment, amount, -amount, after, actor.UserId, reason, null, now);
+            var receipt = Post(db, wallet, WalletEntryKinds.ManualAdjustment, amount, -amount, actor.UserId, reason, null, now);
             audit.Add(AuditTypes.WalletDebited, AuditTypes.Success, actor: actor.UserId, subject: id, session: actor.SessionId,
                 reason: reason, resourceType: "wallet", resourceId: wallet.Id.ToString("D"),
                 changes: new { receipt.EntryId, receipt.Kind, receipt.AmountFils, receipt.DeltaFils, receipt.BalanceBeforeFils, receipt.BalanceAfterFils });
@@ -162,20 +163,12 @@ public static class WalletEndpoints
     private static Task<Wallet?> LockWalletAsync(ShahmDbContext db, Guid captainUserId, CancellationToken ct) =>
         db.Set<Wallet>().FromSql($"SELECT * FROM finance.wallets WHERE captain_user_id = {captainUserId} FOR UPDATE").SingleOrDefaultAsync(ct);
 
-    /// <summary>Adds the one ledger entry and moves the locked balance with it.</summary>
-    private static WalletOperationReceipt Post(ShahmDbContext db, Wallet wallet, string kind, long amount, long delta, long after,
+    /// <summary>Posts the one ledger entry with the locked balance (<see cref="WalletLedgerAppender"/>) and builds the receipt.</summary>
+    private static WalletOperationReceipt Post(ShahmDbContext db, Wallet wallet, string kind, long amount, long delta,
         Guid actorUserId, string? reason, Guid? rechargeId, DateTimeOffset now)
     {
-        var before = wallet.BalanceFils;
-        var entry = new WalletEntry
-        {
-            Id = Guid.NewGuid(), WalletId = wallet.Id, EntryType = kind, DeltaFils = delta, RechargeId = rechargeId,
-            FinancialEffectId = Guid.NewGuid(), ActorUserId = actorUserId, Reason = reason, CreatedAt = now,
-        };
-        db.Set<WalletEntry>().Add(entry);
-        wallet.BalanceFils = after;
-        wallet.UpdatedAt = now;
-        return new WalletOperationReceipt(entry.Id, wallet.CaptainUserId, kind, amount, delta, before, after,
+        var (entryId, before, after) = WalletLedgerAppender.Append(db, wallet, kind, delta, actorUserId, reason, rechargeId, now);
+        return new WalletOperationReceipt(entryId, wallet.CaptainUserId, kind, amount, delta, before, after,
             Exact(before), Exact(after), CaptainWalletRules.AllowsNewWork(after), CaptainWalletRules.AmountNeededForWork(after), rechargeId, now);
     }
 }

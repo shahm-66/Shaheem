@@ -566,4 +566,164 @@ public sealed class WalletTests(ShahmApiFactory factory) : IClassFixture<ShahmAp
         Assert.Equal("ck_wallet_entries_type", await Refused($"INSERT INTO finance.wallet_entries (id, wallet_id, entry_type, delta_fils, financial_effect_id, actor_user_id, reason, created_at) VALUES ({Guid.NewGuid()}, {walletId}, 'hold', -5, {Guid.NewGuid()}, {admin.UserId}, 'x', {now})"));
         Assert.Equal("ck_wallet_recharges_amount_positive", await Refused($"INSERT INTO finance.wallet_recharges (id, wallet_id, amount_fils, transfer_method, confirmed_by_user_id, confirmed_at) VALUES ({Guid.NewGuid()}, {walletId}, 0, 'cliq', {admin.UserId}, {now})"));
     }
+
+    private Task<int> RechargeCountAsync(Guid captain) =>
+        factory.WithDbAsync(db => (from r in db.Set<WalletRecharge>() join w in db.Set<Wallet>() on r.WalletId equals w.Id
+                                   where w.CaptainUserId == captain select r).CountAsync());
+
+    /// <summary>Operation × the write made to fail. The debit's ledger insert is covered by the test above.</summary>
+    public static TheoryData<string, string> FailurePoints => new()
+    {
+        { "recharges", "recharge" }, { "recharges", "entry" }, { "recharges", "wallet" }, { "recharges", "audit" }, { "recharges", "idempotency" },
+        { "debits", "wallet" }, { "debits", "audit" }, { "debits", "idempotency" },
+    };
+
+    /// <summary>
+    /// Whichever write of a recharge or debit fails, including the idempotency completion that runs after
+    /// the posting was already saved, the command leaves no recharge, entry, balance change, audit or key
+    /// behind, and the same key then succeeds exactly once.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(FailurePoints))]
+    public async Task A_failure_at_any_write_of_a_recharge_or_debit_leaves_no_partial_effect(string operation, string failAt)
+    {
+        var (admin, captain) = await CaptainAsync();
+        await SetBalanceAsync(admin, captain, 1000);
+        var walletId = await factory.WithDbAsync(db => db.Set<Wallet>().Where(w => w.CaptainUserId == captain).Select(w => w.Id).SingleAsync());
+        var key = Guid.NewGuid().ToString();
+
+        // Test-database-only trigger. Every value composed into the DDL comes from a Guid (hex and dashes only).
+        // A row lock (FOR UPDATE) fires no UPDATE trigger, so "wallet" fails exactly the balance write.
+        var (table, operationOnTable, condition) = failAt switch
+        {
+            "recharge" => ("finance.wallet_recharges", "INSERT", $"NEW.wallet_id = '{walletId}'"),
+            "entry" => ("finance.wallet_entries", "INSERT", $"NEW.wallet_id = '{walletId}'"),
+            "wallet" => ("finance.wallets", "UPDATE", $"NEW.id = '{walletId}'"),
+            "audit" => ("system.audit_events", "INSERT", $"NEW.subject_user_id = '{captain}'"),
+            "idempotency" => ("system.idempotency_records", "UPDATE", $"NEW.operation_key = '{key}'"),
+            _ => throw new ArgumentOutOfRangeException(nameof(failAt)),
+        };
+        var function = $"{table.Split('.')[0]}.it_fail_{Guid.NewGuid():N}";
+        var trigger = "it_fail_trg_" + Guid.NewGuid().ToString("N")[..12];
+        var create = $"""
+                CREATE FUNCTION {function}() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN IF {condition} THEN RAISE EXCEPTION 'injected posting failure'; END IF; RETURN NEW; END $$;
+                CREATE TRIGGER {trigger} BEFORE {operationOnTable} ON {table} FOR EACH ROW EXECUTE FUNCTION {function}();
+                """;
+        var drop = $"DROP TRIGGER {trigger} ON {table}; DROP FUNCTION {function}();";
+        Task<ApiResult> Send() => operation == "recharges"
+            ? RechargeAsync(admin, captain, 2500, key: key)
+            : DebitAsync(admin, captain, 2500, "تسوية", key);
+
+        var before = (State: await StateAsync(captain, key), Recharges: await RechargeCountAsync(captain));
+        await factory.WithDbAsync(db => db.Database.ExecuteSqlRawAsync(create));
+        try
+        {
+            var failed = await Send();
+            Assert.Equal(HttpStatusCode.InternalServerError, failed.Status);
+            Assert.DoesNotContain("injected", failed.Raw);
+            Assert.Equal(before, (await StateAsync(captain, key), await RechargeCountAsync(captain)));
+        }
+        finally
+        {
+            await factory.WithDbAsync(db => db.Database.ExecuteSqlRawAsync(drop));
+        }
+
+        var retried = await Send();
+        Assert.Equal(HttpStatusCode.Created, retried.Status);
+        var expected = operation == "recharges" ? 3500L : -1500L;
+        Assert.Equal(expected, retried.Body.GetProperty("balanceAfterFils").GetInt64());
+        Assert.Equal((expected, before.State.Entries + 1, before.State.Audits + 1, 1), await StateAsync(captain, key));
+        Assert.Equal(before.Recharges + (operation == "recharges" ? 1 : 0), await RechargeCountAsync(captain));
+    }
+
+    /// <summary>
+    /// Recharges and debits take the same wallet lock: run together with distinct keys, their receipts form
+    /// one unbroken before/after chain, and the final balance equals the sum of the committed ledger deltas.
+    /// </summary>
+    [Fact]
+    public async Task Concurrent_recharges_and_debits_serialize_on_one_lock_and_the_balance_equals_the_ledger_sum()
+    {
+        var (admin, captain) = await CaptainAsync();
+        var results = await Task.WhenAll(Enumerable.Range(0, 8).Select(i => i % 2 == 0 ? RechargeAsync(admin, captain, 1000) : DebitAsync(admin, captain, 700)));
+        Assert.All(results, r => Assert.Equal(HttpStatusCode.Created, r.Status));
+
+        var links = results.Select(r => (EntryId: r.Body.GetProperty("entryId").GetGuid(), Before: r.Body.GetProperty("balanceBeforeFils").GetInt64(),
+            After: r.Body.GetProperty("balanceAfterFils").GetInt64(), Delta: r.Body.GetProperty("deltaFils").GetInt64())).ToList();
+        Assert.All(links, l => Assert.Equal(l.Before + l.Delta, l.After));
+        // Every intermediate balance (1000·a − 700·b with a, b ≤ 4) is distinct, so each step has exactly one successor.
+        var balance = 0L;
+        foreach (var _ in links) balance = Assert.Single(links, l => l.Before == balance).After;
+        Assert.Equal(1200, balance);
+
+        var entries = await EntriesAsync(captain);
+        Assert.Equal(1200, await BalanceAsync(captain));
+        Assert.Equal(1200, entries.Sum(e => e.DeltaFils)); // the wallet started at 0 with no entries
+        Assert.Equal(links.Select(l => l.EntryId).Order(), entries.Select(e => e.Id).Order());
+        Assert.Equal(4, await RechargeCountAsync(captain));
+        Assert.Equal(8, (await WalletAuditAsync(captain)).Count);
+    }
+
+    /// <summary>
+    /// The recharge fingerprint covers every recharge field: a reused key with another amount, method,
+    /// reference or Captain is a conflict and credits nothing. The debit side is covered above.
+    /// </summary>
+    [Fact]
+    public async Task A_reused_recharge_key_with_another_amount_method_reference_or_captain_conflicts()
+    {
+        var (admin, captain) = await CaptainAsync();
+        var (_, other) = await CaptainAsync(admin);
+        var key = Guid.NewGuid().ToString();
+        Assert.Equal(HttpStatusCode.Created, (await RechargeAsync(admin, captain, 4000, "cliq", "TRX-1", key)).Status);
+
+        foreach (var (amount, method, reference, target) in new (long, string?, string?, Guid)[]
+                 {
+                     (4001, "cliq", "TRX-1", captain), (4000, "bank_transfer", "TRX-1", captain), (4000, null, "TRX-1", captain),
+                     (4000, "cliq", "TRX-2", captain), (4000, "cliq", null, captain), (4000, "cliq", "TRX-1", other),
+                 })
+            Assert.Equal("idempotency_conflict", (await RechargeAsync(admin, target, amount, method, reference, key)).Code);
+
+        Assert.Equal((4000L, 1, 1), (await BalanceAsync(captain), (await EntriesAsync(captain)).Count, await RechargeCountAsync(captain)));
+        Assert.Equal((0L, 0, 0), (await BalanceAsync(other), (await EntriesAsync(other)).Count, await RechargeCountAsync(other)));
+    }
+
+    [Fact]
+    public async Task The_ledger_appender_refuses_to_post_outside_the_callers_transaction_and_changes_nothing()
+    {
+        var (admin, captain) = await CaptainAsync();
+        await SetBalanceAsync(admin, captain, 1000);
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShahmDbContext>();
+        var wallet = await db.Set<Wallet>().SingleAsync(w => w.CaptainUserId == captain);
+        Assert.Throws<InvalidOperationException>(() => Shahm.Modules.Finance.Infrastructure.WalletLedgerAppender.Append(
+            db, wallet, WalletEntryKinds.ManualAdjustment, -100, admin.UserId, "خارج المعاملة", null, DateTimeOffset.UtcNow));
+
+        Assert.Equal(1000, wallet.BalanceFils);
+        Assert.Empty(db.ChangeTracker.Entries<WalletEntry>());
+        Assert.Equal((1000L, 1), (await BalanceAsync(captain), (await EntriesAsync(captain)).Count));
+    }
+
+    [Fact]
+    public async Task The_ledger_appender_stages_both_writes_in_the_callers_transaction_and_never_commits_it()
+    {
+        var (admin, captain) = await CaptainAsync();
+        await SetBalanceAsync(admin, captain, 1000);
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShahmDbContext>();
+        await using (var tx = await db.Database.BeginTransactionAsync())
+        {
+            var wallet = await db.Set<Wallet>().FromSql($"SELECT * FROM finance.wallets WHERE captain_user_id = {captain} FOR UPDATE").SingleAsync();
+            var posting = Shahm.Modules.Finance.Infrastructure.WalletLedgerAppender.Append(
+                db, wallet, WalletEntryKinds.ManualAdjustment, -2500, admin.UserId, "داخل المعاملة", null, DateTimeOffset.UtcNow);
+            Assert.Equal((1000L, -1500L), (posting.BalanceBeforeFils, posting.BalanceAfterFils));
+            Assert.Same(db.Database.CurrentTransaction, tx);
+            await db.SaveChangesAsync();
+            Assert.Equal(1, await db.Set<WalletEntry>().CountAsync(e => e.Id == posting.EntryId));
+            await tx.RollbackAsync();
+        }
+
+        Assert.Equal((1000L, 1), (await BalanceAsync(captain), (await EntriesAsync(captain)).Count));
+    }
 }

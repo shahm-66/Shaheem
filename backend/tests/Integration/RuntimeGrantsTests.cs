@@ -147,6 +147,13 @@ public sealed class RuntimeGrantsTests : IAsyncLifetime
     [InlineData("SELECT setval('orders.order_number_seq', 1)")]
     [InlineData("DELETE FROM system.audit_events")]
     [InlineData("CREATE TABLE orders.not_allowed (id int)")]
+    // D-A109 wallet ledger is append-only for the runtime login. PostgreSQL checks the table privilege
+    // before it reads any row, so `WHERE false` still gets 42501 if the grant is missing, and changes
+    // nothing if a wrong grant ever lets the statement through (the test then fails with no exception).
+    [InlineData("UPDATE finance.wallet_entries SET delta_fils = delta_fils WHERE false")]
+    [InlineData("DELETE FROM finance.wallet_entries WHERE false")]
+    [InlineData("UPDATE finance.wallet_recharges SET amount_fils = amount_fils WHERE false")]
+    [InlineData("DELETE FROM finance.wallet_recharges WHERE false")]
     public async Task The_runtime_login_is_refused_what_no_route_needs(string sql)
     {
         var error = await Assert.ThrowsAsync<PostgresException>(() => ExecuteAsync(RuntimeConnection, sql));
