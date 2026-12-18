@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-18 — Deployment policy CI check and first-Admin Bootstrap race
+
+- **CI blocker:** the deployment-policy test still required the former Docker Debug launcher. It now checks that no Dockerfile builds Debug, that no workflow or deployment configuration names a Debug Dockerfile or the launcher, and the launcher's **effective** loopback listener (`debug_launcher_policy.py` reads `debug-web.sh` and never runs it). 19 unsafe launcher variants are rejected (`debug-launcher-policy.test.sh`). The unused `scripts/Dockerfile.debug` is retired (owner review).
+- **Bootstrap race:** the read-only pre-check read the Admins and the username in separate Read Committed statements, so a first Admin committed in between gave `ConflictExistingAccount`. It now reads in one Repeatable Read snapshot; the locked re-check is unchanged. Deterministic regression plus concurrency, conflict, rollback and cancellation tests.
+- Builds, audit, Web and Flutter pass. Backend database suites, the image phase and the gate, proxy and backup scripts were **not run yet**: the disposable containers were not approved in this session. Local and uncommitted; no merge. [Record](2026-12-18-deployment-policy-ci-and-bootstrap-race.md).
+
 ## 2026-12-15 — R11 database write guard hardening (migration R12)
 
 - **R12** (`OrderWriteGuardHardeningR12`, additive; R11 is already on the Debug database) replaces the guard function. On an unmarked database only the listed columns may change: order snapshots, ownership, customer data and arrival are immutable; cancellation follows D-A91 (before arrival, from the cancellable statuses); offers only `open → expired/withdrawn` with their timestamp; an assignment ends once; event history is append-only for the owner too.

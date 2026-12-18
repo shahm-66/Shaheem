@@ -39,12 +39,15 @@ public sealed class BootstrapAdminService(ShahmDbContext db, IAccountProvisionin
         var normalized = UsernameRules.Normalize(username);
 
         // Read-only pre-check so the password is requested only when an account will be created.
-        var pre = await DecideAsync(normalized, ct);
+        var pre = await PrecheckAsync(normalized, ct);
         if (pre is not null) return pre;
 
         var password = await passwordProvider(ct);
         if (string.IsNullOrEmpty(password)) return new BootstrapResult(BootstrapStatus.PasswordMissing);
 
+        // Read Committed on purpose: each re-check statement below starts after the lock is granted, so it sees every
+        // bootstrap that committed before. A Repeatable Read snapshot here would be taken by the lock statement itself,
+        // before the previous holder committed, and would miss that Admin.
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({BootstrapLockKey})", ct);
         var decided = await DecideAsync(normalized, ct); // Re-check under the lock.
@@ -69,6 +72,26 @@ public sealed class BootstrapAdminService(ShahmDbContext db, IAccountProvisionin
         return new BootstrapResult(BootstrapStatus.Created, identity.UserId, identity.Username);
     }
 
+    /// <summary>
+    /// The pre-check reads the Admins and then the username in separate statements. Under Read Committed each statement
+    /// has its own snapshot, so a first Admin committed between them looked like "no Admin, name taken" and was reported
+    /// as <see cref="BootstrapStatus.ConflictExistingAccount"/> instead of <see cref="BootstrapStatus.AlreadyBootstrapped"/>
+    /// (review 2026-12-18). One Repeatable Read snapshot makes every read describe the same database state; a bootstrap
+    /// committed after the snapshot is found by the re-check under the lock. The transaction only reads and is never kept.
+    /// </summary>
+    private async Task<BootstrapResult?> PrecheckAsync(string normalized, CancellationToken ct)
+    {
+        await using var snapshot = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
+        var decided = await DecideAsync(normalized, ct);
+        await snapshot.RollbackAsync(ct);
+        return decided;
+    }
+
+    /// <summary>
+    /// The decision from the current database state: an existing Admin decides first (same name: already bootstrapped;
+    /// another name: a different Admin); otherwise a name held by any account or reservation is a conflict. Callers give
+    /// it one consistent view: the pre-check's snapshot, or the transaction holding the bootstrap lock.
+    /// </summary>
     private async Task<BootstrapResult?> DecideAsync(string normalized, CancellationToken ct)
     {
         var adminRoleId = ShahmRoles.SeedIds[ShahmRoles.Admin];

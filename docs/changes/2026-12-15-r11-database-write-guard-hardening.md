@@ -89,6 +89,9 @@ No table, column, FK, CHECK, index or grant changed: 32 tables, 239 columns; the
   - `backup-restore-check.test.sh`: ALL CASES OK.
   - `deploy-artifact-policy.test.sh`: PASS with the committed `debug-web.sh`. The uncommitted local launcher edit from the
     earlier follow-up fails two of its checks; it is not part of this change.
+    *Historical, corrected 2026-12-18:* that launcher edit was committed in `29b7287`, so the policy as committed failed those
+    two checks (Codex's review, 2026-12-18). The checks were replaced, not skipped; see
+    [2026-12-18-deployment-policy-ci-and-bootstrap-race.md](2026-12-18-deployment-policy-ci-and-bootstrap-race.md).
 
 ## 6. Open points (not decided here)
 

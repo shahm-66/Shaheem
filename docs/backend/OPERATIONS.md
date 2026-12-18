@@ -46,9 +46,12 @@ a proxy on the same machine that strips every forwarding header and rewrites `Ho
 system identifier) keeps a valid marker. Each needs a Debug build, the explicit local opt-ins and a database deliberately
 marked in that cluster. What keeps hosted servers out is the deployment policy below: they run Release builds.
 
-**Deployment policy (D-A128).** Only Release artifacts are deployable: `backend/Dockerfile` publishes `-c Release`; the
-only Debug image (`scripts/Dockerfile.debug`) is used by `debug-web.sh` alone and published on 127.0.0.1. At startup the
-API refuses to run (`HostedConfigurationGuard`) when:
+**Deployment policy (D-A128).** Only Release artifacts are deployable: `backend/Dockerfile` publishes `-c Release`, and no
+other Dockerfile in the repository builds Debug. The Debug launcher (`debug-web.sh`) runs the API on the host with
+`dotnet run --no-launch-profile` and `ASPNETCORE_URLS=http://localhost:5149` (D-A129); the former Debug image
+`scripts/Dockerfile.debug` had no user after that change and was retired on 2026-12-18. No workflow or deployment
+configuration may name a Debug Dockerfile or the Debug launcher. At startup the API refuses to run
+(`HostedConfigurationGuard`) when:
 
 | Refused configuration | Why |
 |---|---|
@@ -59,7 +62,15 @@ API refuses to run (`HostedConfigurationGuard`) when:
 
 `scripts/real-order-gate-release.test.sh` runs the same source as Debug and Release in all four environments with and
 without the opt-ins (13 runs); `scripts/deploy-artifact-policy.test.sh` checks the repository policy and runs the built
-deploy image (`Build Release`, `release_build` refusal, refused start with the opt-ins in every environment).
+deploy image (`Build Release`, `release_build` refusal, refused start with the opt-ins in every environment). Its
+repository part also checks the Debug launcher's **effective** listener with `scripts/debug_launcher_policy.py`, which
+reads the launcher and never runs it: one host `dotnet run` with `--no-launch-profile` and no `--urls`; every
+`ASPNETCORE_URLS` address loopback and resolved from literals in the launcher (a value taken from the caller's environment
+or a command substitution fails); no `*_PORTS`, `DOTNET_URLS` or `Kestrel__*` override; a local environment; no listener in
+the loaded `appsettings`; Docker for PostGIS only, published on `127.0.0.1`, no image build and no other container
+started. `scripts/debug-launcher-policy.test.sh` proves it rejects 19 unsafe variants made in temporary copies. Machine-local
+configuration the launcher cannot see (user secrets, the caller's shell) stays covered by the API itself: it refuses to
+start with a non-loopback or unspecified listener and stops when bound beyond loopback.
 
 **Database-side guard (D-A129, migration R11).** The persistence interceptor sees EF saves only, so it is not a database
 boundary. R11 adds triggers that refuse creating or advancing order work (inserts, acceptance, arrival, offers, progress

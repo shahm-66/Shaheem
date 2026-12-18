@@ -2,6 +2,19 @@
 
 Record actual runs only, with the date, the command and the result. Planned checks are labelled as planned.
 
+## 2026-12-18 — Deployment policy CI check and Bootstrap race
+
+[Record](../changes/2026-12-18-deployment-policy-ci-and-bootstrap-race.md#3-checks). Branch `fix/r11-database-write-guard` (uncommitted, on `29b7287`); source copy outside the repository, SDK 10.0.403 pinned in the copy only.
+
+| Check | Result |
+|---|---|
+| `dotnet build tests/Integration`; Release build of `shahm`; `dotnet list … --vulnerable --include-transitive` | 0 warnings, 0 errors; no vulnerable packages |
+| `scripts/debug-launcher-policy.test.sh` | PASS: real launcher passes; 19/19 unsafe variants rejected |
+| `scripts/deploy-artifact-policy.test.sh`, repository part (plus five negative copies) | PASS on the corrected source; negative copies FAIL as expected |
+| Web `npm run coverage` / `npm run build` / `npm run test:demo-repeat` | 1325 passed, 6 skipped / PASS / PASS (5 rounds) |
+| Flutter 3.44.6 `analyze --no-pub` / `test --no-pub` | no issues / 1241 passed, 2 skipped |
+| Backend suites, Bootstrap regressions, image phase, gate, proxy/copy, backup scripts | **not run**: disposable containers not approved in this session |
+
 ## 2026-12-15 — R11 database write guard hardening (migration R12)
 
 [Record](../changes/2026-12-15-r11-database-write-guard-hardening.md#5-tests-and-checks-actual-runs-2026-12-15-disposable-postgis-postgispostgis18-36-only). Branch `fix/r11-database-write-guard`; disposable PostGIS on 127.0.0.1:55504–55506, removed afterwards.

@@ -225,7 +225,9 @@ sources are refused while D-P65 is open; without a key (OpenStreetMap and Photon
 refuses to start; after start it stops if it is bound beyond loopback. A reverse proxy in front of a local run must listen
 on loopback too (the API cannot see where a proxy listens). A Docker container listens on all interfaces inside
 it, so `debug-web.sh` runs the API on the host instead (PostGIS stays in Docker on `127.0.0.1:55433`); the old
-`shahm-debug-r7-api` container is no longer started.
+`shahm-debug-r7-api` container is no longer started, and its image file `scripts/Dockerfile.debug` was retired on
+2026-12-18. CI checks the launcher's effective listener without running it (`scripts/debug_launcher_policy.py`, called by
+`scripts/deploy-artifact-policy.test.sh`); a launcher change must keep that check passing.
 
 ## Integration tests (safe target)
 

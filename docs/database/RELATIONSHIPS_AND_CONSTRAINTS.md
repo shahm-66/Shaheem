@@ -122,7 +122,7 @@ Read from the migrated database's catalog on 2026-12-04. **All 21 FKs are `ON DE
 | Idempotency | `uq_idempotency_actor_command_key` (`actor_user_id, command_type, operation_key`); `ck_idempotency_state` (`processing`/`completed`); `ck_idempotency_completion` (completed ⇔ `completed_at` and `response_code` set) |
 | Audit lookups | `ix_audit_events_subject`, `ix_audit_events_occurred_at`, plus FK indexes |
 
-Concurrency guards that are application rules (under row locks, not constraints): sign-in, refresh, reset and suspension lock `auth.users` → `auth.user_sessions` → `auth.refresh_tokens` with `SELECT … FOR UPDATE`, always in that order. The first Admin bootstrap is serialized with `pg_advisory_xact_lock`. Constraint violations that can still happen in a race map to stable codes (`username_unavailable`, `concurrent_update`).
+Concurrency guards that are application rules (under row locks, not constraints): sign-in, refresh, reset and suspension lock `auth.users` → `auth.user_sessions` → `auth.refresh_tokens` with `SELECT … FOR UPDATE`, always in that order. The first Admin bootstrap is serialized with `pg_advisory_xact_lock`; its read-only pre-check reads Admins and the username in one Repeatable Read snapshot, and the decision is repeated under the lock (2026-12-18). Constraint violations that can still happen in a race map to stable codes (`username_unavailable`, `concurrent_update`).
 
 ## Implemented R2 (`CatalogueMerchantsPricingR2`)
 

@@ -56,6 +56,8 @@ Changes (smallest safe set):
   `aspnet:10.0.16` (released 2026-12-08), pinned by multi-arch digest; the image builds and reports runtimes 10.0.16.
 - `scripts/Dockerfile.debug` no longer sets `WarningsNotAsErrors=NU1901–NU1904` (it used to downgrade every audit warning).
   Takes effect only when the Debug image is rebuilt by its owner; the running Debug container was not touched.
+  *Historical:* the Debug image was retired on 2026-12-18 after the launcher moved the API to the host
+  ([record](2026-12-18-deployment-policy-ci-and-bootstrap-race.md)).
 - Result: plain `dotnet build tests/Integration` → **0 warnings, 0 errors**; `dotnet list … --vulnerable
   --include-transitive` → no vulnerable packages in either project. No suppression anywhere.
 - Note: this Mac's installed .NET runtimes are 10.0.12/10.0.14 (vulnerable range); updating them is the owner's machine
