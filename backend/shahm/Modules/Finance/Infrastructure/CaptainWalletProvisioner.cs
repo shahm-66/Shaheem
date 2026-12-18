@@ -9,7 +9,8 @@ internal sealed class CaptainWalletProvisioner(ShahmDbContext db) : ICaptainWall
 {
     public Task<CaptainWalletSummary> ProvisionAsync(Guid captainUserId, DateTimeOffset now, CancellationToken ct)
     {
-        var wallet = new Wallet { Id = Guid.NewGuid(), CaptainUserId = captainUserId, BalanceFils = 0, CreatedAt = now, UpdatedAt = now };
+        // A new wallet starts at 0 (BalanceFils has no public setter), which matches its empty ledger.
+        var wallet = new Wallet { Id = Guid.NewGuid(), CaptainUserId = captainUserId, CreatedAt = now, UpdatedAt = now };
         db.Set<Wallet>().Add(wallet);
         return Task.FromResult(new CaptainWalletSummary(wallet.BalanceFils, CaptainWalletRules.AllowsNewWork(wallet.BalanceFils)));
     }

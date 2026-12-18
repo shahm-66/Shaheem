@@ -120,7 +120,8 @@ public sealed class OrderTests(ShahmApiFactory factory) : IClassFixture<ShahmApi
         {
             var wallet = await db.Set<Wallet>().SingleAsync(w => w.CaptainUserId == captainId);
             var otherWallet = await db.Set<Wallet>().SingleAsync(w => w.CaptainUserId == otherCaptainId);
-            wallet.BalanceFils = -9_007_199_254_740_993L;
+            // Test-only legacy balance outside ±(2^53 − 1), seeded with SQL: the entity has no public balance setter.
+            await db.Database.ExecuteSqlAsync($"UPDATE finance.wallets SET balance_fils = {-9_007_199_254_740_993L} WHERE id = {wallet.Id}");
             void AddDebit(Guid walletId, Guid orderId, DateTimeOffset at, long delta) => db.Add(new WalletEntry
             {
                 Id = Guid.NewGuid(), FinancialEffectId = Guid.NewGuid(), WalletId = walletId,

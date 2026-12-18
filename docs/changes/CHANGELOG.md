@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-18 — Wallet balance encapsulation (Finance Slice 03A) and checkpoint handover
+
+- `Wallet.BalanceFils` has a private setter. The balance moves only through `Wallet.TryApplyLedgerDelta`, called by `WalletLedgerAppender`, and a source test guards this. This is a code control, not database enforcement; the runtime grants are unchanged. No schema, migration, grant or API change. Unit 68/68, focused integration 138/138 on `postgis/postgis:18-3.6`. The handover for Yousef records the Finance state, open integrity work and known conflicts with `merge/yousef-omar`. [Task record](2026-12-18-finance-checkpoint-handover.md).
+
 ## 2026-12-16 — Owner Finance wallet decisions recorded (documentation only)
 
 - Register §1.21 gains a dated addition (no new IDs): a legacy wallet opening balance is one immutable `opening_balance` ledger entry per wallet (balance minus existing entries, system-generated, excluded from revenue and earnings), and a commission debit may be reversed in full only by a `commission_reversal` entry (authorized Admin, reason, audit, idempotency; order status unchanged). Open questions updated (opening balance resolved; refunds and D-P48 narrowed to eligibility). Stale snapshot status text corrected. Committed together with the 2026-12-15 reconciliation, documentation only, not pushed. No code, schema, migration or test change. [Task record](2026-12-16-finance-wallet-decisions.md).

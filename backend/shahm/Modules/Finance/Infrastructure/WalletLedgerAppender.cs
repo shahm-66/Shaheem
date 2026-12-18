@@ -11,8 +11,8 @@ internal readonly record struct WalletLedgerPosting(Guid EntryId, long BalanceBe
 /// both changes on the caller's context: the caller owns the transaction, has already locked the wallet
 /// row (<c>FOR UPDATE</c>) and checked the result with <see cref="CaptainWalletRules.TryApply"/>, and
 /// saves, commits or rolls back. Authorization, validation, idempotency, recharge rows, audit and
-/// responses stay with the caller. It does not stop code that sets <see cref="Wallet.BalanceFils"/>
-/// directly.
+/// responses stay with the caller. It is the only caller of <see cref="Wallet.TryApplyLedgerDelta"/>; that
+/// is a code convention, not a database guarantee (raw SQL under the runtime role can still change a balance).
 /// </summary>
 internal static class WalletLedgerAppender
 {
@@ -23,7 +23,8 @@ internal static class WalletLedgerAppender
         if (db.Database.CurrentTransaction is null)
             throw new InvalidOperationException("A wallet posting must be staged inside the caller's transaction.");
         var before = wallet.BalanceFils;
-        var after = CaptainWalletRules.TryApply(before, deltaFils)
+        // Changes nothing when out of range, so the throw leaves the wallet as it was.
+        var after = wallet.TryApplyLedgerDelta(deltaFils, now)
             ?? throw new InvalidOperationException("The caller must reject a change outside the technical balance range.");
 
         var entry = new WalletEntry
@@ -32,8 +33,6 @@ internal static class WalletLedgerAppender
             FinancialEffectId = Guid.NewGuid(), ActorUserId = actorUserId, Reason = reason, CreatedAt = now,
         };
         db.Set<WalletEntry>().Add(entry);
-        wallet.BalanceFils = after;
-        wallet.UpdatedAt = now;
         return new WalletLedgerPosting(entry.Id, before, after);
     }
 }

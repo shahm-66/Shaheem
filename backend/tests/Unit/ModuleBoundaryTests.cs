@@ -93,6 +93,23 @@ public sealed partial class ModuleBoundaryTests
                      from m in CommissionFormula().Matches(s.Text)
                      select $"{s.Path}: {m.Value}");
 
+    /// <summary>
+    /// Finance Slice 03A: in production code a wallet balance moves only in the ledger appender, which writes
+    /// the matching entry. Source check only; raw SQL under the runtime role is a database matter.
+    /// </summary>
+    [Fact]
+    public void Only_the_ledger_appender_moves_a_wallet_balance() =>
+        Assert.Empty(from s in Sources
+                     where s.Path is not ("Finance/Domain/Wallet.cs" or "Finance/Infrastructure/WalletLedgerAppender.cs")
+                     from m in BalanceWrite().Matches(s.Text)
+                     select $"{s.Path}: {m.Value}");
+
+    [Theory]
+    [InlineData("wallet.TryApplyLedgerDelta(-5, now)")]
+    [InlineData("u.SetProperty(w => w.BalanceFils, 0)")]
+    [InlineData("UPDATE finance.wallets SET balance_fils = 1")]
+    public void Scanner_detects_wallet_balance_writes(string code) => Assert.Single(BalanceWrite().Matches(code));
+
     [Fact]
     public void Raw_sql_touches_only_the_modules_own_schema() =>
         Assert.Empty(from s in Sources
@@ -130,6 +147,9 @@ public sealed partial class ModuleBoundaryTests
 
     [GeneratedRegex(@"\bCommissionRules\b|\bFullRateBps\b|\bcommission_settings\b|\b10_?000\b")]
     private static partial Regex CommissionFormula();
+
+    [GeneratedRegex(@"\bTryApplyLedgerDelta\s*\(|\bBalanceFils\s*=(?![=>])|SetProperty\s*\(\s*\w+\s*=>\s*\w+\.BalanceFils\b|\bbalance_fils\s*=(?!=)")]
+    private static partial Regex BalanceWrite();
 
     [GeneratedRegex(@"\b(?:FROM|JOIN|INTO|UPDATE)\s+([a-z]+)\.[a-z_]+")]
     private static partial Regex SqlTable();

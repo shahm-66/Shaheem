@@ -65,4 +65,38 @@ public sealed class CaptainWalletTests
         Assert.Null(CaptainWalletRules.TryApply(CaptainWalletRules.MaxExactFils, 1));
         Assert.Null(CaptainWalletRules.TryApply(long.MinValue, -1));
     }
+
+    [Fact]
+    public void A_new_wallet_starts_at_zero_and_has_no_public_balance_setter()
+    {
+        Assert.Equal(0, new Wallet().BalanceFils);
+        var setter = typeof(Wallet).GetProperty(nameof(Wallet.BalanceFils))!.SetMethod;
+        Assert.NotNull(setter); // EF Core still maps and materializes the column through it.
+        Assert.False(setter.IsPublic || setter.IsAssembly || setter.IsFamilyOrAssembly);
+    }
+
+    [Fact]
+    public void A_ledger_delta_moves_the_balance_once_and_exactly()
+    {
+        var at = new DateTimeOffset(2026, 12, 18, 9, 0, 0, TimeSpan.Zero);
+        var wallet = new Wallet();
+
+        Assert.Equal(2500, wallet.TryApplyLedgerDelta(2500, at));
+        Assert.Equal(-1500, wallet.TryApplyLedgerDelta(-4000, at.AddMinutes(1)));
+        Assert.Equal((-1500L, at.AddMinutes(1)), (wallet.BalanceFils, wallet.UpdatedAt));
+    }
+
+    [Theory]
+    [InlineData(CaptainWalletRules.MaxExactFils, 1L)]
+    [InlineData(-CaptainWalletRules.MaxExactFils, -1L)]
+    [InlineData(0L, long.MinValue)]
+    public void A_ledger_delta_out_of_range_changes_nothing(long start, long delta)
+    {
+        var created = new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
+        var wallet = new Wallet { UpdatedAt = created };
+        if (start != 0) Assert.Equal(start, wallet.TryApplyLedgerDelta(start, created));
+
+        Assert.Null(wallet.TryApplyLedgerDelta(delta, created.AddDays(1)));
+        Assert.Equal((start, created), (wallet.BalanceFils, wallet.UpdatedAt));
+    }
 }

@@ -396,7 +396,7 @@ internal sealed class FlakyWalletProvisioner(Shahm.Platform.Persistence.ShahmDbC
             FailNext = false;
             throw new InvalidOperationException("Injected wallet failure.");
         }
-        db.Set<Wallet>().Add(new Wallet { Id = Guid.NewGuid(), CaptainUserId = captainUserId, BalanceFils = 0, CreatedAt = now, UpdatedAt = now });
+        db.Set<Wallet>().Add(new Wallet { Id = Guid.NewGuid(), CaptainUserId = captainUserId, CreatedAt = now, UpdatedAt = now });
         return Task.FromResult(new Shahm.Modules.Finance.Contracts.CaptainWalletSummary(0, true));
     }
 }
